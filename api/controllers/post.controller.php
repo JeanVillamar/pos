@@ -110,6 +110,19 @@ class PostController{
 		
 		if(!empty($response)){	
 
+			/*=============================================
+			Un admin sin contraseña registrada no puede entrar:
+			la rama sin contraseña es solo para usuarios de apps externas
+			=============================================*/
+
+			if($suffix == "admin" && empty($response[0]->{"password_".$suffix})){
+
+				$return = new PostController();
+				$return -> fncResponse(null, "Wrong password", $suffix);
+				return;
+
+			}
+
 			if($response[0]->{"password_".$suffix} != null)	{
 			
 				/*=============================================
