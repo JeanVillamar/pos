@@ -150,10 +150,12 @@ if($getOrder->status == 200){
               <?php endif; ?>
             </td>
             <td style="width:60%; vertical-align:top;">
-              <div class="center bold" style="font-size:13px;">FACTURA</div>
+              <?php $esFactura = !empty($order->access_key); ?>
+              <div class="center bold" style="font-size:13px;"><?= $esFactura ? "FACTURA" : "ORDEN DE VENTA" ?></div>
               <div class="center">No. <?= $order->transaction_order ?></div>
               <hr style="border:none; border-top:1px solid #000; margin:6px 0;">
 
+              <?php if ($esFactura): ?>
               <div><span class="bold">AUTORIZACIÓN:</span></div>
               <div style="word-break:break-all;"><?= $order->authorization ?></div>
 
@@ -163,6 +165,9 @@ if($getOrder->status == 200){
 
               <div style="margin-top:6px;" class="bold">CLAVE DE ACCESO</div>
               <div style="word-break:break-all;"><?= $order->access_key ?></div>
+              <?php else: ?>
+              <div class="center" style="margin-top:6px;">Documento sin valor tributario</div>
+              <?php endif; ?>
 
               <!-- Barcode: si tienes base64 png, ponlo aquí -->
               <?php if (!empty($order->barcode_base64)): ?>
