@@ -120,6 +120,20 @@ class OrdersController
 		return ($response->status === 200);
 	}
 
+	/*=============================================
+	Si la factura falla, las ventas vuelven a Pendiente para que
+	la orden pendiente siga siendo editable (quitar líneas, reintentar).
+	=============================================*/
+	private function failInvoice($salesResponse, $message)
+	{
+		foreach ($salesResponse->results as $sale) {
+			$this->updateSaleStatus($sale->id_sale, "Pendiente");
+		}
+
+		$this->outputError($message);
+		exit;
+	}
+
 	private function processInvoice($salesResponse, $arrayProducts)
 	{
 		$xmlController = new xmlController();
@@ -129,8 +143,7 @@ class OrdersController
 			"offices?select=*&linkTo=id_office&equalTo=" . $_SESSION["admin"]->id_office_admin
 		);
 		if ($officesResponse->status !== 200) {
-			$this->outputError("Error obteniendo información de la oficina");
-			exit;
+			$this->failInvoice($salesResponse, "Error obteniendo información de la oficina");
 		}
 
 		// Obtener información del cliente
@@ -138,8 +151,7 @@ class OrdersController
 			"clients?linkTo=id_client&equalTo=" . $salesResponse->results[0]->id_client_order
 		);
 		if ($clientsResponse->status !== 200) {
-			$this->outputError("Error obteniendo información del cliente");
-			exit;
+			$this->failInvoice($salesResponse, "Error obteniendo información del cliente");
 		}
 
 		// Obtener secuencial
@@ -150,8 +162,7 @@ class OrdersController
 		];
 		$secuencialResponse = ApiClient::post("secuencials", $secuencialFields);
 		if (!isset($secuencialResponse->status) || $secuencialResponse->status !== 200 || !isset($secuencialResponse->results)) {
-			$this->outputError("Error secuencial no obtenido");
-			exit;
+			$this->failInvoice($salesResponse, "Error secuencial no obtenido");
 		}
 		$siguienteSecuencial = $secuencialResponse->results;
 		$siguienteSecuencialFormateado = str_pad($siguienteSecuencial, 9, "0", STR_PAD_LEFT);
@@ -211,8 +222,7 @@ class OrdersController
 
 		} catch (Exception $e) {
 			// Si hubo error en generar o firmar el XML, se cancela el proceso
-			$this->outputError("Error al procesar factura: " . $e->getMessage());
-			exit;
+			$this->failInvoice($salesResponse, "Error al procesar factura: " . $e->getMessage());
 		}
 	}
 
