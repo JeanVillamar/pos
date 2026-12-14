@@ -105,7 +105,8 @@ class FilesController{
 
 			if($extension == "p12"){
 
-					$fileName = preg_replace("/[^A-Za-z0-9._-]/", "_", basename($this->file["name"]));
+					// Prefijo único: una subida nunca sobrescribe una firma existente
+					$fileName = uniqid()."_".preg_replace("/[^A-Za-z0-9._-]/", "_", basename($this->file["name"]));
 
 			}else{
 
@@ -128,7 +129,7 @@ class FilesController{
 
 					if(!file_exists($rutaProyecto."/certificados")){
 
-						mkdir($rutaProyecto."/certificados", 0777, true);
+						mkdir($rutaProyecto."/certificados", 0700, true);
 					}
 
 					$linkFile = "certificados/".$fileName;
@@ -144,6 +145,10 @@ class FilesController{
 				=============================================*/
 
 				if(move_uploaded_file($this->file["tmp_name"], $path)){
+
+					if($extension == "p12"){
+						chmod($path, 0600);
+					}
 
 					/*=============================================
 					Subimos información de archivos a la base de datos
