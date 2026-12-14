@@ -11,6 +11,7 @@ AjaxGuard::enforce(AjaxGuard::page("pos"));
 require_once "../controllers/curl.controller.php";
 require_once "../controllers/template.controller.php";
 require_once "../controllers/pos.helper.php";
+require_once "../controllers/saledeletion.controller.php";
 date_default_timezone_set('America/Guayaquil'); //importante zona horaria para Guayaquil por las cajas diarias
 
 class PosController{
@@ -615,38 +616,55 @@ class PosController{
   */
  public function deleteSale(){
 
-     $url = "sales?linkTo=id_sale,status_sale&equalTo=".$this->idSaleDelete.",Completada";
-     $method = "GET";
-     $fields = array();
+     // The sale only tells us which order it belongs to; its status is rechecked
+     // inside the per-order payment lock (see SaleDeletion).
+     $getSale = CurlController::request("sales?linkTo=id_sale&equalTo=".urlencode($this->idSaleDelete)."&select=id_sale,id_order_sale",
+         "GET", array());
 
-     $getSale = CurlController::request($url,$method,$fields);
-
-     if($getSale->status == 200){
+     if($getSale->status != 200){
 
          echo "error";
 
          return;
-
-     }else{
-
-         $url = "sales?id=".$this->idSaleDelete."&nameId=id_sale&token=".$this->token."&table=admins&suffix=admin";
-         $method = "DELETE";
-         $fields = array();
-
-         $deleteSale = CurlController::request($url,$method,$fields);
-
-         if($deleteSale->status == 200){
-
-             echo "ok";
-
-         }else{
-
-             echo "logout";
-         }
-
      }
 
+     echo $this->deleteSalesLocked($getSale->results[0]->id_order_sale, array((int)$getSale->results[0]->id_sale));
+
  }
+
+	/*=============================================
+	Delete pending sales of one order under the payment lock
+	=============================================*/
+
+	private function deleteSalesLocked($idOrder, $onlyIds){
+
+		$token = $this->token;
+
+		return SaleDeletion::run(
+
+			$idOrder,
+
+			function($id){
+
+				$res = CurlController::request("sales?linkTo=id_order_sale&equalTo=".$id."&select=id_sale,status_sale", "GET", array());
+
+				if($res->status == 200){ return $res->results; }
+				if($res->status == 404){ return array(); }
+
+				return null;
+			},
+
+			function($idSale) use ($token){
+
+				$url = "sales?id=".$idSale."&nameId=id_sale&token=".$token."&table=admins&suffix=admin";
+
+				return CurlController::request($url, "DELETE", array())->status == 200;
+			},
+
+			$onlyIds
+
+		);
+	}
 
 	/*=============================================
 	Remover todas las Ventas
@@ -657,47 +675,11 @@ class PosController{
 	public function deleteAllSale(){
 
 		/*=============================================
-		Validar que la venta no esté finalizada (por ello solo se escoge los que estén pendientes)
+		Only pending sales are deletable; the status is checked inside the
+		per-order payment lock, so a payment in progress is never raced.
 		=============================================*/
 
-		$url = "sales?linkTo=id_order_sale,status_sale&equalTo=".$this->idOrderSale.",Pendiente";
-		$method = "GET";
-		$fields = array();
-
-		$getSale = CurlController::request($url,$method,$fields);
-
-		if($getSale->status == 200){
-
-			$countDeleteSale = 0;
-
-			foreach ($getSale->results as $key => $value) {
-
-
-				/*=============================================
-				Eliminar venta
-				=============================================*/
-
-				$url = "sales?id=".$value->id_sale."&nameId=id_sale&token=".$this->token."&table=admins&suffix=admin";
-				$method = "DELETE";
-				$fields = array();
-
-				$deleteSale = CurlController::request($url,$method,$fields);
-
-				if($deleteSale->status == 200){
-
-					$countDeleteSale++;
-
-					if($countDeleteSale == count($getSale->results)){
-
-						echo "ok";
-					}
-				}
-			}
-
-		}else{
-
-			echo "error";
-		}
+		echo $this->deleteSalesLocked($this->idOrderSale, null);
 	}
 
 	/*=============================================

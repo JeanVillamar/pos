@@ -611,6 +611,8 @@ $(document).on("click", ".deleteSale", function () {
                   window.location = "/logout";
                 }, 1250)
               );
+            } else if (response == "busy") {
+              fncToastr("error", "La orden se está procesando, intente de nuevo.");
             } else if (response == "error") {
               // no se va a poder borrar este producto porque ya se ha vendido
 
@@ -664,7 +666,9 @@ $(document).on("click", "#cleanListProduct", function () {
         success: function (response) {
           fncSweetAlert("close", "", "");
 
-          if (response == "error") {
+          if (response == "busy") {
+            fncToastr("error", "La orden se está procesando, intente de nuevo.");
+          } else if (response == "error") {
             fncToastr("error", "Los productos no se pueden remover");
           } else if (response == "logout") {
             fncSweetAlert(
