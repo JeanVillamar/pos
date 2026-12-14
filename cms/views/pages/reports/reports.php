@@ -237,9 +237,7 @@ if($getOrder->status == 200){
         $line_total = (float)$p->subtotal_sale;
         $subtotal_calc += $line_total;
         // sales has no unit price column: subtotal_sale = qty * price * (1 - discount%)
-        $qty = (float)($p->qty_sale ?? 1);
-        $discount_factor = 1 - ((float)($p->discount_sale ?? 0) / 100);
-        $unit_price = ($qty > 0 && $discount_factor > 0) ? $line_total / $qty / $discount_factor : 0;
+        $unit_price = pos_unit_price($line_total, $p->qty_sale ?? 1, $p->discount_sale ?? 0);
     ?>
       <tr>
         <td class="center"><?= pos_html($p->sku_product ?? '') ?></td>
