@@ -256,7 +256,7 @@ if($getOrder->status == 200){
       <div class="box">
         <div class="bold">INFORMACIÓN ADICIONAL</div>
         <div style="margin-top:6px;">Email: <?= $order->email_client ?></div>
-        <div>Dirección: <?= $order->address_client ?></div>
+        <div>Dirección: <?= urldecode($order->address_client ?? "") ?></div>
         <div>Tel: <?= $order->phone_client ?></div>
         <div style="margin-top:6px;">Observaciones: Gracias por su compra</div>
       </div>
