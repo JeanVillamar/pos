@@ -47,6 +47,31 @@ if($getOrder->status == 200){
 		}
 	}
 
+	/*=============================================
+	Datos SRI: viven en invoices, no en orders
+	=============================================*/
+
+	$order->authorization = "";
+	$order->authorization_date = "";
+	$order->access_key = "";
+
+	$url = "invoices?linkTo=id_order_invoce&equalTo=".base64_decode($_GET["id_order"]);
+	$getInvoices = CurlController::request($url,"GET",array());
+
+	if($getInvoices->status == 200){
+
+		foreach ($getInvoices->results as $invoice) {
+
+			if($invoice->status_invoice == "AUTORIZADO"){
+
+				// En el esquema offline del SRI el número de autorización es la clave de acceso
+				$order->authorization = $invoice->access_key_invoice;
+				$order->authorization_date = $invoice->authorization_date_invoice;
+				$order->access_key = $invoice->access_key_invoice;
+			}
+		}
+	}
+
 	// echo '<pre>$order '; print_r($order); echo '</pre>';
 
 }
