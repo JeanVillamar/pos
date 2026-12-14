@@ -104,7 +104,7 @@ php --version           # PHP 8.1.34
 
 - **Datos del emisor**: se leen desde la tabla `informations`, no desde valores locales.
 - **Campos clave**: `ruc_information`, `name_information`, `name_comercial_information`, `address_matriz_information`, `address_establishment_information`, `logo_information`, `certification_information`, `password_certification_information`.
-- **Certificados `.p12`**: los nuevos uploads se guardan en `pos/certificados/`; `cms/certificados/` solo queda para compatibilidad de archivos antiguos.
+- **Certificados `.p12`**: se guardan en `pos/certificados/` (fuera del docroot, nombre único, permisos 0600; la subida exige sesión superadmin/admin). `cms/certificados/` está dentro del docroot y se sirve por HTTP: no guardar ahí firmas y denegarlo en el servidor web. Ver `PRODUCCION.md`.
 - **Clave `.p12`**: se cifra de forma reversible con `SecretController`; requiere `app_key` en `cms/config/facturacion.config.php` o `POS_APP_KEY`.
 - **Firma**: valida el `.p12` con `keytool` antes de ejecutar el firmador.
 - **PDF/RIDE**: el logo se obtiene desde `informations`; no debe imprimirse como `Logo` en información adicional.
