@@ -3,6 +3,7 @@ require_once 'xml.controller.php';
 require_once 'apiclient.controller.php';
 require_once 'csrf.controller.php';
 require_once 'secuencialreuse.controller.php';
+require_once 'orderlock.controller.php';
 // en /controllers/OrdenesController.php
 require_once __DIR__ . '/../GeneratePDFfromXML/FacturaXMLParser.php';
 require_once __DIR__ . '/../GeneratePDFfromXML/FacturaPDFGenerator.php';
@@ -32,6 +33,25 @@ class OrdersController
 
 
 
+		// Serialize payment per order. The order/sales/invoice state is read only
+		// AFTER the lock is held, so a concurrent request sees the final state
+		// (already Completada, or the sequential reserved by the first request).
+		$lock = OrderLock::acquire($_POST["idOrderPay"]);
+		if ($lock === null) {
+			$this->outputError("La orden se está procesando, intente de nuevo.");
+			return;
+		}
+
+		try {
+			$this->payOrder();
+		} finally {
+			OrderLock::release($lock);
+		}
+	}
+
+	// Payment/invoicing body; must only run while holding the OrderLock
+	private function payOrder()
+	{
 		// Obtener las ventas relacionadas a la orden
 		$salesResponse = ApiClient::get(
 			"relations?rel=sales,orders&type=sale,order&linkTo=id_order_sale&equalTo=" . $_POST["idOrderPay"] . "&select=*"
