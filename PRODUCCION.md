@@ -66,6 +66,7 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
 25. Requisitos del servidor: Java + keytool, extensiones `curl openssl mbstring soap pdo_mysql gd`, carpetas `cms/xml/{PDF,autorizados,facturas_no_firmadas,firmados,logs}` escribibles solo por el usuario web.
 26. Limpiar antes de salir: credenciales de demo de `AGENTS.md`, admins de demo, facturas/órdenes de prueba, el dump `u590035688_pos2 (1).sql` del historial si contiene datos reales.
 27. `cms/views/pages/reports/report_facturas.php` es código muerto.
+27b. **P.Unit del PDF de la orden aproximado:** se reconstruye dividiendo el subtotal con descuento (ya redondeado). Con precios con centavos y descuento puede variar un centavo (p. ej. $0.99 al 50% imprime $1.00) y con 100% de descuento sale $0.00. El XML del SRI no se afecta. Arreglo: guardar el precio unitario en `sales` (columna nueva + migración).
 28. Submódulo `cms/GeneratePDFfromXML` con puntero desalineado y `logo.png` borrado localmente.
 
 ## Pruebas que faltan
