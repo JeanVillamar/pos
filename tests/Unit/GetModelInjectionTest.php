@@ -181,7 +181,7 @@ class GetModelInjectionTest extends TestCase
         $this->assertObjectHasProperty('title_product', $filtered[0]);
 
         $product = $this->product();
-        $found = GetModel::getRelDataSearch('products,categories', 'product,category', 'id_product', 'title_product,id_office_product', substr($product->title_product, 0, 4) . ',' . $product->id_office_product, 'id_product', 'DESC', '0', '10');
+        $found = GetModel::getRelDataSearch('products,categories', 'product,category', 'id_product', 'title_product,id_office_product,id_product', substr($product->title_product, 0, 4) . ',' . $product->id_office_product . ',' . $product->id_product, 'id_product', 'DESC', '0', '10');
 
         $this->assertContains($product->id_product, array_column($found, 'id_product'));
     }
