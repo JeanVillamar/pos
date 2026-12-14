@@ -25,6 +25,10 @@ if(empty($_SESSION["admin"]) || !in_array($_SESSION["admin"]->rol_admin ?? "", a
 	exit;
 }
 
+// Nothing below touches $_SESSION: release the session lock so a slow folder
+// lookup or upload does not block the user's other requests (page navigation).
+session_write_close();
+
 class FilesController{
 
 	/*=============================================
