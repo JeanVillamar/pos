@@ -20,6 +20,10 @@ require_once "../controllers/ajaxguard.controller.php";
 require_once "../controllers/uploadvalidator.controller.php";
 AjaxGuard::enforce(AjaxGuard::BUILDER);
 
+// Nothing below touches $_SESSION: release the session lock so a slow folder
+// lookup or upload does not block the user's other requests (page navigation).
+session_write_close();
+
 class FilesController{
 
 	/*=============================================

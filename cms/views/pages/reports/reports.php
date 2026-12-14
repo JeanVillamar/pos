@@ -6,6 +6,7 @@ use Dompdf\Dompdf;
 use Dompdf\Options;
 
 require_once __DIR__ . '/../../../controllers/escape.helper.php';
+require_once __DIR__ . '/../../../controllers/pos.helper.php';
 
 // Configuración para imágenes remotas y otras opciones
 $options = new Options();
@@ -72,6 +73,20 @@ if($getOrder->status == 200){
 				$order->access_key = $invoice->access_key_invoice;
 			}
 		}
+	}
+
+	// Anything other than a confirmed "no invoice" (404) means the invoice state is unknown:
+	// do not print a non-fiscal document that could hide an authorized invoice.
+	if(!pos_invoice_lookup_is_conclusive($getInvoices->status)){
+
+		ob_end_clean();
+		http_response_code(503);
+		header("Content-Type: text/html; charset=UTF-8");
+		header("Retry-After: 5");
+		echo "<!DOCTYPE html><html lang=\"es\"><meta charset=\"UTF-8\"><body style=\"font-family:Arial,sans-serif\">"
+			."<h3>No se pudo verificar el estado de la factura</h3>"
+			."<p>El servicio no respondi&oacute; a tiempo. Por favor, intente de nuevo en unos segundos.</p></body></html>";
+		exit;
 	}
 
 	// echo '<pre>$order '; print_r($order); echo '</pre>';
@@ -222,9 +237,7 @@ if($getOrder->status == 200){
         $line_total = (float)$p->subtotal_sale;
         $subtotal_calc += $line_total;
         // sales has no unit price column: subtotal_sale = qty * price * (1 - discount%)
-        $qty = (float)($p->qty_sale ?? 1);
-        $discount_factor = 1 - ((float)($p->discount_sale ?? 0) / 100);
-        $unit_price = ($qty > 0 && $discount_factor > 0) ? $line_total / $qty / $discount_factor : 0;
+        $unit_price = pos_unit_price($line_total, $p->qty_sale ?? 1, $p->discount_sale ?? 0);
     ?>
       <tr>
         <td class="center"><?= pos_html($p->sku_product ?? '') ?></td>
