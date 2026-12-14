@@ -297,10 +297,17 @@ class xmlController
                 "IDENTIFICACION DEL EXTERIOR" => "08"
             ];
 
-            $tipoIdentificacion = $mapaTipo[$rawTipo] ?? "07";
-
             // Limpiar identificación de cualquier carácter no numérico
             $identificacion = preg_replace('/[^0-9]/', '', $c['dni_client'] ?? '');
+
+            // Sin tipo registrado (clientes creados desde el POS): deducirlo del número
+            if ($rawTipo === '' && preg_match('/^\d{10}$/', $identificacion)) {
+                $rawTipo = "CEDULA";
+            } elseif ($rawTipo === '' && preg_match('/^\d{13}$/', $identificacion)) {
+                $rawTipo = "RUC";
+            }
+
+            $tipoIdentificacion = $mapaTipo[$rawTipo] ?? "07";
 
             // Validar según tipo
             $esValido = match ($tipoIdentificacion) {
@@ -309,8 +316,8 @@ class xmlController
                 default => strlen($identificacion) >= 5
             };
 
-            // Fallback si no cumple
-            if (!$esValido) {
+            // Fallback si no cumple. El SRI exige 9999999999999 para consumidor final (error 69)
+            if (!$esValido || $tipoIdentificacion === "07") {
                 $razonSocial = "Consumidor Final";
                 $identificacion = "9999999999999";
                 $tipoIdentificacion = "07";
