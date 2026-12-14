@@ -6,7 +6,7 @@ require_once "../controllers/ajaxguard.controller.php";
 Only a logged-in admin may use this endpoint
 =============================================*/
 
-AjaxGuard::enforce();
+AjaxGuard::enforce(AjaxGuard::BUILDER);
 
 require_once "../controllers/curl.controller.php";
 

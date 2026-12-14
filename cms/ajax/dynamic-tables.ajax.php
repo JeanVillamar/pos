@@ -572,6 +572,8 @@ Variables POST
 
 if(isset($_POST["idItemDelete"])){
 
+	AjaxGuard::enforceTable($_POST["tableDelete"] ?? "");
+
 	$ajax = new DynamicTablesController();
     $ajax -> idItemDelete = $_POST["idItemDelete"];
     $ajax -> tableDelete = $_POST["tableDelete"];
@@ -586,6 +588,9 @@ Devolver tabla filtrada
 =============================================*/
 
 if(isset($_POST["contentModule"])){
+
+	$moduleRequested = json_decode($_POST["contentModule"]);
+	AjaxGuard::enforceTable($moduleRequested->title_module ?? "");
 
 	$ajax = new DynamicTablesController();
     $ajax -> contentModule = $_POST["contentModule"];
@@ -609,6 +614,8 @@ Cambiar estado Boleano
 
 if(isset($_POST["tableChange"])){
 
+	AjaxGuard::enforceTable($_POST["tableChange"]);
+
     $ajax = new DynamicTablesController();
     $ajax -> boolChange = $_POST["boolChange"];
     $ajax -> idItemChange = $_POST["idItemChange"];
@@ -626,6 +633,8 @@ Cambiar selección
 
 if(isset($_POST["tableSelect"])){
 
+	AjaxGuard::enforceTable($_POST["tableSelect"]);
+
     $ajax = new DynamicTablesController();
     $ajax -> itemSelect = $_POST["itemSelect"];
     $ajax -> idItemSelect = $_POST["idItemSelect"];
@@ -642,6 +651,8 @@ Cambiar orden
 =============================================*/
 
 if(isset($_POST["tableOrder"])){
+
+	AjaxGuard::enforceTable($_POST["tableOrder"]);
 
     $ajax = new DynamicTablesController();
     $ajax -> numOrder = $_POST["numOrder"];

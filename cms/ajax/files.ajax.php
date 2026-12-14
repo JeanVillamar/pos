@@ -17,14 +17,7 @@ archivos: el disco se modifica antes de validar el token en la API.
 =============================================*/
 
 require_once "../controllers/ajaxguard.controller.php";
-AjaxGuard::enforce();
-
-if(empty($_SESSION["admin"]) || !in_array($_SESSION["admin"]->rol_admin ?? "", array("superadmin", "admin"))){
-
-	http_response_code(401);
-	echo json_encode(array("status" => 401, "error" => "Sesión no válida"));
-	exit;
-}
+AjaxGuard::enforce(AjaxGuard::BUILDER);
 
 class FilesController{
 

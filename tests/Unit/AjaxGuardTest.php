@@ -60,4 +60,64 @@ class AjaxGuardTest extends TestCase
 
         unset($_POST['token']);
     }
+
+    /*=============================================
+    Roles and page permissions (B2)
+    =============================================*/
+
+    public function testBuilderPolicyAllowsOnlySuperadminAndAdmin(): void
+    {
+        $this->assertSame(200, AjaxGuard::decide($this->admin('superadmin'), AjaxGuard::BUILDER));
+        $this->assertSame(200, AjaxGuard::decide($this->admin('admin'), AjaxGuard::BUILDER));
+        $this->assertSame(403, AjaxGuard::decide($this->admin('editor'), AjaxGuard::BUILDER));
+        $this->assertSame(401, AjaxGuard::decide(null, AjaxGuard::BUILDER));
+    }
+
+    public function testPagePolicyChecksEditorPermissions(): void
+    {
+        $this->assertSame(200, AjaxGuard::decide($this->admin('editor', 't', '{"pos":"on"}'), AjaxGuard::page('pos')));
+        $this->assertSame(403, AjaxGuard::decide($this->admin('editor', 't', '{"clientes":"on"}'), AjaxGuard::page('pos')));
+        $this->assertSame(403, AjaxGuard::decide($this->admin('editor', 't', '{"pos":"off"}'), AjaxGuard::page('pos')));
+        $this->assertSame(403, AjaxGuard::decide($this->admin('editor', 't', ''), AjaxGuard::page('pos')));
+        $this->assertSame(403, AjaxGuard::decide($this->admin('editor', 't', 'not json'), AjaxGuard::page('pos')));
+        $this->assertSame(200, AjaxGuard::decide($this->admin('admin', 't', ''), AjaxGuard::page('pos')));
+    }
+
+    public function testPermissionsStoredUrlEncodedAreUnderstood(): void
+    {
+        $encoded = '%7B%22pos%22%3A%22on%22%2C%22clientes%22%3A%22on%22%7D';
+
+        $this->assertTrue(AjaxGuard::hasPagePermission($this->admin('editor', 't', $encoded), 'clientes'));
+        $this->assertFalse(AjaxGuard::hasPagePermission($this->admin('editor', 't', $encoded), 'caja'));
+    }
+
+    public function testEditorsNeverTouchBuilderTables(): void
+    {
+        $editor = $this->admin('editor', 't', '{"admins":"on","informacion":"on"}');
+
+        foreach (['admins', 'informations', 'modules', 'pages', 'folders', 'columns'] as $table) {
+            $this->assertSame(403, AjaxGuard::canAccessTable($editor, $table, ['admins', 'informacion']), $table);
+        }
+    }
+
+    public function testEditorTableAccessFollowsThePageThatOwnsTheTable(): void
+    {
+        $editor = $this->admin('editor', 't', '{"productos":"on"}');
+
+        $this->assertSame(200, AjaxGuard::canAccessTable($editor, 'products', ['productos']));
+        $this->assertSame(200, AjaxGuard::canAccessTable($editor, 'products', ['pos', 'productos']));
+        $this->assertSame(403, AjaxGuard::canAccessTable($editor, 'purchases', ['compras']));
+        $this->assertSame(403, AjaxGuard::canAccessTable($editor, 'unknown_table', []));
+    }
+
+    public function testAdminsReachAnyWellFormedTableAndNoOneAMalformedOne(): void
+    {
+        $admin = $this->admin('admin');
+
+        $this->assertSame(200, AjaxGuard::canAccessTable($admin, 'admins', []));
+        $this->assertSame(403, AjaxGuard::canAccessTable($admin, 'admins?x=1', []));
+        $this->assertSame(403, AjaxGuard::canAccessTable($admin, '../admins', []));
+        $this->assertSame(403, AjaxGuard::canAccessTable($admin, '', []));
+        $this->assertSame(401, AjaxGuard::canAccessTable(null, 'products', ['productos']));
+    }
 }
