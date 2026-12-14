@@ -6,6 +6,7 @@ Iniciar variables de sesión
 
 ob_start();
 session_start();
+require_once __DIR__ . '/../controllers/csrf.controller.php';
 date_default_timezone_set('America/Guayaquil');
 /*=============================================
 Capturar parámetros de la url (para saber si estamos en una página o no)
@@ -52,6 +53,7 @@ if(!$adminTable || $adminTable->status == 404){
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta name="csrf-token" content="<?php echo htmlspecialchars(CsrfController::token(), ENT_QUOTES, 'UTF-8'); ?>">
 	<link rel="icon" href="https://cdn-icons-png.flaticon.com/512/9966/9966194.png">
 
 	<link rel="preconnect" href="https://fonts.googleapis.com">
@@ -181,6 +183,10 @@ if(!$adminTable || $adminTable->status == 404){
 
 	<!-- https://jquery.com/ -->
 	<script src="/views/assets/plugins/jquery/jquery.min.js"></script>
+	<!-- CSRF: every jQuery AJAX call sends the session token; cms/ajax/* rejects mutating requests without it -->
+	<script>
+		$.ajaxSetup({ headers: { "X-CSRF-Token": $('meta[name="csrf-token"]').attr("content") } });
+	</script>
 	<!-- https://jqueryui.com/ -->
 	<script src="/views/assets/plugins/jquery-ui/jquery-ui.min.js"></script>
 	<!-- https://www.w3schools.com/bootstrap5/ -->

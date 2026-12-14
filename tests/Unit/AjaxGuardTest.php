@@ -120,4 +120,27 @@ class AjaxGuardTest extends TestCase
         $this->assertSame(403, AjaxGuard::canAccessTable($admin, '', []));
         $this->assertSame(401, AjaxGuard::canAccessTable(null, 'products', ['productos']));
     }
+
+    public function testCsrfSafeMethodsAreExempt(): void
+    {
+        $this->assertSame(200, AjaxGuard::csrfDecision('GET', 'abc', null));
+        $this->assertSame(200, AjaxGuard::csrfDecision('HEAD', null, null));
+        $this->assertSame(200, AjaxGuard::csrfDecision('OPTIONS', 'abc', ''));
+    }
+
+    public function testCsrfMutatingRequestNeedsMatchingToken(): void
+    {
+        $this->assertSame(200, AjaxGuard::csrfDecision('POST', 'abc123', 'abc123'));
+        $this->assertSame(403, AjaxGuard::csrfDecision('POST', 'abc123', null));
+        $this->assertSame(403, AjaxGuard::csrfDecision('POST', 'abc123', ''));
+        $this->assertSame(403, AjaxGuard::csrfDecision('POST', 'abc123', 'other'));
+        $this->assertSame(403, AjaxGuard::csrfDecision('POST', 'abc123', ['abc123']));
+    }
+
+    public function testCsrfFailsClosedWithoutSessionToken(): void
+    {
+        $this->assertSame(403, AjaxGuard::csrfDecision('POST', null, null));
+        $this->assertSame(403, AjaxGuard::csrfDecision('POST', '', ''));
+        $this->assertSame(403, AjaxGuard::csrfDecision('DELETE', 'abc', 'x'));
+    }
 }

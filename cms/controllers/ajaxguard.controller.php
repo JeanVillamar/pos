@@ -9,6 +9,8 @@ The decisions are pure static functions (unit tested); enforce() is the
 only part that touches the session and the HTTP response.
 =============================================*/
 
+require_once __DIR__ . "/csrf.controller.php";
+
 class AjaxGuard{
 
 	const ANY = "any";
@@ -205,6 +207,27 @@ class AjaxGuard{
 	}
 
 	/*=============================================
+	CSRF decision for an AJAX request: 200 allowed, 403 rejected.
+	Safe methods are exempt; any other method needs the session token,
+	sent by the JS in the X-CSRF-Token header (or a csrf_token field).
+	=============================================*/
+
+	public static function csrfDecision($method, $sessionToken, $provided){
+
+		if(in_array(strtoupper((string)$method), array("GET", "HEAD", "OPTIONS"), true)){
+
+			return 200;
+		}
+
+		if(!is_string($sessionToken) || $sessionToken === "" || !is_string($provided) || !hash_equals($sessionToken, $provided)){
+
+			return 403;
+		}
+
+		return 200;
+	}
+
+	/*=============================================
 	Start the session, check the policy and stop the request on failure
 	=============================================*/
 
@@ -220,6 +243,13 @@ class AjaxGuard{
 		if($status != 200){
 
 			self::deny($status);
+		}
+
+		$provided = $_SERVER["HTTP_X_CSRF_TOKEN"] ?? ($_POST["csrf_token"] ?? null);
+
+		if(self::csrfDecision($_SERVER["REQUEST_METHOD"] ?? "POST", $_SESSION["csrf_token"] ?? null, $provided) != 200){
+
+			self::deny(403);
 		}
 	}
 }
