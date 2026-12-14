@@ -52,4 +52,26 @@ class SecuencialReuse
 
 		return $m[3];
 	}
+
+	/*=============================================
+	True only when the API confirmed the invoice row was inserted
+	(status 200 and a non-empty insert id). The background worker, which
+	is what submits the document to the SRI, must not be launched otherwise.
+	=============================================*/
+	public static function invoiceInsertConfirmed($response): bool
+	{
+		if (!is_object($response) || !isset($response->status) || $response->status !== 200) {
+			return false;
+		}
+
+		$results = $response->results ?? null;
+		if (is_array($results)) {
+			$results = (object)$results;
+		}
+		if (!is_object($results) || !isset($results->lastId)) {
+			return false;
+		}
+
+		return (int)$results->lastId > 0;
+	}
 }

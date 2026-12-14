@@ -276,10 +276,17 @@ class OrdersController
 				"status_invoice"       => "PENDIENTE",
 				"date_created_invoice" => date("Y-m-d")
 			];
-			ApiClient::post(
+			$insertResponse = ApiClient::post(
 				"invoices?token=" . $_SESSION["admin"]->token_admin . "&table=admins&suffix=admin",
 				$invoiceFields
 			);
+
+			// Nothing has been sent to the SRI yet (only the worker does that), so on
+			// failure the stored sequential stays reusable: no document with this number
+			// exists outside this server. Do not launch the worker without the row.
+			if (!SecuencialReuse::invoiceInsertConfirmed($insertResponse)) {
+				throw new Exception("No se pudo registrar la factura");
+			}
 
 			/*=============================================
 			Lanzar el worker en segundo plano
