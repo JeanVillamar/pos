@@ -2,6 +2,8 @@
 require_once 'xml.controller.php';
 require_once 'apiclient.controller.php';
 require_once 'csrf.controller.php';
+require_once 'secuencialreuse.controller.php';
+require_once 'orderlock.controller.php';
 // en /controllers/OrdenesController.php
 require_once __DIR__ . '/../GeneratePDFfromXML/FacturaXMLParser.php';
 require_once __DIR__ . '/../GeneratePDFfromXML/FacturaPDFGenerator.php';
@@ -31,6 +33,33 @@ class OrdersController
 
 
 
+		// Serialize payment per order. The order/sales/invoice state is read only
+		// AFTER the lock is held, so a concurrent request sees the final state
+		// (already Completada, or the sequential reserved by the first request).
+		// One canonical id for the lock AND every later API call ("42" == "042")
+		$idOrder = OrderLock::normalizeId($_POST["idOrderPay"]);
+		if ($idOrder === null) {
+			$this->outputError("Orden inválida.");
+			return;
+		}
+		$_POST["idOrderPay"] = $idOrder;
+
+		$lock = OrderLock::acquire($idOrder);
+		if ($lock === null) {
+			$this->outputError("La orden se está procesando, intente de nuevo.");
+			return;
+		}
+
+		try {
+			$this->payOrder();
+		} finally {
+			OrderLock::release($lock);
+		}
+	}
+
+	// Payment/invoicing body; must only run while holding the OrderLock
+	private function payOrder()
+	{
 		// Obtener las ventas relacionadas a la orden
 		$salesResponse = ApiClient::get(
 			"relations?rel=sales,orders&type=sale,order&linkTo=id_order_sale&equalTo=" . $_POST["idOrderPay"] . "&select=*"
@@ -51,10 +80,13 @@ class OrdersController
 		$countSales = 0;
 		$arrayProducts = [];
 		$totalSales = count($salesResults);
+		$withInvoice = isset($_POST["clientInvoice"]) && $_POST["clientInvoice"] == "yes";
 
 		// Procesar cada venta
 		foreach ($salesResults as $sale) {
-			if ($this->updateSaleStatus($sale->id_sale, "Completada")) {
+			// Con factura, las ventas se completan recién después de firmar el XML
+			// (ver processInvoice); así un fallo de firma nunca deja ventas "Completada".
+			if ($withInvoice || $this->updateSaleStatus($sale->id_sale, "Completada")) {
 				$countSales++;
 
 				// Recuperar información del producto
@@ -77,7 +109,7 @@ class OrdersController
 
 			// Al terminar de procesar todas las ventas, si aplica, generar factura
 			if ($countSales === $totalSales) {
-				if (isset($_POST["clientInvoice"]) && $_POST["clientInvoice"] == "yes") {
+				if ($withInvoice) {
 					$this->processInvoice($salesResponse, $arrayProducts);
 					// Actualizar la orden
 					$orderUpdated = $this->updateOrder($_POST["idOrderPay"], [
@@ -140,6 +172,22 @@ class OrdersController
 		exit;
 	}
 
+	// Estados de las facturas ya registradas para la orden (vacío si no hay ninguna)
+	private function invoiceStatuses($idOrder)
+	{
+		$response = ApiClient::get("invoices?linkTo=id_order_invoce&equalTo=" . $idOrder . "&select=status_invoice");
+		if ($response->status === 404) {
+			return [];
+		}
+		if ($response->status !== 200) {
+			// No se pudo comprobar: valor no reutilizable
+			return ["UNKNOWN"];
+		}
+		return array_map(function ($row) {
+			return $row->status_invoice;
+		}, $response->results);
+	}
+
 	private function processInvoice($salesResponse, $arrayProducts)
 	{
 		$xmlController = new xmlController();
@@ -160,18 +208,36 @@ class OrdersController
 			$this->failInvoice($salesResponse, "Error obteniendo información del cliente");
 		}
 
-		// Obtener secuencial
-		$secuencialFields = [
-			"oficina_secuencial" => $_SESSION["admin"]->id_local_office,
-			"caja_secuencial"    => $_SESSION["admin"]->cash_admin,
-			"office_secuencial"  => $officesResponse->results[0]->id_office
-		];
-		$secuencialResponse = ApiClient::post("secuencials", $secuencialFields);
-		if (!isset($secuencialResponse->status) || $secuencialResponse->status !== 200 || !isset($secuencialResponse->results)) {
-			$this->failInvoice($salesResponse, "Error secuencial no obtenido");
+		// Obtener secuencial: reutilizar el ya reservado para esta orden si es seguro
+		$idOrder = $_POST["idOrderPay"];
+		$estab = $_SESSION["admin"]->id_local_office;
+		$pto   = $_SESSION["admin"]->cash_admin;
+
+		$siguienteSecuencialFormateado = SecuencialReuse::reusable(
+			$salesResponse->results[0]->secuencial_order ?? null,
+			$this->invoiceStatuses($idOrder),
+			$estab,
+			$pto
+		);
+
+		if ($siguienteSecuencialFormateado === null) {
+			$secuencialFields = [
+				"oficina_secuencial" => $estab,
+				"caja_secuencial"    => $pto,
+				"office_secuencial"  => $officesResponse->results[0]->id_office
+			];
+			$secuencialResponse = ApiClient::post("secuencials", $secuencialFields);
+			if (!isset($secuencialResponse->status) || $secuencialResponse->status !== 200 || !isset($secuencialResponse->results)) {
+				$this->failInvoice($salesResponse, "Error secuencial no obtenido");
+			}
+			$siguienteSecuencial = $secuencialResponse->results;
+			$siguienteSecuencialFormateado = str_pad($siguienteSecuencial, 9, "0", STR_PAD_LEFT);
+
+			// Guardar el número reservado en la orden para reutilizarlo si hay que reintentar
+			if (!$this->updateOrder($idOrder, ["secuencial_order" => SecuencialReuse::format($estab, $pto, $siguienteSecuencial)])) {
+				$this->failInvoice($salesResponse, "Error guardando el secuencial de la orden");
+			}
 		}
-		$siguienteSecuencial = $secuencialResponse->results;
-		$siguienteSecuencialFormateado = str_pad($siguienteSecuencial, 9, "0", STR_PAD_LEFT);
 
 		/*=============================================
 		Parte RÁPIDA (síncrona): generar XML y firmarlo localmente.
@@ -193,6 +259,13 @@ class OrdersController
 			}
 			$archivoFirmado = $xmlController->firmarXML($xmlGenerado['numeroFactura'], $xmlGenerado['ruc']);
 
+			// El XML ya está firmado: recién ahora se completan las ventas
+			foreach ($salesResponse->results as $sale) {
+				if (!$this->updateSaleStatus($sale->id_sale, "Completada")) {
+					throw new Exception("No se pudo completar la venta " . $sale->id_sale);
+				}
+			}
+
 			/*=============================================
 			Registrar la factura con estado PENDIENTE
 			(el worker la irá actualizando: AUTORIZADO / DEVUELTA / ERROR)
@@ -203,10 +276,17 @@ class OrdersController
 				"status_invoice"       => "PENDIENTE",
 				"date_created_invoice" => date("Y-m-d")
 			];
-			ApiClient::post(
+			$insertResponse = ApiClient::post(
 				"invoices?token=" . $_SESSION["admin"]->token_admin . "&table=admins&suffix=admin",
 				$invoiceFields
 			);
+
+			// Nothing has been sent to the SRI yet (only the worker does that), so on
+			// failure the stored sequential stays reusable: no document with this number
+			// exists outside this server. Do not launch the worker without the row.
+			if (!SecuencialReuse::invoiceInsertConfirmed($insertResponse)) {
+				throw new Exception("No se pudo registrar la factura");
+			}
 
 			/*=============================================
 			Lanzar el worker en segundo plano

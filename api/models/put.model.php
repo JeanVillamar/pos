@@ -67,4 +67,29 @@ class PutModel{
 
 	}
 
+	/*=============================================
+	Compare-and-set of one column: only writes while the stored value is
+	still the one the caller read. Returns true only if a row changed.
+	=============================================*/
+
+	static public function putColumnIfUnchanged($table, $column, $expected, $newValue, $id, $nameId){
+
+		foreach (array($table, $column, $nameId) as $identifier) {
+
+			if(!preg_match('/^[A-Za-z0-9_]+$/', $identifier)){
+
+				return false;
+			}
+		}
+
+		$sql = "UPDATE $table SET $column = :new WHERE $nameId = :id AND $column = :expected";
+
+		$stmt = Connection::connect()->prepare($sql);
+		$stmt->bindValue(":new", $newValue, PDO::PARAM_STR);
+		$stmt->bindValue(":id", $id, PDO::PARAM_STR);
+		$stmt->bindValue(":expected", $expected, PDO::PARAM_STR);
+
+		return $stmt->execute() && $stmt->rowCount() === 1;
+	}
+
 }

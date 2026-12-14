@@ -40,10 +40,10 @@ class ProcesarClienteTest extends TestCase
 
     public function testSinTipoConTreceDigitosSeEnviaComoRuc(): void
     {
-        $r = $this->procesar($this->cliente('0106316441001'));
+        $r = $this->procesar($this->cliente('1710034065001'));
 
         $this->assertSame('04', $r['tipoIdentificacion']);
-        $this->assertSame('0106316441001', $r['identificacion']);
+        $this->assertSame('1710034065001', $r['identificacion']);
     }
 
     public function testSinTipoYNumeroNoReconocibleEsConsumidorFinalConNuevesTrece(): void

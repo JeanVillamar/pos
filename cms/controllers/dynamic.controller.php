@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/secret.controller.php';
+require_once __DIR__ . '/password.helper.php';
 
 class DynamicController{
 
@@ -20,6 +21,15 @@ class DynamicController{
 			</script>';
 
 			$module = json_decode($_POST["module"]);
+
+			foreach ($module->columns as $column) {
+
+				if($column->type_column == "password" && !pos_password_is_hashable($_POST[$column->title_column] ?? "")){
+
+					echo pos_password_rejected_script();
+					return;
+				}
+			}
 
 			/*=============================================
 			Editar datos
@@ -52,7 +62,7 @@ class DynamicController{
 
 					}else if($value->type_column == "password" && !empty($_POST[$value->title_column])){
 
-						$fields.= $value->title_column."=".crypt(trim($_POST[$value->title_column]),'$2a$07$azybxcags23425sdg23sdfhsd$')."&";
+						$fields.= $value->title_column."=".urlencode(password_hash(trim($_POST[$value->title_column]), PASSWORD_DEFAULT))."&";
 
 					}else if($value->type_column == "email"){
 
@@ -118,7 +128,7 @@ class DynamicController{
 					}else switch ($value->type_column) {
 
 						case 'password':
-							$fields[$value->title_column] = crypt($valueInput, '$2a$07$azybxcags23425sdg23sdfhsd$');
+							$fields[$value->title_column] = password_hash($valueInput, PASSWORD_DEFAULT);
 							break;
 
 						case 'email':

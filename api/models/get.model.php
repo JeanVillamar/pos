@@ -2,7 +2,337 @@
 
 require_once "connection.php";
 
+/*=============================================
+Every value that comes from the request is bound with PDO placeholders.
+Identifiers (tables, columns, join types, ORDER BY) cannot be bound, so
+they are validated against the real schema (information_schema) and
+rejected (null response) when they do not exist. ORDER BY direction is
+limited to ASC/DESC and LIMIT values are cast to non-negative integers.
+=============================================*/
+
 class GetModel{
+
+	/*=============================================
+	Columns of a table, read from the schema (null if it does not exist)
+	=============================================*/
+
+	static private $columnsCache = array();
+
+	// Test seam: optional callable($sql, $params) invoked right before execute()
+	static public $beforeExecute = null;
+
+	static private function tableColumns($table){
+
+		if(!is_string($table) || !preg_match('/^\w+$/', $table)){
+
+			return null;
+
+		}
+
+		if(!array_key_exists($table, self::$columnsCache)){
+
+			$stmt = Connection::connect()->prepare(
+				"SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = :database AND table_name = :table"
+			);
+			$stmt->execute([":database" => Connection::infoDatabase()["database"], ":table" => $table]);
+			$columns = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+			self::$columnsCache[$table] = empty($columns) ? null : $columns;
+
+		}
+
+		return self::$columnsCache[$table];
+
+	}
+
+	/*=============================================
+	Validate a comma separated list of columns against the given tables
+	($tables = table name => list of columns). Accepts "col", "table.col",
+	and "*" / "table.*" when $allowStar. Returns the safe list or null.
+	=============================================*/
+
+	static private function validColumns($list, $tables, $allowStar = false){
+
+		if(!is_string($list) || $list === ""){
+
+			return null;
+
+		}
+
+		$safe = array();
+
+		foreach (explode(",", $list) as $item) {
+
+			if($item === "*"){
+
+				if(!$allowStar){ return null; }
+
+			}else if(preg_match('/^(\w+)\.(\w+|\*)$/', $item, $m)){
+
+				if(!isset($tables[$m[1]]) || ($m[2] === "*" ? !$allowStar : !in_array($m[2], $tables[$m[1]], true))){
+
+					return null;
+
+				}
+
+			}else if(preg_match('/^\w+$/', $item)){
+
+				$found = false;
+
+				foreach ($tables as $columns) {
+
+					if(in_array($item, $columns, true)){ $found = true; break; }
+
+				}
+
+				if(!$found){ return null; }
+
+			}else{
+
+				return null;
+
+			}
+
+			$safe[] = $item;
+
+		}
+
+		return implode(",", $safe);
+
+	}
+
+	/*=============================================
+	Relations: validate tables and build the INNER JOINs.
+	Returns [tables map, FROM sql] or null.
+	=============================================*/
+
+	static private function relationFrom($rel, $type){
+
+		$relArray = explode(",", (string)$rel);
+		$typeArray = explode(",", (string)$type);
+
+		if(count($relArray) < 2 || count($typeArray) < count($relArray)){
+
+			return null;
+
+		}
+
+		$tables = array();
+
+		foreach ($relArray as $table) {
+
+			$columns = self::tableColumns($table);
+
+			if($columns === null){ return null; }
+
+			$tables[$table] = $columns;
+
+		}
+
+		foreach ($typeArray as $suffix) {
+
+			if(!preg_match('/^\w+$/', $suffix)){ return null; }
+
+		}
+
+		$from = $relArray[0]." ";
+
+		foreach ($relArray as $key => $value) {
+
+			if($key > 0){
+
+				$from .= "INNER JOIN ".$value." ON ".$relArray[0].".id_".$typeArray[$key]."_".$typeArray[0]." = ".$value.".id_".$typeArray[$key]." ";
+
+			}
+
+		}
+
+		return array($tables, $from);
+
+	}
+
+	/*=============================================
+	ORDER BY / LIMIT tail with the same branching as before:
+	order needs both orderBy and orderMode, limit needs both startAt and endAt,
+	and order is ignored when only one of startAt/endAt is present.
+	Returns the sql tail (possibly empty) or null when something is invalid.
+	=============================================*/
+
+	static private function filled($value){
+
+		return $value !== null && $value !== "";
+
+	}
+
+	static private function tail($tables, $orderBy, $orderMode, $startAt, $endAt){
+
+		$hasOrder = self::filled($orderBy) && self::filled($orderMode);
+		$noOrder = !self::filled($orderBy) && !self::filled($orderMode);
+		$hasLimit = self::filled($startAt) && self::filled($endAt);
+		$noLimit = !self::filled($startAt) && !self::filled($endAt);
+
+		$sql = "";
+
+		if($hasOrder && ($noLimit || $hasLimit)){
+
+			$mode = strtoupper(trim((string)$orderMode));
+
+			if($mode !== "ASC" && $mode !== "DESC"){ return null; }
+
+			$by = self::validColumns((string)$orderBy, $tables);
+
+			if($by === null){ return null; }
+
+			$sql .= " ORDER BY ".$by." ".$mode;
+
+		}
+
+		if($hasLimit && ($hasOrder || $noOrder)){
+
+			$sql .= " LIMIT ".max(0, (int)$startAt).", ".max(0, (int)$endAt);
+
+		}
+
+		return $sql;
+
+	}
+
+	/*=============================================
+	Run a prepared statement; false on database errors (null is reserved
+	for identifiers rejected by validation, [] for an empty result)
+	=============================================*/
+
+	static private function run($sql, $params){
+
+		try{
+
+			$stmt = Connection::connect()->prepare($sql);
+
+			if(self::$beforeExecute !== null){
+
+				call_user_func(self::$beforeExecute, $sql, $params);
+
+			}
+
+			$stmt -> execute($params);
+
+		}catch(PDOException $Exception){
+
+			// Distinct from an empty result: callers must not read it as "not found".
+			// The detail goes to the log only, never to the response.
+			error_log("GetModel query failed: ".$Exception->getMessage());
+
+			return false;
+
+		}
+
+		return $stmt -> fetchAll(PDO::FETCH_CLASS);
+
+	}
+
+	/*=============================================
+	Shared builder for every query shape
+	$mode: "none", "equal" (col = value), "search" (first col LIKE, rest =), "range"
+	=============================================*/
+
+	static private function build($tables, $from, $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo = null, $values = null, $mode = "none", $between1 = null, $between2 = null, $filterTo = null, $inTo = null){
+
+		$select = self::validColumns($select, $tables, true);
+
+		if($select === null){ return null; }
+
+		$where = "";
+		$params = array();
+
+		if($mode === "equal" || $mode === "search"){
+
+			$linkToArray = explode(",", (string)$linkTo);
+
+			if(self::validColumns((string)$linkTo, $tables) === null){ return null; }
+
+			$valuesArray = explode(",", (string)$values);
+			$conditions = array();
+
+			foreach ($linkToArray as $key => $column) {
+
+				if($mode === "search" && $key === 0){
+
+					$conditions[] = $column." LIKE CONCAT('%', :v0, '%')";
+
+				}else{
+
+					$conditions[] = $column." = :v".$key;
+
+				}
+
+				$params[":v".$key] = $valuesArray[$key] ?? null;
+
+			}
+
+			$where = " WHERE ".implode(" AND ", $conditions);
+
+		}else if($mode === "range"){
+
+			$linkToSafe = self::validColumns((string)$linkTo, $tables);
+
+			if($linkToSafe === null){ return null; }
+
+			$where = " WHERE ".$linkToSafe." BETWEEN :between1 AND :between2";
+			$params[":between1"] = (string)$between1;
+			$params[":between2"] = (string)$between2;
+
+			if($filterTo != null && $inTo != null){
+
+				$filterSafe = self::validColumns((string)$filterTo, $tables);
+
+				if($filterSafe === null){ return null; }
+
+				$marks = array();
+
+				foreach (explode(",", (string)$inTo) as $key => $item) {
+
+					$marks[] = ":in".$key;
+					$params[":in".$key] = trim($item, " '\"");
+
+				}
+
+				$where .= " AND ".$filterSafe." IN (".implode(",", $marks).")";
+
+			}
+
+		}
+
+		$tail = self::tail($tables, $orderBy, $orderMode, $startAt, $endAt);
+
+		if($tail === null){ return null; }
+
+		return self::run("SELECT ".$select." FROM ".$from.$where.$tail, $params);
+
+	}
+
+	/*=============================================
+	Single table helpers
+	=============================================*/
+
+	static private function single($table, $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo = null, $values = null, $mode = "none", $between1 = null, $between2 = null, $filterTo = null, $inTo = null){
+
+		$columns = self::tableColumns($table);
+
+		if($columns === null){ return null; }
+
+		return self::build(array($table => $columns), $table, $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo, $values, $mode, $between1, $between2, $filterTo, $inTo);
+
+	}
+
+	static private function related($rel, $type, $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo = null, $values = null, $mode = "none", $between1 = null, $between2 = null, $filterTo = null, $inTo = null){
+
+		$relation = self::relationFrom($rel, $type);
+
+		if($relation === null){ return null; }
+
+		return self::build($relation[0], $relation[1], $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo, $values, $mode, $between1, $between2, $filterTo, $inTo);
+
+	}
 
 	/*=============================================
 	Peticiones GET sin filtro
@@ -10,67 +340,7 @@ class GetModel{
 
 	static public function getData($table, $select,$orderBy,$orderMode,$startAt,$endAt){
 
-		/*=============================================
-		Validar existencia de la tabla y de las columnas
-		=============================================*/
-
-		$selectArray = explode(",",$select);
-		
-		if(empty(Connection::getColumnsData($table, $selectArray))){
-			
-			return null;
-		
-		}
-
-		/*=============================================
-		Sin ordenar y sin limitar datos
-		=============================================*/
-
-		$sql = "SELECT $select FROM $table";
-
-		/*=============================================
-		Ordenar datos sin limites
-		=============================================*/
-
-		if($orderBy != null && $orderMode != null && $startAt == null && $endAt == null){
-
-			$sql = "SELECT $select FROM $table ORDER BY $orderBy $orderMode";
-
-		}
-
-		/*=============================================
-		Ordenar y limitar datos
-		=============================================*/
-
-		if($orderBy != null && $orderMode != null && $startAt != null && $endAt != null){
-
-			$sql = "SELECT $select FROM $table ORDER BY $orderBy $orderMode LIMIT $startAt, $endAt";
-
-		}
-
-		/*=============================================
-		Limitar datos sin ordenar
-		=============================================*/
-
-		if($orderBy == null && $orderMode == null && $startAt != null && $endAt != null){
-
-			$sql = "SELECT $select FROM $table LIMIT $startAt, $endAt";
-
-		}
-
-		$stmt = Connection::connect()->prepare($sql);
-
-		try{
-
-			$stmt -> execute();
-
-		}catch(PDOException $Exception){
-
-			return null;
-		
-		}
-
-		return $stmt -> fetchAll(PDO::FETCH_CLASS);
+		return self::single($table, $select, $orderBy, $orderMode, $startAt, $endAt);
 
 	}
 
@@ -80,96 +350,7 @@ class GetModel{
 	
 	static public function getDataFilter($table, $select, $linkTo, $equalTo, $orderBy,$orderMode,$startAt,$endAt){
 
-		/*=============================================
-		Validar existencia de la tabla y de las columnas
-		=============================================*/
-
-		$linkToArray = explode(",",$linkTo);
-		$selectArray = explode(",",$select);
-
-		foreach ($linkToArray  as $key => $value) {
-			array_push($selectArray, $value);
-		}
-
-		$selectArray = array_unique($selectArray);
-
-
-		if(empty(Connection::getColumnsData($table,$selectArray ))){	
-			
-			return null;
-
-		}
-		
-		$equalToArray = explode(",",$equalTo);
-		$linkToText = "";
-
-		if(count($linkToArray)>1){
-
-			foreach ($linkToArray as $key => $value) {
-				
-				if($key > 0){
-
-					$linkToText .= "AND ".$value." = :".$value." ";
-				}
-			}
-
-		}
-
-		/*=============================================
-		Sin ordenar y sin limitar datos
-		=============================================*/
-
-		$sql = "SELECT $select FROM $table WHERE $linkToArray[0] = :$linkToArray[0] $linkToText";
-
-		/*=============================================
-		Ordenar datos sin limites
-		=============================================*/
-
-		if($orderBy != null && $orderMode != null && $startAt == null && $endAt == null){
-
-			$sql = "SELECT $select FROM $table WHERE $linkToArray[0] = :$linkToArray[0] $linkToText ORDER BY $orderBy $orderMode";
-
-		}
-
-		/*=============================================
-		Ordenar y limitar datos
-		=============================================*/
-
-		if($orderBy != null && $orderMode != null && $startAt != null && $endAt != null){
-
-			$sql = "SELECT $select FROM $table WHERE $linkToArray[0] = :$linkToArray[0] $linkToText ORDER BY $orderBy $orderMode LIMIT $startAt, $endAt";
-
-		}
-
-		/*=============================================
-		Limitar datos sin ordenar
-		=============================================*/
-
-		if($orderBy == null && $orderMode == null && $startAt != null && $endAt != null){
-
-			$sql = "SELECT $select FROM $table WHERE $linkToArray[0] = :$linkToArray[0] $linkToText LIMIT $startAt, $endAt";
-
-		}
-
-		$stmt = Connection::connect()->prepare($sql);
-
-		foreach ($linkToArray as $key => $value) {
-			
-			$stmt -> bindParam(":".$value, $equalToArray[$key], PDO::PARAM_STR);
-
-		}
-
-		try{
-
-			$stmt -> execute();
-
-		}catch(PDOException $Exception){
-
-			return null;
-		
-		}
-
-		return $stmt -> fetchAll(PDO::FETCH_CLASS);
+		return self::single($table, $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo, $equalTo, "equal");
 
 	}
 
@@ -179,89 +360,7 @@ class GetModel{
 
 	static public function getRelData($rel, $type, $select, $orderBy,$orderMode,$startAt,$endAt){
 
-		/*=============================================
-		Validar existencia de las columnas
-		=============================================*/
-	
-		$relArray = explode(",", $rel);
-		$typeArray = explode(",", $type);
-		$innerJoinText = "";
-
-		if(count($relArray)>1){
-
-			foreach ($relArray as $key => $value) {
-
-				/*=============================================
-				Validar existencia de la tabla y de las columnas
-				=============================================*/
-				
-				if(empty(Connection::getColumnsData($value,["*"]))){
-
-					return null;
-
-				}
-				
-				if($key > 0){
-
-					$innerJoinText .= "INNER JOIN ".$value." ON ".$relArray[0].".id_".$typeArray[$key]."_".$typeArray[0] ." = ".$value.".id_".$typeArray[$key]." ";
-				}
-			}
-
-
-			/*=============================================
-			Sin ordenar y sin limitar datos
-			=============================================*/
-
-			$sql = "SELECT $select FROM $relArray[0] $innerJoinText";
-
-			/*=============================================
-			Ordenar datos sin limites
-			=============================================*/
-
-			if($orderBy != null && $orderMode != null && $startAt == null && $endAt == null){
-
-				$sql = "SELECT $select FROM $relArray[0] $innerJoinText ORDER BY $orderBy $orderMode";
-
-			}
-
-			/*=============================================
-			Ordenar y limitar datos
-			=============================================*/
-
-			if($orderBy != null && $orderMode != null && $startAt != null && $endAt != null){
-
-				$sql = "SELECT $select FROM $relArray[0] $innerJoinText ORDER BY $orderBy $orderMode LIMIT $startAt, $endAt";
-
-			}
-
-			/*=============================================
-			Limitar datos sin ordenar
-			=============================================*/
-
-			if($orderBy == null && $orderMode == null && $startAt != null && $endAt != null){
-
-				$sql = "SELECT $select FROM $relArray[0] $innerJoinText LIMIT $startAt, $endAt";
-
-			}
-
-			$stmt = Connection::connect()->prepare($sql);
-
-			try{
-
-				$stmt -> execute();
-
-			}catch(PDOException $Exception){
-
-				return null;
-			
-			}
-
-			return $stmt -> fetchAll(PDO::FETCH_CLASS);
-
-		}else{
-
-			return null;
-		}
+		return self::related($rel, $type, $select, $orderBy, $orderMode, $startAt, $endAt);
 		
 	}
 
@@ -271,116 +370,7 @@ class GetModel{
 
 	static public function getRelDataFilter($rel, $type, $select, $linkTo, $equalTo, $orderBy,$orderMode,$startAt,$endAt){
 
-
-		/*=============================================
-		Organizamos los filtros
-		=============================================*/
-
-		$linkToArray = explode(",",$linkTo);
-		$equalToArray = explode(",",$equalTo);
-		$linkToText = "";
-
-		if(count($linkToArray)>1){
-
-			foreach ($linkToArray as $key => $value) {
-
-				if($key > 0){
-
-					$linkToText .= "AND ".$value." = :".$value." ";
-				}
-			}
-
-		}
-
-		/*=============================================
-		Organizamos las relaciones
-		=============================================*/
-
-		$relArray = explode(",", $rel);
-		$typeArray = explode(",", $type);
-		$innerJoinText = "";
-
-		if(count($relArray)>1){
-
-			foreach ($relArray as $key => $value) {
-
-				/*=============================================
-				Validar existencia de la tabla
-				=============================================*/
-				
-				if(empty(Connection::getColumnsData($value, ["*"]))){
-
-					return null;
-
-				}
-				
-				if($key > 0){
-
-					$innerJoinText .= "INNER JOIN ".$value." ON ".$relArray[0].".id_".$typeArray[$key]."_".$typeArray[0] ." = ".$value.".id_".$typeArray[$key]." ";
-				}
-			}
-
-
-			/*=============================================
-			Sin ordenar y sin limitar datos
-			=============================================*/
-
-			$sql = "SELECT $select FROM $relArray[0] $innerJoinText WHERE $linkToArray[0] = :$linkToArray[0] $linkToText";
-
-			/*=============================================
-			Ordenar datos sin limites
-			=============================================*/
-
-			if($orderBy != null && $orderMode != null && $startAt == null && $endAt == null){
-
-				$sql = "SELECT $select FROM $relArray[0] $innerJoinText WHERE $linkToArray[0] = :$linkToArray[0] $linkToText ORDER BY $orderBy $orderMode";
-
-			}
-
-			/*=============================================
-			Ordenar y limitar datos
-			=============================================*/
-
-			if($orderBy != null && $orderMode != null && $startAt != null && $endAt != null){
-
-				$sql = "SELECT $select FROM $relArray[0] $innerJoinText WHERE $linkToArray[0] = :$linkToArray[0] $linkToText ORDER BY $orderBy $orderMode LIMIT $startAt, $endAt";
-
-			}
-
-			/*=============================================
-			Limitar datos sin ordenar
-			=============================================*/
-
-			if($orderBy == null && $orderMode == null && $startAt != null && $endAt != null){
-
-				$sql = "SELECT $select FROM $relArray[0] $innerJoinText WHERE $linkToArray[0] = :$linkToArray[0] $linkToText LIMIT $startAt, $endAt";
-
-			}
-
-			$stmt = Connection::connect()->prepare($sql);
-
-			foreach ($linkToArray as $key => $value) {
-			
-				$stmt -> bindParam(":".$value, $equalToArray[$key], PDO::PARAM_STR);
-
-			}
-
-			try{
-
-				$stmt -> execute();
-
-			}catch(PDOException $Exception){
-
-				return null;
-			
-			}
-
-			return $stmt -> fetchAll(PDO::FETCH_CLASS);
-
-		}else{
-
-			return null;
-		}
+		return self::related($rel, $type, $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo, $equalTo, "equal");
 		
 	}
 
@@ -390,104 +380,9 @@ class GetModel{
 
 	static public function getDataSearch($table, $select, $linkTo, $search,$orderBy,$orderMode,$startAt,$endAt){
 
-		/*=============================================
-		Validar existencia de la tabla y de las columnas
-		=============================================*/
-
-		$linkToArray = explode(",",$linkTo);
-		$selectArray = explode(",",$select);
-
-		foreach ($linkToArray  as $key => $value) {
-			array_push($selectArray, $value);
-		}
-
-		$selectArray = array_unique($selectArray);
-		
-		if(empty(Connection::getColumnsData($table,$selectArray ))){
-			
-			return null;
-
-		}
-
-		$searchArray = explode(",",$search);
-		$linkToText = "";
-
-		if(count($linkToArray)>1){
-
-			foreach ($linkToArray as $key => $value) {
-				
-				if($key > 0){
-
-					$linkToText .= "AND ".$value." = :".$value." ";
-				}
-			}
-
-		}
-
-
-		/*=============================================
-		Sin ordenar y sin limitar datos
-		=============================================*/
-
-		$sql = "SELECT $select FROM $table WHERE $linkToArray[0] LIKE '%$searchArray[0]%' $linkToText";
-
-		/*=============================================
-		Ordenar datos sin limites
-		=============================================*/
-
-		if($orderBy != null && $orderMode != null && $startAt == null && $endAt == null){
-
-			$sql = "SELECT $select FROM $table WHERE $linkToArray[0] LIKE '%$searchArray[0]%' $linkToText ORDER BY $orderBy $orderMode";
-
-		}
-
-		/*=============================================
-		Ordenar y limitar datos
-		=============================================*/
-
-		if($orderBy != null && $orderMode != null && $startAt != null && $endAt != null){
-
-			$sql = "SELECT $select FROM $table WHERE $linkToArray[0] LIKE '%$searchArray[0]%' $linkToText ORDER BY $orderBy $orderMode LIMIT $startAt, $endAt";
-
-		}
-
-		/*=============================================
-		Limitar datos sin ordenar
-		=============================================*/
-
-		if($orderBy == null && $orderMode == null && $startAt != null && $endAt != null){
-
-			$sql = "SELECT $select FROM $table WHERE $linkToArray[0] LIKE '%$searchArray[0]%' $linkToText LIMIT $startAt, $endAt";
-
-		}
-
-		$stmt = Connection::connect()->prepare($sql);
-
-		foreach ($linkToArray as $key => $value) {
-
-			if($key > 0){
-			
-				$stmt -> bindParam(":".$value, $searchArray[$key], PDO::PARAM_STR);
-
-			}
-
-		}
-
-		try{
-
-			$stmt -> execute();
-
-		}catch(PDOException $Exception){
-
-			return null;
-		
-		}
-
-		return $stmt -> fetchAll(PDO::FETCH_CLASS);
-
+		return self::single($table, $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo, $search, "search");
 
 	}
-
 
 	/*=============================================
 	Peticiones GET para el buscador entre tablas relacionadas
@@ -495,119 +390,7 @@ class GetModel{
 
 	static public function getRelDataSearch($rel, $type, $select, $linkTo, $search, $orderBy,$orderMode,$startAt,$endAt){
 
-
-		/*=============================================
-		Organizamos los filtros
-		=============================================*/
-		$linkToArray = explode(",",$linkTo);
-		$searchArray = explode(",",$search);
-		$linkToText = "";
-
-		if(count($linkToArray)>1){
-
-			foreach ($linkToArray as $key => $value) {
-				
-				if($key > 0){
-
-					$linkToText .= "AND ".$value." = :".$value." ";
-				}
-			}
-
-		}
-	
-		/*=============================================
-		Organizamos las relaciones
-		=============================================*/
-
-		$relArray = explode(",", $rel);
-		$typeArray = explode(",", $type);
-		$innerJoinText = "";
-
-		if(count($relArray)>1){
-
-			foreach ($relArray as $key => $value) {
-
-				/*=============================================
-				Validar existencia de la tabla
-				=============================================*/
-				
-				if(empty(Connection::getColumnsData($value, ["*"]))){
-
-					return null;
-
-				}
-				
-				if($key > 0){
-
-					$innerJoinText .= "INNER JOIN ".$value." ON ".$relArray[0].".id_".$typeArray[$key]."_".$typeArray[0] ." = ".$value.".id_".$typeArray[$key]." ";
-				}
-			}
-
-
-			/*=============================================
-			Sin ordenar y sin limitar datos
-			=============================================*/
-
-			$sql = "SELECT $select FROM $relArray[0] $innerJoinText WHERE $linkToArray[0] LIKE '%$searchArray[0]%' $linkToText";
-
-			/*=============================================
-			Ordenar datos sin limites
-			=============================================*/
-
-			if($orderBy != null && $orderMode != null && $startAt == null && $endAt == null){
-
-				$sql = "SELECT $select FROM $relArray[0] $innerJoinText WHERE $linkToArray[0] LIKE '%$searchArray[0]%' $linkToText ORDER BY $orderBy $orderMode";
-
-			}
-
-			/*=============================================
-			Ordenar y limitar datos
-			=============================================*/
-
-			if($orderBy != null && $orderMode != null && $startAt != null && $endAt != null){
-
-				$sql = "SELECT $select FROM $relArray[0] $innerJoinText WHERE $linkToArray[0] LIKE '%$searchArray[0]%' $linkToText ORDER BY $orderBy $orderMode LIMIT $startAt, $endAt";
-
-			}
-
-			/*=============================================
-			Limitar datos sin ordenar
-			=============================================*/
-
-			if($orderBy == null && $orderMode == null && $startAt != null && $endAt != null){
-
-				$sql = "SELECT $select FROM $relArray[0] $innerJoinText WHERE $linkToArray[0] LIKE '%$searchArray[0]%' $linkToText LIMIT $startAt, $endAt";
-
-			}
-
-			$stmt = Connection::connect()->prepare($sql);
-
-			foreach ($linkToArray as $key => $value) {
-
-				if($key > 0){
-				
-					$stmt -> bindParam(":".$value, $searchArray[$key], PDO::PARAM_STR);
-
-				}
-
-			}
-
-			try{
-
-				$stmt -> execute();
-
-			}catch(PDOException $Exception){
-
-				return null;
-			
-			}
-
-			return $stmt -> fetchAll(PDO::FETCH_CLASS);
-
-		}else{
-
-			return null;
-		}
+		return self::related($rel, $type, $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo, $search, "search");
 		
 	}
 
@@ -617,93 +400,7 @@ class GetModel{
 
 	static public function getDataRange($table,$select,$linkTo,$between1,$between2,$orderBy,$orderMode,$startAt,$endAt, $filterTo, $inTo){
 
-		/*=============================================
-		Validar existencia de la tabla y de las columnas
-		=============================================*/
-
-		$linkToArray = explode(",",$linkTo);
-
-		if($filterTo != null){
-			$filterToArray = explode(",",$filterTo);
-		}else{
-			$filterToArray =array();
-		}
-
-		$selectArray = explode(",",$select);
-
-		foreach ($linkToArray  as $key => $value) {
-			array_push($selectArray, $value);
-		}
-
-		foreach ($filterToArray  as $key => $value) {
-			array_push($selectArray, $value);
-		}
-
-		$selectArray = array_unique($selectArray);
-		
-		if(empty(Connection::getColumnsData($table,$selectArray ))){
-			
-			return null;
-
-		}
-
-		$filter = "";
-
-		if($filterTo != null && $inTo != null){
-
-			$filter = 'AND '.$filterTo.' IN ('.$inTo.')';
-
-		}
-
-		/*=============================================
-		Sin ordenar y sin limitar datos
-		=============================================*/
-
-		$sql = "SELECT $select FROM $table WHERE $linkTo BETWEEN '$between1' AND '$between2' $filter";
-
-		/*=============================================
-		Ordenar datos sin limites
-		=============================================*/
-
-		if($orderBy != null && $orderMode != null && $startAt == null && $endAt == null){
-
-			$sql = "SELECT $select FROM $table WHERE $linkTo BETWEEN '$between1' AND '$between2' $filter ORDER BY $orderBy $orderMode";
-
-		}
-
-		/*=============================================
-		Ordenar y limitar datos
-		=============================================*/
-
-		if($orderBy != null && $orderMode != null && $startAt != null && $endAt != null){
-
-			$sql = "SELECT $select FROM $table WHERE $linkTo BETWEEN '$between1' AND '$between2' $filter ORDER BY $orderBy $orderMode LIMIT $startAt, $endAt";
-
-		}
-
-		/*=============================================
-		Limitar datos sin ordenar
-		=============================================*/
-
-		if($orderBy == null && $orderMode == null && $startAt != null && $endAt != null){
-
-			$sql = "SELECT $select FROM $table WHERE $linkTo BETWEEN '$between1' AND '$between2' $filter LIMIT $startAt, $endAt";
-
-		}
-
-		$stmt = Connection::connect()->prepare($sql);
-
-		try{
-
-			$stmt -> execute();
-
-		}catch(PDOException $Exception){
-
-			return null;
-		
-		}
-
-		return $stmt -> fetchAll(PDO::FETCH_CLASS);
+		return self::single($table, $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo, null, "range", $between1, $between2, $filterTo, $inTo);
 
 	}
 
@@ -713,108 +410,9 @@ class GetModel{
 
 	static public function getRelDataRange($rel,$type,$select,$linkTo,$between1,$between2,$orderBy,$orderMode,$startAt,$endAt, $filterTo, $inTo){
 
-		/*=============================================
-		Validar existencia de la tabla y de las columnas
-		=============================================*/
-
-		$linkToArray = explode(",",$linkTo);
-		
-		if($filterTo != null){
-			$filterToArray = explode(",",$filterTo);
-		}else{
-			$filterToArray =array();
-		}
-
-		$filter = "";
-
-		if($filterTo != null && $inTo != null){
-
-			$filter = 'AND '.$filterTo.' IN ('.$inTo.')';
-
-		}
-
-		$relArray = explode(",", $rel);
-		$typeArray = explode(",", $type);
-		$innerJoinText = "";
-
-		if(count($relArray)>1){
-
-			foreach ($relArray as $key => $value) {
-
-				/*=============================================
-				Validar existencia de la tabla
-				=============================================*/
-				
-				if(empty(Connection::getColumnsData($value, ["*"]))){
-
-					return null;
-
-				}
-
-				
-				if($key > 0){
-
-					$innerJoinText .= "INNER JOIN ".$value." ON ".$relArray[0].".id_".$typeArray[$key]."_".$typeArray[0]." = ".$value.".id_".$typeArray[$key]." ";
-				}
-			}
-
-			/*=============================================
-			Sin ordenar y sin limitar datos
-			=============================================*/
-
-			$sql = "SELECT $select FROM $relArray[0] $innerJoinText WHERE $linkTo BETWEEN '$between1' AND '$between2' $filter";
-
-			/*=============================================
-			Ordenar datos sin limites
-			=============================================*/
-
-			if($orderBy != null && $orderMode != null && $startAt == null && $endAt == null){
-
-				$sql = "SELECT $select FROM $relArray[0] $innerJoinText WHERE $linkTo BETWEEN '$between1' AND '$between2' $filter ORDER BY $orderBy $orderMode";
-
-			}
-
-			/*=============================================
-			Ordenar y limitar datos
-			=============================================*/
-
-			if($orderBy != null && $orderMode != null && $startAt != null && $endAt != null){
-
-				$sql = "SELECT $select FROM $relArray[0] $innerJoinText WHERE $linkTo BETWEEN '$between1' AND '$between2' $filter ORDER BY $orderBy $orderMode LIMIT $startAt, $endAt";
-
-			}
-
-			/*=============================================
-			Limitar datos sin ordenar
-			=============================================*/
-
-			if($orderBy == null && $orderMode == null && $startAt != null && $endAt != null){
-
-				$sql = "SELECT $select FROM $relArray[0] $innerJoinText WHERE $linkTo BETWEEN '$between1' AND '$between2' $filter LIMIT $startAt, $endAt";
-
-			}
-
-			$stmt = Connection::connect()->prepare($sql);
-
-			try{
-
-				$stmt -> execute();
-
-			}catch(PDOException $Exception){
-
-				return null;
-			
-			}
-
-			return $stmt -> fetchAll(PDO::FETCH_CLASS);
-
-		}else{
-
-			return null;
-		}
+		return self::related($rel, $type, $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo, null, "range", $between1, $between2, $filterTo, $inTo);
 
 	}
 
 
 }
-

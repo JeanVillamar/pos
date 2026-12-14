@@ -3,5 +3,13 @@ Options -MultiViews
 
 RewriteEngine On
 
+RewriteRule ^(config|models|controllers|routes|vendor)(/|$) - [R=404,L,NC]
+
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteRule ^ index.php [QSA,L]
+
+# Never serve generated invoices, logs, certificates, config or server-side code
+# (same rules as controllers/httpguard.controller.php for php -S).
+<FilesMatch "(^\.|^php_error_log$|^firmado_log\.txt$|^composer\.(json|lock)$|\.(log|jar|sql|p12|pem|key|bak)$)">
+    Require all denied
+</FilesMatch>

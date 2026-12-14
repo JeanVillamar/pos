@@ -1,5 +1,13 @@
 <?php 
 
+require_once "../controllers/ajaxguard.controller.php";
+
+/*=============================================
+Only a logged-in admin may use this endpoint
+=============================================*/
+
+AjaxGuard::enforce(AjaxGuard::BUILDER);
+
 require_once "../controllers/curl.controller.php";
 
 class PagesAjax{
@@ -74,7 +82,7 @@ if(isset($_POST["idPage"])){
 	$ajax = new PagesAjax();
 	$ajax -> idPage = $_POST["idPage"];
 	$ajax -> index = $_POST["index"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> updatePageOrder();
 }
 
@@ -84,6 +92,6 @@ if(isset($_POST["idPageDelete"])){
 
 	$ajax = new PagesAjax();
 	$ajax -> idPageDelete = $_POST["idPageDelete"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> deletePage();
 }

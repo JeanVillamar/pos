@@ -1,5 +1,13 @@
 <?php
 
+require_once "../controllers/ajaxguard.controller.php";
+
+/*=============================================
+Only a logged-in admin may use this endpoint
+=============================================*/
+
+AjaxGuard::enforce(AjaxGuard::BUILDER);
+
 require_once "../controllers/curl.controller.php";
 
 class DynamicFormsController{
@@ -145,7 +153,7 @@ if(isset($_POST["matrix_column"])){
 	$ajax -> matrix_column = $_POST["matrix_column"];
 	$ajax -> id_column = $_POST["id_column"];
 	$ajax -> pre_value = $_POST["pre_value"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> updateMatrixColumn(); 
 
 }
@@ -155,7 +163,7 @@ if(isset($_POST["table"])){
 	$ajax = new DynamicFormsController();
 	$ajax -> table = $_POST["table"];
 	$ajax -> id_column = $_POST["id_column"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> getTable(); 
 
 }
@@ -165,7 +173,7 @@ if(isset($_POST["matrix_prompt"])){
 	$ajax = new DynamicFormsController();
 	$ajax -> matrix_prompt = $_POST["matrix_prompt"];
 	$ajax -> id_prompt = $_POST["id_prompt"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> updateMatrixPrompt(); 
 
 }

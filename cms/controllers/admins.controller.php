@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/csrf.controller.php';
+require_once __DIR__ . '/password.helper.php';
 
 class AdminsController{
 
@@ -258,7 +259,13 @@ class AdminsController{
 
 				if(!empty($_POST["password_admin"])){
 
-					$crypt = crypt($_POST["password_admin"], '$2a$07$azybxcags23425sdg23sdfhsd$');
+					if(!pos_password_is_hashable($_POST["password_admin"])){
+
+						echo pos_password_rejected_script();
+						return;
+					}
+
+					$crypt = password_hash($_POST["password_admin"], PASSWORD_DEFAULT);
 
 				}else{
 
@@ -275,11 +282,11 @@ class AdminsController{
 
 				if($admin->results[0]->rol_admin == "superadmin"){
 
-					$fields = "email_admin=".$_POST["email_admin"]."&password_admin=".$crypt."&title_admin=".$_POST["title_admin"]."&symbol_admin=".$_POST["symbol_admin"]."&font_admin=".urlencode($_POST["font_admin"])."&color_admin=".$_POST["color_admin"]."&back_admin=".$_POST["back_admin"];
+					$fields = "email_admin=".$_POST["email_admin"]."&password_admin=".urlencode($crypt)."&title_admin=".$_POST["title_admin"]."&symbol_admin=".$_POST["symbol_admin"]."&font_admin=".urlencode($_POST["font_admin"])."&color_admin=".$_POST["color_admin"]."&back_admin=".$_POST["back_admin"];
 
 				}else{
 
-					$fields = "email_admin=".$_POST["email_admin"]."&password_admin=".$crypt;
+					$fields = "email_admin=".$_POST["email_admin"]."&password_admin=".urlencode($crypt);
 				}
 
 				$updateAdmin = CurlController::request($url,$method,$fields);
@@ -351,14 +358,14 @@ class AdminsController{
 			if($admin->status == 200){
 
 				$newPassword = TemplateController::genPassword(11);
-				$crypt = crypt($newPassword, '$2a$07$azybxcags23425sdg23sdfhsd$');
+				$crypt = password_hash($newPassword, PASSWORD_DEFAULT);
 
 				/*=============================================
 				Actualizar contraseña en base de datos
 				=============================================*/
 				$url = "admins?id=".$admin->results[0]->id_admin."&nameId=id_admin&token=no&except=password_admin";
 				$method = "PUT";
-				$fields = "password_admin=".$crypt;
+				$fields = "password_admin=".urlencode($crypt);
 
 				$updatePassword = CurlController::request($url,$method,$fields);
 

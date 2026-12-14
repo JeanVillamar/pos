@@ -12,6 +12,19 @@ require_once "models/put.model.php";
 class PostController{
 
 	/*=============================================
+	Firmar el token de sesión con una clave aleatoria propia.
+	La API no verifica la firma (busca el token exacto en BD), así
+	que no hay secreto compartido que proteger: lo que importa es
+	que el token no se pueda reconstruir con id + email + hora.
+	=============================================*/
+
+	static public function signToken($payload){
+
+		return JWT::encode($payload, bin2hex(random_bytes(32)), 'HS256');
+
+	}
+
+	/*=============================================
 	Peticion POST para crear datos
 	=============================================*/
 
@@ -28,11 +41,28 @@ class PostController{
 	Peticion POST para registrar usuario
 	=============================================*/
 
+	/*=============================================
+	bcrypt throws ValueError on a NUL byte and password_verify()
+	stops reading at it, so such passwords are rejected up front
+	=============================================*/
+
+	static public function isHashablePassword($password){
+
+		return is_string($password) && strpos($password, "\0") === false;
+	}
+
 	static public function postRegister($table, $data, $suffix){
 
 		if(isset($data["password_".$suffix]) && $data["password_".$suffix] != null){
 
-			$crypt = crypt($data["password_".$suffix], '$2a$07$azybxcags23425sdg23sdfhsd$');
+			if(!self::isHashablePassword($data["password_".$suffix])){
+
+				$return = new PostController();
+				$return -> fncResponse(null, "Invalid password", $suffix);
+				return;
+			}
+
+			$crypt = password_hash($data["password_".$suffix], PASSWORD_DEFAULT);
 
 			$data["password_".$suffix] = $crypt;
 
@@ -61,7 +91,7 @@ class PostController{
 
 					$token = Connection::jwt($response[0]->{"id_".$suffix}, $response[0]->{"email_".$suffix});
 
-					$jwt = JWT::encode($token, "dfhsdfg34dfchs4xgsrsdry46");
+					$jwt = self::signToken($token);
 
 					/*=============================================
 					Actualizamos la base de datos con el Token del usuario
@@ -129,13 +159,20 @@ class PostController{
 				Encriptamos la contraseña
 				=============================================*/
 
-				$crypt = crypt($data["password_".$suffix], '$2a$07$azybxcags23425sdg23sdfhsd$');
+				/*=============================================
+				password_verify acepta tanto los hashes nuevos como los
+				heredados ($2a$07$ con sal fija). Los heredados se
+				reemplazan por un hash actual al iniciar sesión.
+				=============================================*/
 
-				if($response[0]->{"password_".$suffix} == $crypt){
+				$plain = (string)$data["password_".$suffix];
+				$stored = $response[0]->{"password_".$suffix};
+
+				if($plain !== "" && self::isHashablePassword($plain) && password_verify($plain, $stored)){
 
 					$token = Connection::jwt($response[0]->{"id_".$suffix}, $response[0]->{"email_".$suffix});
 
-					$jwt = JWT::encode($token, "dfhsdfg34dfchs4xgsrsdry46");
+					$jwt = self::signToken($token);
 
 					/*=============================================
 					Actualizamos la base de datos con el Token del usuario
@@ -151,6 +188,17 @@ class PostController{
 					$update = PutModel::putData($table, $data, $response[0]->{"id_".$suffix}, "id_".$suffix);
 
 					if(isset($update["comment"]) && $update["comment"] == "The process was successful" ){
+
+						/*=============================================
+						Rehash only while the stored hash is still the one just
+						verified: a password changed concurrently must not be
+						overwritten with a hash of the old password.
+						=============================================*/
+
+						if(password_needs_rehash($stored, PASSWORD_DEFAULT)){
+
+							PutModel::putColumnIfUnchanged($table, "password_".$suffix, $stored, password_hash($plain, PASSWORD_DEFAULT), $response[0]->{"id_".$suffix}, "id_".$suffix);
+						}
 
 						$response[0]->{"token_".$suffix} = $jwt;
 						$response[0]->{"token_exp_".$suffix} = $token["exp"];
@@ -177,7 +225,7 @@ class PostController{
 
 				$token = Connection::jwt($response[0]->{"id_".$suffix}, $response[0]->{"email_".$suffix});
 
-				$jwt = JWT::encode($token, "dfhsdfg34dfchs4xgsrsdry46");				
+				$jwt = self::signToken($token);				
 
 				$data = array(
 

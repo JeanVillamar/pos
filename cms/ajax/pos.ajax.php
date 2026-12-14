@@ -1,8 +1,17 @@
 <?php
 
+require_once "../controllers/ajaxguard.controller.php";
+
+/*=============================================
+Only a logged-in admin may use this endpoint
+=============================================*/
+
+AjaxGuard::enforce(AjaxGuard::page("pos"));
+
 require_once "../controllers/curl.controller.php";
 require_once "../controllers/template.controller.php";
 require_once "../controllers/pos.helper.php";
+require_once "../controllers/saledeletion.controller.php";
 date_default_timezone_set('America/Guayaquil'); //importante zona horaria para Guayaquil por las cajas diarias
 
 class PosController{
@@ -607,38 +616,55 @@ class PosController{
   */
  public function deleteSale(){
 
-     $url = "sales?linkTo=id_sale,status_sale&equalTo=".$this->idSaleDelete.",Completada";
-     $method = "GET";
-     $fields = array();
+     // The sale only tells us which order it belongs to; its status is rechecked
+     // inside the per-order payment lock (see SaleDeletion).
+     $getSale = CurlController::request("sales?linkTo=id_sale&equalTo=".urlencode($this->idSaleDelete)."&select=id_sale,id_order_sale",
+         "GET", array());
 
-     $getSale = CurlController::request($url,$method,$fields);
-
-     if($getSale->status == 200){
+     if($getSale->status != 200){
 
          echo "error";
 
          return;
-
-     }else{
-
-         $url = "sales?id=".$this->idSaleDelete."&nameId=id_sale&token=".$this->token."&table=admins&suffix=admin";
-         $method = "DELETE";
-         $fields = array();
-
-         $deleteSale = CurlController::request($url,$method,$fields);
-
-         if($deleteSale->status == 200){
-
-             echo "ok";
-
-         }else{
-
-             echo "logout";
-         }
-
      }
 
+     echo $this->deleteSalesLocked($getSale->results[0]->id_order_sale, array((int)$getSale->results[0]->id_sale));
+
  }
+
+	/*=============================================
+	Delete pending sales of one order under the payment lock
+	=============================================*/
+
+	private function deleteSalesLocked($idOrder, $onlyIds){
+
+		$token = $this->token;
+
+		return SaleDeletion::run(
+
+			$idOrder,
+
+			function($id){
+
+				$res = CurlController::request("sales?linkTo=id_order_sale&equalTo=".$id."&select=id_sale,status_sale", "GET", array());
+
+				if($res->status == 200){ return $res->results; }
+				if($res->status == 404){ return array(); }
+
+				return null;
+			},
+
+			function($idSale) use ($token){
+
+				$url = "sales?id=".$idSale."&nameId=id_sale&token=".$token."&table=admins&suffix=admin";
+
+				return CurlController::request($url, "DELETE", array())->status == 200;
+			},
+
+			$onlyIds
+
+		);
+	}
 
 	/*=============================================
 	Remover todas las Ventas
@@ -649,47 +675,11 @@ class PosController{
 	public function deleteAllSale(){
 
 		/*=============================================
-		Validar que la venta no esté finalizada (por ello solo se escoge los que estén pendientes)
+		Only pending sales are deletable; the status is checked inside the
+		per-order payment lock, so a payment in progress is never raced.
 		=============================================*/
 
-		$url = "sales?linkTo=id_order_sale,status_sale&equalTo=".$this->idOrderSale.",Pendiente";
-		$method = "GET";
-		$fields = array();
-
-		$getSale = CurlController::request($url,$method,$fields);
-
-		if($getSale->status == 200){
-
-			$countDeleteSale = 0;
-
-			foreach ($getSale->results as $key => $value) {
-
-
-				/*=============================================
-				Eliminar venta
-				=============================================*/
-
-				$url = "sales?id=".$value->id_sale."&nameId=id_sale&token=".$this->token."&table=admins&suffix=admin";
-				$method = "DELETE";
-				$fields = array();
-
-				$deleteSale = CurlController::request($url,$method,$fields);
-
-				if($deleteSale->status == 200){
-
-					$countDeleteSale++;
-
-					if($countDeleteSale == count($getSale->results)){
-
-						echo "ok";
-					}
-				}
-			}
-
-		}else{
-
-			echo "error";
-		}
+		echo $this->deleteSalesLocked($this->idOrderSale, null);
 	}
 
 	/*=============================================
@@ -776,7 +766,7 @@ if(isset($_POST["idOrderDelete"])){
 
     $ajax = new PosController();
     $ajax -> idOrderDelete = $_POST["idOrderDelete"];
-    $ajax -> token = $_POST["token"];
+    $ajax -> token = AjaxGuard::token();
     $ajax -> deleteOrder();
 
 }
@@ -803,7 +793,7 @@ Crear nueva orden
 if(isset($_POST["order"])){
 
 	$ajax = new PosController();
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> seller = $_POST["seller"];
 	$ajax -> idOffice = $_POST["idOffice"];
 	$ajax -> newOrder();
@@ -816,7 +806,7 @@ Actualizar orden
 if(isset($_POST["idOrderUpdate"])){
 
 	$ajax = new PosController();
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> idOrder = $_POST["idOrderUpdate"];
 	$ajax -> idClient = $_POST["idClient"];
 	$ajax -> subtotalOrder = $_POST["subtotalOrder"];
@@ -840,7 +830,7 @@ if(isset($_POST["name_client"])){
 	$ajax -> phone_client = $_POST["phone_client"];
 	$ajax -> address_client = $_POST["address_client"];
 	$ajax -> idOffice = $_POST["idOffice"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> newClient();
 }
 
@@ -856,7 +846,7 @@ if(isset($_POST["idProduct"])){
 	$ajax -> idClient = $_POST["idClient"];
 	$ajax -> seller = $_POST["seller"];
 	$ajax -> idOffice = $_POST["idOffice"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> addProductPos();
 
 }
@@ -872,7 +862,7 @@ if(isset($_POST["idSaleUpdate"])){
 	$ajax -> idSaleUpdate = $_POST["idSaleUpdate"];
 	$ajax -> qtySale = $_POST["qtySale"];
 	$ajax -> subtotalSale = $_POST["subtotalSale"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> updateSale();
 
 }
@@ -886,7 +876,7 @@ if(isset($_POST["idSaleDelete"])){
 
 	$ajax = new PosController();
 	$ajax -> idSaleDelete = $_POST["idSaleDelete"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> deleteSale();
 
 }
@@ -898,7 +888,7 @@ Remover todas las Ventas
 if(isset($_POST["idOrderSale"])){
 	$ajax = new PosController();
 	$ajax -> idOrderSale = $_POST["idOrderSale"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> deleteAllSale();
 
 }
@@ -911,7 +901,7 @@ if(isset($_POST["idOrderDelete"])){
 
 	$ajax = new PosController();
 	$ajax -> idOrderDelete = $_POST["idOrderDelete"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> deleteOrder();
 
 }

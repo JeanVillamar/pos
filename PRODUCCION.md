@@ -19,24 +19,27 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
 
 ## BLOCKER — corregir antes de producción
 
-1. **Endpoints AJAX sin autenticación.** Ningún `cms/ajax/*.php` (salvo `files.ajax.php`, ya corregido) verifica sesión. `CurlController` agrega la API key del servidor, así que un visitante anónimo puede leer y modificar datos a través del CMS (`pos.ajax.php`, `dynamic-tables.ajax.php`, `modules.ajax.php`, `pages.ajax.php`, `stock.ajax.php`).
+1. ✅ **Resuelto (563a393).** **Endpoints AJAX sin autenticación.** Ningún `cms/ajax/*.php` (salvo `files.ajax.php`, ya corregido) verifica sesión. `CurlController` agrega la API key del servidor, así que un visitante anónimo puede leer y modificar datos a través del CMS (`pos.ajax.php`, `dynamic-tables.ajax.php`, `modules.ajax.php`, `pages.ajax.php`, `stock.ajax.php`).
    *Arreglo:* guard de sesión común al inicio de cada archivo y usar el `token_admin` de la sesión en vez de `$_POST["token"]`.
-2. **Permisos por rol solo en la interfaz.** `rol_admin` / `permissions_admin` se leen únicamente en vistas (`template.php`, `sidebar.php`). Un editor puede llamar cualquier endpoint, y cualquier token válido escribe en cualquier tabla de la API.
+2. ✅ **Resuelto en el CMS (c44b7f2); pendiente en la API** (lista de tablas por rol, y que la API escuche solo en 127.0.0.1). **Permisos por rol solo en la interfaz.** `rol_admin` / `permissions_admin` se leen únicamente en vistas (`template.php`, `sidebar.php`). Un editor puede llamar cualquier endpoint, y cualquier token válido escribe en cualquier tabla de la API.
    *Arreglo:* validar rol/permiso por acción en AJAX y lista de tablas permitidas por rol en la API (`admins`, `informations`, `modules`, `pages`, `folders` solo superadmin/admin).
-3. **Inyección SQL en `api/models/get.model.php`** — verificado: `search=zzz' OR 1=1 -- ` devuelve todas las filas. También `orderBy/orderMode`, `startAt/endAt`, `between`, `in`.
+3. ✅ **Resuelto (ca1a398).** **Inyección SQL en `api/models/get.model.php`** — verificado: `search=zzz' OR 1=1 -- ` devuelve todas las filas. También `orderBy/orderMode`, `startAt/endAt`, `between`, `in`.
    *Arreglo:* parámetros enlazados (`LIKE CONCAT('%',:s,'%')`), lista blanca de columnas para `orderBy`, `ASC|DESC` para `orderMode`, `(int)` para límites.
-4. **Archivos subidos servidos sin control de contenido.** Solo se valida la extensión; se permite `svg` (XSS almacenado) en `cms/views/assets/files/`.
+4. ✅ **Resuelto (cc1214c).** **Archivos subidos servidos sin control de contenido.** Solo se valida la extensión; se permite `svg` (XSS almacenado) en `cms/views/assets/files/`.
    *Arreglo:* quitar `svg`, validar MIME real con `finfo`, cabecera `X-Content-Type-Options: nosniff`, sin ejecución de scripts en esa carpeta.
-5. **Secreto JWT en el código** (`api/controllers/post.controller.php`) y la API no verifica la firma del JWT (solo busca el token en BD).
+5. ✅ **Resuelto (a3d6c70):** tokens impredecibles (clave aleatoria por token). La API sigue validando por búsqueda exacta del token en BD. **Secreto JWT en el código** (`api/controllers/post.controller.php`) y la API no verifica la firma del JWT (solo busca el token en BD).
    *Arreglo:* `random_bytes(32)` como token o secreto desde `.env`; rotar antes de salir.
-6. **Hash de contraseñas con sal fija y costo 7** (`crypt(..., '$2a$07$azybx...')` en API y CMS).
+6. ✅ **Resuelto (469edce)**, con migración transparente al iniciar sesión. **Hash de contraseñas con sal fija y costo 7** (`crypt(..., '$2a$07$azybx...')` en API y CMS).
    *Arreglo:* `password_hash`/`password_verify` con migración transparente al iniciar sesión.
-7. **Venta sin transacción.** Ventas, orden y factura se actualizan en llamadas HTTP separadas; el secuencial se consume aunque la factura falle (huecos en la numeración SRI).
+7. ✅ **Mitigado (46414f6, enfoque mínimo):** el secuencial reservado se guarda en la orden y se reutiliza en reintentos seguros; las ventas se completan solo tras firmar. Requiere aplicar `migrations/2026-12-14-orders-secuencial.sql`. Sigue sin transacción real. **Venta sin transacción.** Ventas, orden y factura se actualizan en llamadas HTTP separadas; el secuencial se consume aunque la factura falle (huecos en la numeración SRI).
    *Arreglo:* endpoint único en la API con transacción PDO; reutilizar el secuencial de la orden en reintentos.
-8. **Datos y logs dentro del docroot.** `cms/xml/` (XML firmados/autorizados, RIDE PDF de clientes), `cms/xml/logs/`, `cms/php_error_log`, `cms/firmado_log.txt` se sirven por HTTP; `cms/ajax/php_error_log` está versionado.
+8. ✅ **Resuelto (e6f6b4a):** `router.php` para `php -S` y reglas en `.htaccess`. **Datos y logs dentro del docroot.** `cms/xml/` (XML firmados/autorizados, RIDE PDF de clientes), `cms/xml/logs/`, `cms/php_error_log`, `cms/firmado_log.txt` se sirven por HTTP; `cms/ajax/php_error_log` está versionado.
    *Arreglo:* denegar esas rutas en el servidor web o moverlas fuera de `cms/`; `git rm --cached` del log.
 
 ## HIGH
+
+> Pendientes detectados al corregir B1/B2: `idOffice`/vendedor llegan desde la petición (un editor puede operar otra sucursal), los formularios de página (`cms/controllers/*`) no validan rol, y no se verifica que la orden/venta pertenezca al usuario.
+
 
 9. **Cookie de sesión sin `HttpOnly`/`Secure`/`SameSite`** y sin `session_regenerate_id` al iniciar sesión (`template.php:8`, `admins.controller.php`).
 10. **XSS almacenado en el gestor de archivos** (`files.ajax.php` imprime `name_file`/`link_file` sin escapar). Probable en otras vistas dinámicas.
@@ -57,12 +60,13 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
 
 ## LOW / operación
 
-22. `php -S` → PHP-FPM + Nginx/Apache con HTTPS; recrear allí las reglas de denegación (`certificados/`, `cms/certificados/`, `cms/xml/`, logs). Las `.htaccess` no aplican con `php -S`.
+22. `php -S` → PHP-FPM + Nginx/Apache con HTTPS. Con `php -S` usar siempre `router.php` (bloquea xml, logs, certificados, config, libs). Apache usa las reglas de `cms/.htaccess` y `api/.htaccess`; en Nginx hay que reescribirlas (`HttpGuard::DENIED_DIRS`).
 23. CORS `*` en la API.
 24. Cambiar `ambiente` a `"2"` (producción) en `facturacion.config.php` solo con todas las facturas de prueba cerradas; el ambiente forma parte de la clave de acceso.
 25. Requisitos del servidor: Java + keytool, extensiones `curl openssl mbstring soap pdo_mysql gd`, carpetas `cms/xml/{PDF,autorizados,facturas_no_firmadas,firmados,logs}` escribibles solo por el usuario web.
 26. Limpiar antes de salir: credenciales de demo de `AGENTS.md`, admins de demo, facturas/órdenes de prueba, el dump `u590035688_pos2 (1).sql` del historial si contiene datos reales.
 27. `cms/views/pages/reports/report_facturas.php` es código muerto.
+27b. **P.Unit del PDF de la orden aproximado:** se reconstruye dividiendo el subtotal con descuento (ya redondeado). Con precios con centavos y descuento puede variar un centavo (p. ej. $0.99 al 50% imprime $1.00) y con 100% de descuento sale $0.00. El XML del SRI no se afecta. Arreglo: guardar el precio unitario en `sales` (columna nueva + migración).
 28. Submódulo `cms/GeneratePDFfromXML` con puntero desalineado y `logo.png` borrado localmente.
 
 ## Pruebas que faltan

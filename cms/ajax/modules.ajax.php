@@ -1,5 +1,13 @@
 <?php 
 
+require_once "../controllers/ajaxguard.controller.php";
+
+/*=============================================
+Only a logged-in admin may use this endpoint
+=============================================*/
+
+AjaxGuard::enforce(AjaxGuard::BUILDER);
+
 require_once "../controllers/curl.controller.php";
 require_once "../controllers/install.controller.php";
 
@@ -81,6 +89,6 @@ if(isset($_POST["idModuleDelete"])){
 
 	$ajax = new ModulesAjax();
 	$ajax -> idModuleDelete = $_POST["idModuleDelete"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> deleteModule();
 }

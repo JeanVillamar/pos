@@ -11,8 +11,8 @@
 
 ### Servidor Local
 - **PHP Built-in Server** — Sin Apache/Nginx
-  - CMS: `php -S 0.0.0.0:8000` desde carpeta `cms/`
-  - API: `php -S 0.0.0.0:8001` desde carpeta `api/`
+  - CMS: `php -S 0.0.0.0:8000 router.php` desde carpeta `cms/`
+  - API: `php -S 0.0.0.0:8001 router.php` desde carpeta `api/`
 - **Dominios Virtuales**: Configurados en `/etc/hosts`
   - `127.0.0.1 cms.pos.com`
   - `127.0.0.1 api.pos.com`
@@ -144,11 +144,11 @@ docker start mysql-dev
 
 # 2. Levantar CMS (puerto 8000)
 cd /Users/jeanfri/Documents/Proyectos/Personales/pos/cms
-/opt/homebrew/opt/php@8.1/bin/php -S 0.0.0.0:8000 &
+/opt/homebrew/opt/php@8.1/bin/php -S 0.0.0.0:8000 router.php &
 
 # 3. Levantar API (puerto 8001)
 cd /Users/jeanfri/Documents/Proyectos/Personales/pos/api
-/opt/homebrew/opt/php@8.1/bin/php -S 0.0.0.0:8001 &
+/opt/homebrew/opt/php@8.1/bin/php -S 0.0.0.0:8001 router.php &
 
 # 4. Acceder
 # CMS: http://cms.pos.com:8000

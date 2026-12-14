@@ -16,14 +16,9 @@ Solo administradores con sesión activa pueden subir o borrar
 archivos: el disco se modifica antes de validar el token en la API.
 =============================================*/
 
-session_start();
-
-if(empty($_SESSION["admin"]) || !in_array($_SESSION["admin"]->rol_admin ?? "", array("superadmin", "admin"))){
-
-	http_response_code(401);
-	echo json_encode(array("status" => 401, "error" => "Sesión no válida"));
-	exit;
-}
+require_once "../controllers/ajaxguard.controller.php";
+require_once "../controllers/uploadvalidator.controller.php";
+AjaxGuard::enforce(AjaxGuard::BUILDER);
 
 // Nothing below touches $_SESSION: release the session lock so a slow folder
 // lookup or upload does not block the user's other requests (page navigation).
@@ -82,19 +77,14 @@ class FilesController{
 
 			$extension = strtolower(pathinfo($this->file["name"], PATHINFO_EXTENSION));
 			$nameFile = pathinfo($this->file["name"], PATHINFO_FILENAME);
-			$allowedExtensions = array(
-				"jpg", "jpeg", "png", "gif", "webp", "svg",
-				"mp4", "mov", "avi", "webm",
-				"mp3", "wav", "ogg",
-				"pdf", "zip", "p12"
-			);
+			$uploadError = UploadValidator::check($this->file["tmp_name"], $extension);
 
-			if(!in_array($extension, $allowedExtensions)){
+			if($uploadError !== null){
 
 				$response = array(
 
 					"status" => 404,
-					"error" => "El formato de archivo que intenta subir no es permitido"
+					"error" => $uploadError
 
 				);
 
@@ -689,7 +679,7 @@ if(isset($_FILES["file"])){
 	$ajax = new FilesController();
 	$ajax -> file = $_FILES["file"];
 	$ajax -> folder  = $_POST["folder"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> ajaxUploadFiles();
 
 }
@@ -702,7 +692,7 @@ if(isset($_POST["idFolder"])){
 
 	$ajax = new FilesController();
 	$ajax -> idFolder  = $_POST["idFolder"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> updateServer();
 
 }
@@ -716,7 +706,7 @@ if(isset($_POST["idFolderDelete"])){
 	$ajax = new FilesController();
 	$ajax -> idFileDelete  = $_POST["idFileDelete"];
 	$ajax -> idFolderDelete  = $_POST["idFolderDelete"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> deleteFile();
 
 }
@@ -730,7 +720,7 @@ if(isset($_POST["name"])){
 	$ajax = new FilesController();
 	$ajax -> name  = $_POST["name"];
 	$ajax -> idFile  = $_POST["idFile"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> updateName();
 
 }

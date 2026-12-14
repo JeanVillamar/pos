@@ -1,5 +1,13 @@
 <?php
 
+require_once "../controllers/ajaxguard.controller.php";
+
+/*=============================================
+Only a logged-in admin may use this endpoint
+=============================================*/
+
+AjaxGuard::enforce();
+
 require_once "../controllers/curl.controller.php";
 require_once "../controllers/template.controller.php";
 
@@ -564,11 +572,13 @@ Variables POST
 
 if(isset($_POST["idItemDelete"])){
 
+	AjaxGuard::enforceTable($_POST["tableDelete"] ?? "");
+
 	$ajax = new DynamicTablesController();
     $ajax -> idItemDelete = $_POST["idItemDelete"];
     $ajax -> tableDelete = $_POST["tableDelete"];
     $ajax -> suffixDelete = $_POST["suffixDelete"];
-    $ajax -> token = $_POST["token"];  
+    $ajax -> token = AjaxGuard::token();  
     $ajax -> deleteItems();
 
 }
@@ -578,6 +588,9 @@ Devolver tabla filtrada
 =============================================*/
 
 if(isset($_POST["contentModule"])){
+
+	$moduleRequested = json_decode($_POST["contentModule"]);
+	AjaxGuard::enforceTable($moduleRequested->title_module ?? "");
 
 	$ajax = new DynamicTablesController();
     $ajax -> contentModule = $_POST["contentModule"];
@@ -601,13 +614,15 @@ Cambiar estado Boleano
 
 if(isset($_POST["tableChange"])){
 
+	AjaxGuard::enforceTable($_POST["tableChange"]);
+
     $ajax = new DynamicTablesController();
     $ajax -> boolChange = $_POST["boolChange"];
     $ajax -> idItemChange = $_POST["idItemChange"];
     $ajax -> tableChange = $_POST["tableChange"];
     $ajax -> suffixChange = $_POST["suffixChange"];
     $ajax -> columnChange = $_POST["columnChange"];
-    $ajax -> token = $_POST["token"];  
+    $ajax -> token = AjaxGuard::token();  
     $ajax -> changeBooleanItems();
 
 }
@@ -618,13 +633,15 @@ Cambiar selección
 
 if(isset($_POST["tableSelect"])){
 
+	AjaxGuard::enforceTable($_POST["tableSelect"]);
+
     $ajax = new DynamicTablesController();
     $ajax -> itemSelect = $_POST["itemSelect"];
     $ajax -> idItemSelect = $_POST["idItemSelect"];
     $ajax -> tableSelect = $_POST["tableSelect"];
     $ajax -> suffixSelect = $_POST["suffixSelect"];
     $ajax -> columnSelect = $_POST["columnSelect"];
-    $ajax -> token = $_POST["token"];  
+    $ajax -> token = AjaxGuard::token();  
     $ajax -> changeSelectItems();
 
 }
@@ -635,13 +652,15 @@ Cambiar orden
 
 if(isset($_POST["tableOrder"])){
 
+	AjaxGuard::enforceTable($_POST["tableOrder"]);
+
     $ajax = new DynamicTablesController();
     $ajax -> numOrder = $_POST["numOrder"];
     $ajax -> idItemOrder = $_POST["idItemOrder"];
     $ajax -> tableOrder = $_POST["tableOrder"];
     $ajax -> suffixOrder = $_POST["suffixOrder"];
     $ajax -> columnOrder = $_POST["columnOrder"];
-    $ajax -> token = $_POST["token"];  
+    $ajax -> token = AjaxGuard::token();  
     $ajax -> changeOrderItems();
 
 }
