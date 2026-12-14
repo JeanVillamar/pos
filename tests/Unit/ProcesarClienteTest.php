@@ -67,6 +67,30 @@ class ProcesarClienteTest extends TestCase
         $r = $this->procesar($this->cliente('AB12345', 'Pasaporte'));
 
         $this->assertSame('06', $r['tipoIdentificacion']);
+        $this->assertSame('AB12345', $r['identificacion']);
+    }
+
+    public function testSentinelConsumidorFinalSinTipoNoSeInfiereComoRuc(): void
+    {
+        $r = $this->procesar($this->cliente('9999999999999'));
+
+        $this->assertSame('07', $r['tipoIdentificacion']);
+        $this->assertSame('9999999999999', $r['identificacion']);
+    }
+
+    public function testPasaporteConservaAlfanumericosYQuitaSeparadores(): void
+    {
+        $r = $this->procesar($this->cliente('ab-123 45', 'Pasaporte'));
+
+        $this->assertSame('ab12345', $r['identificacion']);
+    }
+
+    public function testCedulaSigueLimpiandoNoNumericos(): void
+    {
+        $r = $this->procesar($this->cliente('171-003406-5', 'Cédula'));
+
+        $this->assertSame('05', $r['tipoIdentificacion']);
+        $this->assertSame('1710034065', $r['identificacion']);
     }
 
     public function testSinClienteEsConsumidorFinal(): void

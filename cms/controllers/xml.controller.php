@@ -281,7 +281,7 @@ class xmlController
             $razonSocial = trim(($c['name_client'] ?? '') . ' ' . ($c['surname_client'] ?? '')) ?: "Cliente";
 
             // Normalizar tipo (mayúsculas, sin tildes)
-            $rawTipo = strtoupper(trim($c['dni_type_client'] ?? ''));
+            $rawTipo = mb_strtoupper(trim($c['dni_type_client'] ?? ''), 'UTF-8');
             $rawTipo = str_replace(
                 ['Á', 'É', 'Í', 'Ó', 'Ú', 'Ñ'],
                 ['A', 'E', 'I', 'O', 'U', 'N'],
@@ -297,13 +297,19 @@ class xmlController
                 "IDENTIFICACION DEL EXTERIOR" => "08"
             ];
 
-            // Limpiar identificación de cualquier carácter no numérico
-            $identificacion = preg_replace('/[^0-9]/', '', $c['dni_client'] ?? '');
+            // Passport / foreign identifiers may be alphanumeric; cedula and RUC are numeric only
+            $dniRaw = (string)($c['dni_client'] ?? '');
+            if (in_array($rawTipo, ["PASAPORTE", "IDENTIFICACION DEL EXTERIOR"], true)) {
+                $identificacion = preg_replace('/[^A-Za-z0-9]/', '', $dniRaw);
+            } else {
+                $identificacion = preg_replace('/[^0-9]/', '', $dniRaw);
+            }
 
-            // Sin tipo registrado (clientes creados desde el POS): deducirlo del número
+            // Sin tipo registrado (clientes creados desde el POS): deducirlo del número.
+            // 9999999999999 is the consumidor final sentinel, never a RUC.
             if ($rawTipo === '' && preg_match('/^\d{10}$/', $identificacion)) {
                 $rawTipo = "CEDULA";
-            } elseif ($rawTipo === '' && preg_match('/^\d{13}$/', $identificacion)) {
+            } elseif ($rawTipo === '' && $identificacion !== '9999999999999' && preg_match('/^\d{13}$/', $identificacion)) {
                 $rawTipo = "RUC";
             }
 
