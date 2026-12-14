@@ -1,5 +1,7 @@
 cms/php_error_log
 api/php_error_log
+cms/ajax/php_error_log
+cms/firmado_log.txt
 printer/*
 cms/firmado_log.txt
 cms/certificados/*

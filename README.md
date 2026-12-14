@@ -95,10 +95,10 @@ pos/
 7. **Levantar servicios locales**
    ```bash
    cd /Users/jeanfri/Documents/Proyectos/pos/cms
-   php -S 0.0.0.0:8000
+   php -S 0.0.0.0:8000 router.php
 
    cd /Users/jeanfri/Documents/Proyectos/pos/api
-   php -S 0.0.0.0:8001
+   php -S 0.0.0.0:8001 router.php
    ```
 
 ---

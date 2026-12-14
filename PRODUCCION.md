@@ -57,7 +57,7 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
 
 ## LOW / operación
 
-22. `php -S` → PHP-FPM + Nginx/Apache con HTTPS; recrear allí las reglas de denegación (`certificados/`, `cms/certificados/`, `cms/xml/`, logs). Las `.htaccess` no aplican con `php -S`.
+22. `php -S` → PHP-FPM + Nginx/Apache con HTTPS. Con `php -S` usar siempre `router.php` (bloquea xml, logs, certificados, config, libs). Apache usa las reglas de `cms/.htaccess` y `api/.htaccess`; en Nginx hay que reescribirlas (`HttpGuard::DENIED_DIRS`).
 23. CORS `*` en la API.
 24. Cambiar `ambiente` a `"2"` (producción) en `facturacion.config.php` solo con todas las facturas de prueba cerradas; el ambiente forma parte de la clave de acceso.
 25. Requisitos del servidor: Java + keytool, extensiones `curl openssl mbstring soap pdo_mysql gd`, carpetas `cms/xml/{PDF,autorizados,facturas_no_firmadas,firmados,logs}` escribibles solo por el usuario web.

@@ -133,8 +133,8 @@ sequenceDiagram
 
 ### Desarrollo (macOS - Actual)
 - **PHP Built-in Servers** en dos instancias:
-  - CMS: `php -S 0.0.0.0:8000` (desde carpeta `cms/`)
-  - API: `php -S 0.0.0.0:8001` (desde carpeta `api/`)
+  - CMS: `php -S 0.0.0.0:8000 router.php` (desde carpeta `cms/`)
+  - API: `php -S 0.0.0.0:8001 router.php` (desde carpeta `api/`)
 - **MySQL 9.7.1** instalado con Homebrew (`brew services start mysql`)
 - **Dominios virtuales** en `/etc/hosts`:
   ```
