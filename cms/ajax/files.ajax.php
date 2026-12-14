@@ -17,6 +17,7 @@ archivos: el disco se modifica antes de validar el token en la API.
 =============================================*/
 
 require_once "../controllers/ajaxguard.controller.php";
+require_once "../controllers/uploadvalidator.controller.php";
 AjaxGuard::enforce(AjaxGuard::BUILDER);
 
 class FilesController{
@@ -72,19 +73,14 @@ class FilesController{
 
 			$extension = strtolower(pathinfo($this->file["name"], PATHINFO_EXTENSION));
 			$nameFile = pathinfo($this->file["name"], PATHINFO_FILENAME);
-			$allowedExtensions = array(
-				"jpg", "jpeg", "png", "gif", "webp", "svg",
-				"mp4", "mov", "avi", "webm",
-				"mp3", "wav", "ogg",
-				"pdf", "zip", "p12"
-			);
+			$uploadError = UploadValidator::check($this->file["tmp_name"], $extension);
 
-			if(!in_array($extension, $allowedExtensions)){
+			if($uploadError !== null){
 
 				$response = array(
 
 					"status" => 404,
-					"error" => "El formato de archivo que intenta subir no es permitido"
+					"error" => $uploadError
 
 				);
 

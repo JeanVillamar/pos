@@ -14,6 +14,7 @@ require_once __DIR__ . '/../cms/controllers/xml.controller.php';
 require_once __DIR__ . '/../cms/controllers/sri.controller.php';
 require_once __DIR__ . '/../cms/controllers/csrf.controller.php';
 require_once __DIR__ . '/../cms/controllers/ajaxguard.controller.php';
+require_once __DIR__ . '/../cms/controllers/uploadvalidator.controller.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
