@@ -18,6 +18,9 @@ class GetModel{
 
 	static private $columnsCache = array();
 
+	// Test seam: optional callable($sql, $params) invoked right before execute()
+	static public $beforeExecute = null;
+
 	static private function tableColumns($table){
 
 		if(!is_string($table) || !preg_match('/^\w+$/', $table)){
@@ -195,20 +198,31 @@ class GetModel{
 	}
 
 	/*=============================================
-	Run a prepared statement; null on database errors
+	Run a prepared statement; false on database errors (null is reserved
+	for identifiers rejected by validation, [] for an empty result)
 	=============================================*/
 
 	static private function run($sql, $params){
 
-		$stmt = Connection::connect()->prepare($sql);
-
 		try{
+
+			$stmt = Connection::connect()->prepare($sql);
+
+			if(self::$beforeExecute !== null){
+
+				call_user_func(self::$beforeExecute, $sql, $params);
+
+			}
 
 			$stmt -> execute($params);
 
 		}catch(PDOException $Exception){
 
-			return null;
+			// Distinct from an empty result: callers must not read it as "not found".
+			// The detail goes to the log only, never to the response.
+			error_log("GetModel query failed: ".$Exception->getMessage());
+
+			return false;
 
 		}
 
