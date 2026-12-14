@@ -11,6 +11,20 @@ ini_set("error_log", DIR."/php_error_log");
 require_once "../controllers/template.controller.php";
 require_once "../controllers/curl.controller.php";
 
+/*=============================================
+Solo administradores con sesión activa pueden subir o borrar
+archivos: el disco se modifica antes de validar el token en la API.
+=============================================*/
+
+session_start();
+
+if(empty($_SESSION["admin"]) || !in_array($_SESSION["admin"]->rol_admin ?? "", array("superadmin", "admin"))){
+
+	http_response_code(401);
+	echo json_encode(array("status" => 401, "error" => "Sesión no válida"));
+	exit;
+}
+
 class FilesController{
 
 	/*=============================================
