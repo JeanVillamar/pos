@@ -189,12 +189,16 @@ if($getOrder->status == 200){
       foreach ($order->products as $p):
         $line_total = (float)$p->subtotal_sale;
         $subtotal_calc += $line_total;
+        // sales has no unit price column: subtotal_sale = qty * price * (1 - discount%)
+        $qty = (float)($p->qty_sale ?? 1);
+        $discount_factor = 1 - ((float)($p->discount_sale ?? 0) / 100);
+        $unit_price = ($qty > 0 && $discount_factor > 0) ? $line_total / $qty / $discount_factor : 0;
     ?>
       <tr>
         <td class="center"><?= $p->sku_product ?? '' ?></td>
         <td class="center"><?= $p->qty_sale ?? 1 ?></td>
         <td><?= urldecode($p->title_product ?? '') ?></td>
-        <td class="right">$<?= number_format((float)($p->price_sale ?? 0), 2, '.', ',') ?></td>
+        <td class="right">$<?= number_format($unit_price, 2, '.', ',') ?></td>
         <td class="right"><?= number_format((float)($p->discount_sale ?? 0), 2, '.', ',') ?></td>
         <td class="right">$<?= number_format($line_total, 2, '.', ',') ?></td>
       </tr>
