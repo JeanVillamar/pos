@@ -16,7 +16,8 @@ Solo administradores con sesión activa pueden subir o borrar
 archivos: el disco se modifica antes de validar el token en la API.
 =============================================*/
 
-session_start();
+require_once "../controllers/ajaxguard.controller.php";
+AjaxGuard::enforce();
 
 if(empty($_SESSION["admin"]) || !in_array($_SESSION["admin"]->rol_admin ?? "", array("superadmin", "admin"))){
 
@@ -685,7 +686,7 @@ if(isset($_FILES["file"])){
 	$ajax = new FilesController();
 	$ajax -> file = $_FILES["file"];
 	$ajax -> folder  = $_POST["folder"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> ajaxUploadFiles();
 
 }
@@ -698,7 +699,7 @@ if(isset($_POST["idFolder"])){
 
 	$ajax = new FilesController();
 	$ajax -> idFolder  = $_POST["idFolder"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> updateServer();
 
 }
@@ -712,7 +713,7 @@ if(isset($_POST["idFolderDelete"])){
 	$ajax = new FilesController();
 	$ajax -> idFileDelete  = $_POST["idFileDelete"];
 	$ajax -> idFolderDelete  = $_POST["idFolderDelete"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> deleteFile();
 
 }
@@ -726,7 +727,7 @@ if(isset($_POST["name"])){
 	$ajax = new FilesController();
 	$ajax -> name  = $_POST["name"];
 	$ajax -> idFile  = $_POST["idFile"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> updateName();
 
 }

@@ -1,5 +1,13 @@
 <?php
 
+require_once "../controllers/ajaxguard.controller.php";
+
+/*=============================================
+Only a logged-in admin may use this endpoint
+=============================================*/
+
+AjaxGuard::enforce();
+
 require_once "../controllers/curl.controller.php";
 require_once "../controllers/template.controller.php";
 
@@ -568,7 +576,7 @@ if(isset($_POST["idItemDelete"])){
     $ajax -> idItemDelete = $_POST["idItemDelete"];
     $ajax -> tableDelete = $_POST["tableDelete"];
     $ajax -> suffixDelete = $_POST["suffixDelete"];
-    $ajax -> token = $_POST["token"];  
+    $ajax -> token = AjaxGuard::token();  
     $ajax -> deleteItems();
 
 }
@@ -607,7 +615,7 @@ if(isset($_POST["tableChange"])){
     $ajax -> tableChange = $_POST["tableChange"];
     $ajax -> suffixChange = $_POST["suffixChange"];
     $ajax -> columnChange = $_POST["columnChange"];
-    $ajax -> token = $_POST["token"];  
+    $ajax -> token = AjaxGuard::token();  
     $ajax -> changeBooleanItems();
 
 }
@@ -624,7 +632,7 @@ if(isset($_POST["tableSelect"])){
     $ajax -> tableSelect = $_POST["tableSelect"];
     $ajax -> suffixSelect = $_POST["suffixSelect"];
     $ajax -> columnSelect = $_POST["columnSelect"];
-    $ajax -> token = $_POST["token"];  
+    $ajax -> token = AjaxGuard::token();  
     $ajax -> changeSelectItems();
 
 }
@@ -641,7 +649,7 @@ if(isset($_POST["tableOrder"])){
     $ajax -> tableOrder = $_POST["tableOrder"];
     $ajax -> suffixOrder = $_POST["suffixOrder"];
     $ajax -> columnOrder = $_POST["columnOrder"];
-    $ajax -> token = $_POST["token"];  
+    $ajax -> token = AjaxGuard::token();  
     $ajax -> changeOrderItems();
 
 }

@@ -1,5 +1,13 @@
 <?php 
 
+require_once "../controllers/ajaxguard.controller.php";
+
+/*=============================================
+Only a logged-in admin may use this endpoint
+=============================================*/
+
+AjaxGuard::enforce();
+
 require_once "../controllers/curl.controller.php";
 
 class StockAjax{
@@ -113,6 +121,6 @@ if(isset($_POST["id_office_admin"])){
 
 	$ajax = new StockAjax();
 	$ajax -> id_office_admin = $_POST["id_office_admin"];
-	$ajax -> token_admin = $_POST["token_admin"];
+	$ajax -> token_admin = AjaxGuard::token();
 	$ajax -> updateStock();
 }

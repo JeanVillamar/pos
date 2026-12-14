@@ -1,5 +1,13 @@
 <?php
 
+require_once "../controllers/ajaxguard.controller.php";
+
+/*=============================================
+Only a logged-in admin may use this endpoint
+=============================================*/
+
+AjaxGuard::enforce();
+
 require_once "../controllers/curl.controller.php";
 require_once "../controllers/template.controller.php";
 date_default_timezone_set('America/Guayaquil'); //importante zona horaria para Guayaquil por las cajas diarias
@@ -782,7 +790,7 @@ if(isset($_POST["idOrderDelete"])){
 
     $ajax = new PosController();
     $ajax -> idOrderDelete = $_POST["idOrderDelete"];
-    $ajax -> token = $_POST["token"];
+    $ajax -> token = AjaxGuard::token();
     $ajax -> deleteOrder();
 
 }
@@ -809,7 +817,7 @@ Crear nueva orden
 if(isset($_POST["order"])){
 
 	$ajax = new PosController();
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> seller = $_POST["seller"];
 	$ajax -> idOffice = $_POST["idOffice"];
 	$ajax -> newOrder();
@@ -822,7 +830,7 @@ Actualizar orden
 if(isset($_POST["idOrderUpdate"])){
 
 	$ajax = new PosController();
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> idOrder = $_POST["idOrderUpdate"];
 	$ajax -> idClient = $_POST["idClient"];
 	$ajax -> subtotalOrder = $_POST["subtotalOrder"];
@@ -846,7 +854,7 @@ if(isset($_POST["name_client"])){
 	$ajax -> phone_client = $_POST["phone_client"];
 	$ajax -> address_client = $_POST["address_client"];
 	$ajax -> idOffice = $_POST["idOffice"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> newClient();
 }
 
@@ -862,7 +870,7 @@ if(isset($_POST["idProduct"])){
 	$ajax -> idClient = $_POST["idClient"];
 	$ajax -> seller = $_POST["seller"];
 	$ajax -> idOffice = $_POST["idOffice"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> addProductPos();
 
 }
@@ -878,7 +886,7 @@ if(isset($_POST["idSaleUpdate"])){
 	$ajax -> idSaleUpdate = $_POST["idSaleUpdate"];
 	$ajax -> qtySale = $_POST["qtySale"];
 	$ajax -> subtotalSale = $_POST["subtotalSale"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> updateSale();
 
 }
@@ -892,7 +900,7 @@ if(isset($_POST["idSaleDelete"])){
 
 	$ajax = new PosController();
 	$ajax -> idSaleDelete = $_POST["idSaleDelete"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> deleteSale();
 
 }
@@ -904,7 +912,7 @@ Remover todas las Ventas
 if(isset($_POST["idOrderSale"])){
 	$ajax = new PosController();
 	$ajax -> idOrderSale = $_POST["idOrderSale"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> deleteAllSale();
 
 }
@@ -917,7 +925,7 @@ if(isset($_POST["idOrderDelete"])){
 
 	$ajax = new PosController();
 	$ajax -> idOrderDelete = $_POST["idOrderDelete"];
-	$ajax -> token = $_POST["token"];
+	$ajax -> token = AjaxGuard::token();
 	$ajax -> deleteOrder();
 
 }
