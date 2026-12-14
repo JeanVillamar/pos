@@ -12,6 +12,19 @@ require_once "models/put.model.php";
 class PostController{
 
 	/*=============================================
+	Firmar el token de sesión con una clave aleatoria propia.
+	La API no verifica la firma (busca el token exacto en BD), así
+	que no hay secreto compartido que proteger: lo que importa es
+	que el token no se pueda reconstruir con id + email + hora.
+	=============================================*/
+
+	static public function signToken($payload){
+
+		return JWT::encode($payload, bin2hex(random_bytes(32)), 'HS256');
+
+	}
+
+	/*=============================================
 	Peticion POST para crear datos
 	=============================================*/
 
@@ -61,7 +74,7 @@ class PostController{
 
 					$token = Connection::jwt($response[0]->{"id_".$suffix}, $response[0]->{"email_".$suffix});
 
-					$jwt = JWT::encode($token, "dfhsdfg34dfchs4xgsrsdry46");
+					$jwt = self::signToken($token);
 
 					/*=============================================
 					Actualizamos la base de datos con el Token del usuario
@@ -135,7 +148,7 @@ class PostController{
 
 					$token = Connection::jwt($response[0]->{"id_".$suffix}, $response[0]->{"email_".$suffix});
 
-					$jwt = JWT::encode($token, "dfhsdfg34dfchs4xgsrsdry46");
+					$jwt = self::signToken($token);
 
 					/*=============================================
 					Actualizamos la base de datos con el Token del usuario
@@ -177,7 +190,7 @@ class PostController{
 
 				$token = Connection::jwt($response[0]->{"id_".$suffix}, $response[0]->{"email_".$suffix});
 
-				$jwt = JWT::encode($token, "dfhsdfg34dfchs4xgsrsdry46");				
+				$jwt = self::signToken($token);				
 
 				$data = array(
 
