@@ -1,0 +1,46 @@
+<?php
+
+/*=============================================
+Authenticated download of an invoice PDF.
+Reached from router.php (php -S) or cms/.htaccess (Apache) for
+exactly /xml/PDF/<49 digits>.pdf; the key is validated again here.
+=============================================*/
+
+require_once __DIR__ . "/../controllers/httpguard.controller.php";
+
+if(session_status() === PHP_SESSION_NONE){
+	session_start();
+}
+
+$key = (string)($_GET["key"] ?? "");
+
+if(!preg_match('/^[0-9]{49}$/', $key)){
+	http_response_code(404);
+	echo "Not Found";
+	exit;
+}
+
+$status = HttpGuard::invoicePdfDecision($_SESSION["admin"] ?? null);
+
+if($status != 200){
+	http_response_code($status);
+	header("Content-Type: text/plain; charset=utf-8");
+	echo $status == 401 ? "Sesión no válida" : "Permiso denegado";
+	exit;
+}
+
+$file = __DIR__ . "/../xml/PDF/" . $key . ".pdf";
+
+if(!is_file($file)){
+	http_response_code(404);
+	echo "Not Found";
+	exit;
+}
+
+header("Content-Type: application/pdf");
+header("Content-Disposition: inline; filename=" . $key . ".pdf");
+header("X-Content-Type-Options: nosniff");
+header("Cache-Control: private, no-store");
+header("Content-Length: " . filesize($file));
+readfile($file);
+exit;

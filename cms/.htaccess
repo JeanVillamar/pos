@@ -3,6 +3,9 @@ Options -MultiViews
 
 RewriteEngine On
 
+# Invoice PDFs only through the authenticated endpoint (must precede the xml deny rule)
+RewriteRule ^xml/PDF/([0-9]{49})\.pdf$ download/invoice-pdf.php?key=$1 [L,QSA]
+
 RewriteRule ^(xml|certificados|config|workers|lib|xsd|mail|extensions|GeneratePDFfromXML|controllers|vendor)(/|$) - [R=404,L,NC]
 
 RewriteCond %{REQUEST_FILENAME} !-f

@@ -59,4 +59,43 @@ final class HttpGuardTest extends TestCase
     {
         $this->assertFalse(HttpGuard::denied($uri), $uri);
     }
+
+    public static function invoicePdfUris(): array
+    {
+        $key = str_repeat('1', 49);
+        return [
+            ["/xml/PDF/$key.pdf", $key],
+            ["/xml/PDF/$key.pdf?download=1", $key],
+            ["/xml/pdf/$key.pdf", null],
+            ["//xml/PDF/$key.pdf", null],
+            ["/xml/PDF/" . str_repeat('1', 48) . ".pdf", null],
+            ["/xml/PDF/" . str_repeat('1', 50) . ".pdf", null],
+            ["/xml/PDF/../logs/$key.pdf", null],
+            ["/xml/PDF/%2e%2e/$key.pdf", null],
+            ["/xml/PDF/$key.pdf/extra", null],
+            ["/xml/PDF/{$key}.pdf%00.log", null],
+            ["/xml/PDF/" . str_repeat('a', 49) . ".pdf", null],
+            ["/xml/autorizados/$key.xml", null],
+            ["/", null],
+        ];
+    }
+
+    /** @dataProvider invoicePdfUris */
+    public function testInvoicePdfKeyIsStrict(string $uri, ?string $expected): void
+    {
+        $this->assertSame($expected, HttpGuard::invoicePdfKey($uri), $uri);
+    }
+
+    public function testInvoicePdfPermissionDecision(): void
+    {
+        $mk = fn($rol, $perm = '') => (object)['rol_admin' => $rol, 'token_admin' => 't', 'permissions_admin' => $perm];
+
+        $this->assertSame(401, HttpGuard::invoicePdfDecision(null));
+        $this->assertSame(200, HttpGuard::invoicePdfDecision($mk('superadmin')));
+        $this->assertSame(200, HttpGuard::invoicePdfDecision($mk('admin')));
+        $this->assertSame(200, HttpGuard::invoicePdfDecision($mk('editor', json_encode(['facturacion' => 'on']))));
+        $this->assertSame(200, HttpGuard::invoicePdfDecision($mk('editor', urlencode(json_encode(['pos' => 'on'])))));
+        $this->assertSame(403, HttpGuard::invoicePdfDecision($mk('editor', json_encode(['facturacion' => 'off']))));
+        $this->assertSame(403, HttpGuard::invoicePdfDecision($mk('editor', '')));
+    }
 }

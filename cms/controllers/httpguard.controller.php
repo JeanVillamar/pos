@@ -7,12 +7,55 @@ server-side libraries and dependency manifests.
 Used by router.php (php -S); cms/.htaccess mirrors these rules for Apache.
 =============================================*/
 
+require_once __DIR__ . "/ajaxguard.controller.php";
+
 class HttpGuard{
 
 	const DENIED_DIRS = array(
 		"xml", "certificados", "config", "workers", "lib", "xsd", "mail",
 		"extensions", "generatepdffromxml", "controllers", "vendor"
 	);
+
+	/*=============================================
+	Access key (49 digits) when the URI is exactly an invoice PDF link
+	stored by the worker ("xml/PDF/<key>.pdf"); null for anything else.
+	Strict match after decoding, so no traversal or suffix trick passes.
+	=============================================*/
+
+	static public function invoicePdfKey($uri){
+
+		$path = strtok((string)$uri, "?#");
+
+		if($path === false){
+			return null;
+		}
+
+		if(preg_match('#^/xml/PDF/([0-9]{49})\.pdf$#', rawurldecode($path), $match)){
+			return $match[1];
+		}
+
+		return null;
+	}
+
+	/*=============================================
+	200 / 401 / 403 for a session admin asking for an invoice PDF:
+	superadmin and admin always; editors need the facturacion or pos page.
+	=============================================*/
+
+	static public function invoicePdfDecision($admin){
+
+		$status = AjaxGuard::decide($admin, AjaxGuard::ANY);
+
+		if($status != 200){
+			return $status;
+		}
+
+		if(AjaxGuard::hasPagePermission($admin, "facturacion") || AjaxGuard::hasPagePermission($admin, "pos")){
+			return 200;
+		}
+
+		return 403;
+	}
 
 	static public function denied($uri){
 
