@@ -60,6 +60,8 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
 
 ## Funcionalidad pendiente: operación sin internet (offline)
 
+> Mejoras de producto para competir: ver `COMPETENCIA.md`.
+
 El POS debe poder vender aunque se caiga el internet. Hoy depende de la red en tres niveles:
 
 1. **Servidor:** el CMS es una aplicación web. Si el servidor está en la nube, sin internet no hay POS. Si está en la red local del local, sigue funcionando.
@@ -71,8 +73,8 @@ Propuesta por etapas:
 - **Etapa 1, offline con servidor local:**
   - Instalar el servidor (PHP + MySQL) en una PC del local y servir todos los assets localmente.
   - Al cobrar, firmar y guardar la factura como `PENDIENTE` aunque no haya red, y entregar el RIDE impreso.
-  - Un proceso de reintento (ver punto 17: cron con `flock`) envía al SRI y manda los correos cuando vuelve la conexión, y alerta las facturas que se acerquen al plazo legal de envío.
-  - Antes de implementarlo, verificar en la normativa vigente del SRI el plazo para transmitir comprobantes emitidos sin conexión.
+  - Un proceso de reintento (ver punto 17: cron con `flock`) envía al SRI y manda los correos apenas vuelve la conexión, y alerta cualquier factura que siga sin transmitir.
+  - **Ojo con la normativa:** según varias fuentes (no verificadas en el SRI), desde enero de 2026 los comprobantes deben transmitirse en el momento de la emisión (Resolución NAC-DGERCGC25-00000017); se eliminó el margen de 4 días hábiles. Vender sin conexión implica, entonces, transmitir apenas haya red y alertar los retrasos. Confirmar la regla vigente en sri.gob.ec antes de implementar.
 - **Etapa 2, varios locales o servidor en la nube:**
   - El POS como PWA: service worker con caché del POS y de los productos, y cola local en IndexedDB para ventas.
   - Sincronización con el servidor al reconectar, con resolución de conflictos de stock.
