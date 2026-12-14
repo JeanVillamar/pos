@@ -42,6 +42,12 @@ class OrdersController
 		}
 
 		$salesResults = $salesResponse->results;
+
+		// Idempotencia: un doble envío o una recarga no debe volver a cobrar ni facturar
+		if (($salesResults[0]->status_order ?? "") === "Completada") {
+			$this->outputError("La orden ya fue cobrada.");
+			return;
+		}
 		$countSales = 0;
 		$arrayProducts = [];
 		$totalSales = count($salesResults);
