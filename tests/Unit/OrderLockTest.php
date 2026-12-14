@@ -50,4 +50,32 @@ final class OrderLockTest extends TestCase
 	{
 		$this->assertNull(OrderLock::acquire(1, 0.1, '/proc/nonexistent/locks'));
 	}
+
+	public function testNormalizeIdAcceptsOnlyPositiveDecimalIntegers(): void
+	{
+		$this->assertSame(42, OrderLock::normalizeId('42'));
+		$this->assertSame(42, OrderLock::normalizeId('042'));
+		$this->assertSame(42, OrderLock::normalizeId(' 42 '));
+		$this->assertSame(42, OrderLock::normalizeId(42));
+		foreach (['0', '000', '', '-1', '4a2', '42.0', '+42', '1e3', '42; DROP', '9999999999999999999', null, 0, -5, 4.2, []] as $bad) {
+			$this->assertNull(OrderLock::normalizeId($bad), var_export($bad, true));
+		}
+	}
+
+	public function testEquivalentSpellingsOfOneOrderShareTheSameLock(): void
+	{
+		$first = OrderLock::acquire('42', 0.2, $this->dir);
+		$this->assertNotNull($first);
+
+		$this->assertNull(OrderLock::acquire('042', 0.2, $this->dir));
+		$this->assertNull(OrderLock::acquire(42, 0.2, $this->dir));
+
+		OrderLock::release($first);
+	}
+
+	public function testInvalidIdsNeverAcquireALock(): void
+	{
+		$this->assertNull(OrderLock::acquire('abc', 0.1, $this->dir));
+		$this->assertNull(OrderLock::acquire('0', 0.1, $this->dir));
+	}
 }

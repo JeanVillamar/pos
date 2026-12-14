@@ -36,7 +36,15 @@ class OrdersController
 		// Serialize payment per order. The order/sales/invoice state is read only
 		// AFTER the lock is held, so a concurrent request sees the final state
 		// (already Completada, or the sequential reserved by the first request).
-		$lock = OrderLock::acquire($_POST["idOrderPay"]);
+		// One canonical id for the lock AND every later API call ("42" == "042")
+		$idOrder = OrderLock::normalizeId($_POST["idOrderPay"]);
+		if ($idOrder === null) {
+			$this->outputError("Orden inválida.");
+			return;
+		}
+		$_POST["idOrderPay"] = $idOrder;
+
+		$lock = OrderLock::acquire($idOrder);
 		if ($lock === null) {
 			$this->outputError("La orden se está procesando, intente de nuevo.");
 			return;

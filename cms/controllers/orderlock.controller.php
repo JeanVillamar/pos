@@ -14,6 +14,28 @@
 class OrderLock
 {
 	/**
+	 * Canonical order id: a positive integer, or null when the value is not
+	 * a plain decimal number. "42", "042" and " 42 " all become 42, so every
+	 * spelling of one order shares one lock and one API query.
+	 */
+	public static function normalizeId($idOrder): ?int
+	{
+		if (is_int($idOrder)) {
+			return $idOrder > 0 ? $idOrder : null;
+		}
+		if (!is_string($idOrder)) {
+			return null;
+		}
+
+		$idOrder = trim($idOrder);
+		if (!preg_match('/^\d{1,18}$/', $idOrder) || (int)$idOrder <= 0) {
+			return null;
+		}
+
+		return (int)$idOrder;
+	}
+
+	/**
 	 * Try to acquire the lock for an order, waiting up to $timeoutSeconds.
 	 *
 	 * @return resource|null Lock handle to pass to release(), or null if it
@@ -21,13 +43,17 @@ class OrderLock
 	 */
 	public static function acquire($idOrder, float $timeoutSeconds = 5.0, ?string $dir = null)
 	{
+		$id = self::normalizeId($idOrder);
+		if ($id === null) {
+			return null;
+		}
+
 		$dir = $dir ?? sys_get_temp_dir() . '/pos-locks';
 		if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
 			return null;
 		}
 
-		// Only digits in the file name: the id comes from a POST field
-		$file = $dir . '/order-' . preg_replace('/\D/', '', (string)$idOrder) . '.lock';
+		$file = $dir . '/order-' . $id . '.lock';
 		$handle = @fopen($file, 'c');
 		if ($handle === false) {
 			return null;
