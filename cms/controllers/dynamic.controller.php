@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/secret.controller.php';
+require_once __DIR__ . '/password.helper.php';
 
 class DynamicController{
 
@@ -20,6 +21,15 @@ class DynamicController{
 			</script>';
 
 			$module = json_decode($_POST["module"]);
+
+			foreach ($module->columns as $column) {
+
+				if($column->type_column == "password" && !pos_password_is_hashable($_POST[$column->title_column] ?? "")){
+
+					echo pos_password_rejected_script();
+					return;
+				}
+			}
 
 			/*=============================================
 			Editar datos

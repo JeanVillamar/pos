@@ -41,9 +41,26 @@ class PostController{
 	Peticion POST para registrar usuario
 	=============================================*/
 
+	/*=============================================
+	bcrypt throws ValueError on a NUL byte and password_verify()
+	stops reading at it, so such passwords are rejected up front
+	=============================================*/
+
+	static public function isHashablePassword($password){
+
+		return is_string($password) && strpos($password, "\0") === false;
+	}
+
 	static public function postRegister($table, $data, $suffix){
 
 		if(isset($data["password_".$suffix]) && $data["password_".$suffix] != null){
+
+			if(!self::isHashablePassword($data["password_".$suffix])){
+
+				$return = new PostController();
+				$return -> fncResponse(null, "Invalid password", $suffix);
+				return;
+			}
 
 			$crypt = password_hash($data["password_".$suffix], PASSWORD_DEFAULT);
 
@@ -151,7 +168,7 @@ class PostController{
 				$plain = (string)$data["password_".$suffix];
 				$stored = $response[0]->{"password_".$suffix};
 
-				if($plain !== "" && password_verify($plain, $stored)){
+				if($plain !== "" && self::isHashablePassword($plain) && password_verify($plain, $stored)){
 
 					$token = Connection::jwt($response[0]->{"id_".$suffix}, $response[0]->{"email_".$suffix});
 

@@ -121,6 +121,29 @@ class AdminLoginTest extends TestCase
         $this->assertFalse(PutModel::putColumnIfUnchanged('admins; DROP TABLE x', 'password_admin', $new, 'x', $id, 'id_admin'));
     }
 
+    public function testRegistroRechazaPasswordConByteNuloSinLanzarExcepcion(): void
+    {
+        ob_start();
+        (new PostController())->postRegister('admins', [
+            'email_admin' => self::EMAIL, 'password_admin' => "abc\0def",
+            'rol_admin' => 'admin', 'status_admin' => 1, 'id_office_admin' => 0,
+        ], 'admin');
+        $response = json_decode(ob_get_clean(), true);
+
+        $this->assertSame(400, $response['status']);
+        $count = Connection::connect()->prepare('SELECT COUNT(*) FROM admins WHERE email_admin = ?');
+        $count->execute([self::EMAIL]);
+        $this->assertSame(0, (int)$count->fetchColumn());
+    }
+
+    public function testLoginNoAceptaPasswordConByteNuloQueTruncaAlVerdadero(): void
+    {
+        $this->insertAdmin(password_hash('abc', PASSWORD_DEFAULT));
+
+        $this->assertSame(200, $this->login('abc')['status']);
+        $this->assertNotSame(200, $this->login("abc\0cualquier-cosa")['status']);
+    }
+
     public function testHashNuevoConPasswordHashEntra(): void
     {
         $this->insertAdmin(password_hash('clave-de-prueba', PASSWORD_DEFAULT));

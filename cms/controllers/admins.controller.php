@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/csrf.controller.php';
+require_once __DIR__ . '/password.helper.php';
 
 class AdminsController{
 
@@ -257,6 +258,12 @@ class AdminsController{
 				=============================================*/
 
 				if(!empty($_POST["password_admin"])){
+
+					if(!pos_password_is_hashable($_POST["password_admin"])){
+
+						echo pos_password_rejected_script();
+						return;
+					}
 
 					$crypt = password_hash($_POST["password_admin"], PASSWORD_DEFAULT);
 
