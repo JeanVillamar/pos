@@ -99,6 +99,28 @@ class AdminLoginTest extends TestCase
         $this->assertSame($hash, $this->storedHash());
     }
 
+    public function testRehashDoesNotOverwriteAPasswordChangedAfterTheRead(): void
+    {
+        $legacy = crypt('clave-vieja', self::LEGACY_SALT);
+        $this->insertAdmin($legacy);
+        $id = Connection::connect()->query("SELECT id_admin FROM admins WHERE email_admin = '" . self::EMAIL . "'")->fetchColumn();
+
+        // An admin changes the password after login read $legacy
+        $changed = password_hash('clave-nueva', PASSWORD_DEFAULT);
+        Connection::connect()->prepare('UPDATE admins SET password_admin = ? WHERE id_admin = ?')->execute([$changed, $id]);
+
+        $applied = PutModel::putColumnIfUnchanged('admins', 'password_admin', $legacy, password_hash('clave-vieja', PASSWORD_DEFAULT), $id, 'id_admin');
+
+        $this->assertFalse($applied);
+        $this->assertSame($changed, $this->storedHash());
+        // And it still applies when nothing changed in between
+        $new = password_hash('clave-vieja', PASSWORD_DEFAULT);
+        $this->assertTrue(PutModel::putColumnIfUnchanged('admins', 'password_admin', $changed, $new, $id, 'id_admin'));
+        $this->assertSame($new, $this->storedHash());
+        // Hostile identifiers are refused instead of interpolated
+        $this->assertFalse(PutModel::putColumnIfUnchanged('admins; DROP TABLE x', 'password_admin', $new, 'x', $id, 'id_admin'));
+    }
+
     public function testHashNuevoConPasswordHashEntra(): void
     {
         $this->insertAdmin(password_hash('clave-de-prueba', PASSWORD_DEFAULT));

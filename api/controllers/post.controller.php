@@ -168,15 +168,20 @@ class PostController{
 
 					);
 
-					if(password_needs_rehash($stored, PASSWORD_DEFAULT)){
-
-						$data["password_".$suffix] = password_hash($plain, PASSWORD_DEFAULT);
-
-					}
-
 					$update = PutModel::putData($table, $data, $response[0]->{"id_".$suffix}, "id_".$suffix);
 
 					if(isset($update["comment"]) && $update["comment"] == "The process was successful" ){
+
+						/*=============================================
+						Rehash only while the stored hash is still the one just
+						verified: a password changed concurrently must not be
+						overwritten with a hash of the old password.
+						=============================================*/
+
+						if(password_needs_rehash($stored, PASSWORD_DEFAULT)){
+
+							PutModel::putColumnIfUnchanged($table, "password_".$suffix, $stored, password_hash($plain, PASSWORD_DEFAULT), $response[0]->{"id_".$suffix}, "id_".$suffix);
+						}
 
 						$response[0]->{"token_".$suffix} = $jwt;
 						$response[0]->{"token_exp_".$suffix} = $token["exp"];
