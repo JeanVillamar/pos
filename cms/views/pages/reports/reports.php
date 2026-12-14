@@ -5,6 +5,9 @@ ob_start();
 use Dompdf\Dompdf;
 use Dompdf\Options;
 
+require_once __DIR__ . '/../../../controllers/escape.helper.php';
+require_once __DIR__ . '/../../../controllers/pos.helper.php';
+
 // Configuración para imágenes remotas y otras opciones
 $options = new Options();
 $options->set('isRemoteEnabled', true);
@@ -47,6 +50,45 @@ if($getOrder->status == 200){
 		}
 	}
 
+	/*=============================================
+	Datos SRI: viven en invoices, no en orders
+	=============================================*/
+
+	$order->authorization = "";
+	$order->authorization_date = "";
+	$order->access_key = "";
+
+	$url = "invoices?linkTo=id_order_invoce&equalTo=".base64_decode($_GET["id_order"]);
+	$getInvoices = CurlController::request($url,"GET",array());
+
+	if($getInvoices->status == 200){
+
+		foreach ($getInvoices->results as $invoice) {
+
+			if($invoice->status_invoice == "AUTORIZADO"){
+
+				// En el esquema offline del SRI el número de autorización es la clave de acceso
+				$order->authorization = $invoice->access_key_invoice;
+				$order->authorization_date = $invoice->authorization_date_invoice;
+				$order->access_key = $invoice->access_key_invoice;
+			}
+		}
+	}
+
+	// Anything other than a confirmed "no invoice" (404) means the invoice state is unknown:
+	// do not print a non-fiscal document that could hide an authorized invoice.
+	if(!pos_invoice_lookup_is_conclusive($getInvoices->status)){
+
+		ob_end_clean();
+		http_response_code(503);
+		header("Content-Type: text/html; charset=UTF-8");
+		header("Retry-After: 5");
+		echo "<!DOCTYPE html><html lang=\"es\"><meta charset=\"UTF-8\"><body style=\"font-family:Arial,sans-serif\">"
+			."<h3>No se pudo verificar el estado de la factura</h3>"
+			."<p>El servicio no respondi&oacute; a tiempo. Por favor, intente de nuevo en unos segundos.</p></body></html>";
+		exit;
+	}
+
 	// echo '<pre>$order '; print_r($order); echo '</pre>';
 
 }
@@ -72,7 +114,7 @@ if($getOrder->status == 200){
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<title>Factura <?= $order->transaction_order ?></title>
+<title>Factura <?= pos_html($order->transaction_order) ?></title>
 <style>
   body { font-family: Arial, sans-serif; font-size: 11px; color:#000; }
   .box { border:1px solid #000; padding:6px; margin-bottom:6px; }
@@ -100,15 +142,15 @@ if($getOrder->status == 200){
     <td class="w-50" style="padding-right:6px;">
       <div class="box">
         <div class="bold" style="font-size:14px; margin-bottom:4px;">
-          <?= strtoupper($order->company_name_office) ?>
+          <?= pos_html(strtoupper((string)$order->company_name_office)) ?>
         </div>
 
-        <div><span class="bold">RUC:</span> <?= $order->dni_office ?></div>
-        <div><span class="bold">DIR MATRIZ:</span> <?= $order->address_matriz_office ?: $order->address_office ?></div>
-        <div><span class="bold">Sucursal:</span> <?= $order->title_office ?></div>
-        <div><span class="bold">Tel:</span> <?= $order->phone_office ?></div>
+        <div><span class="bold">RUC:</span> <?= pos_html($order->dni_office) ?></div>
+        <div><span class="bold">DIR MATRIZ:</span> <?= pos_html($order->address_matriz_office ?: $order->address_office) ?></div>
+        <div><span class="bold">Sucursal:</span> <?= pos_html($order->title_office) ?></div>
+        <div><span class="bold">Tel:</span> <?= pos_html($order->phone_office) ?></div>
         <div class="small" style="margin-top:6px;">
-          <span class="bold">Transacción:</span> <?= $order->transaction_order ?>
+          <span class="bold">Transacción:</span> <?= pos_html($order->transaction_order) ?>
         </div>
       </div>
     </td>
@@ -125,19 +167,24 @@ if($getOrder->status == 200){
               <?php endif; ?>
             </td>
             <td style="width:60%; vertical-align:top;">
-              <div class="center bold" style="font-size:13px;">FACTURA</div>
-              <div class="center">No. <?= $order->transaction_order ?></div>
+              <?php $esFactura = !empty($order->access_key); ?>
+              <div class="center bold" style="font-size:13px;"><?= $esFactura ? "FACTURA" : "ORDEN DE VENTA" ?></div>
+              <div class="center">No. <?= pos_html($order->transaction_order) ?></div>
               <hr style="border:none; border-top:1px solid #000; margin:6px 0;">
 
+              <?php if ($esFactura): ?>
               <div><span class="bold">AUTORIZACIÓN:</span></div>
-              <div style="word-break:break-all;"><?= $order->authorization ?></div>
+              <div style="word-break:break-all;"><?= pos_html($order->authorization) ?></div>
 
               <div style="margin-top:6px;">
-                <span class="bold">FECHA AUT.:</span> <?= $order->authorization_date ?>
+                <span class="bold">FECHA AUT.:</span> <?= pos_html($order->authorization_date) ?>
               </div>
 
               <div style="margin-top:6px;" class="bold">CLAVE DE ACCESO</div>
-              <div style="word-break:break-all;"><?= $order->access_key ?></div>
+              <div style="word-break:break-all;"><?= pos_html($order->access_key) ?></div>
+              <?php else: ?>
+              <div class="center" style="margin-top:6px;">Documento sin valor tributario</div>
+              <?php endif; ?>
 
               <!-- Barcode: si tienes base64 png, ponlo aquí -->
               <?php if (!empty($order->barcode_base64)): ?>
@@ -159,9 +206,9 @@ if($getOrder->status == 200){
     <tr>
       <td class="w-70">
         <div><span class="bold">RAZÓN SOCIAL / NOMBRES Y APELLIDOS:</span>
-          <?= $order->name_client . ' ' . $order->surname_client ?>
+          <?= pos_html($order->name_client . ' ' . $order->surname_client) ?>
         </div>
-        <div><span class="bold">RUC/CI:</span> <?= $order->dni_client ?></div>
+        <div><span class="bold">RUC/CI:</span> <?= pos_html($order->dni_client) ?></div>
       </td>
       <td class="w-30">
         <div><span class="bold">FECHA DE EMISIÓN:</span></div>
@@ -189,12 +236,14 @@ if($getOrder->status == 200){
       foreach ($order->products as $p):
         $line_total = (float)$p->subtotal_sale;
         $subtotal_calc += $line_total;
+        // sales has no unit price column: subtotal_sale = qty * price * (1 - discount%)
+        $unit_price = pos_unit_price($line_total, $p->qty_sale ?? 1, $p->discount_sale ?? 0);
     ?>
       <tr>
-        <td class="center"><?= $p->sku_product ?? '' ?></td>
+        <td class="center"><?= pos_html($p->sku_product ?? '') ?></td>
         <td class="center"><?= $p->qty_sale ?? 1 ?></td>
-        <td><?= urldecode($p->title_product ?? '') ?></td>
-        <td class="right">$<?= number_format((float)($p->price_sale ?? 0), 2, '.', ',') ?></td>
+        <td><?= pos_html(urldecode($p->title_product ?? '')) ?></td>
+        <td class="right">$<?= number_format($unit_price, 2, '.', ',') ?></td>
         <td class="right"><?= number_format((float)($p->discount_sale ?? 0), 2, '.', ',') ?></td>
         <td class="right">$<?= number_format($line_total, 2, '.', ',') ?></td>
       </tr>
@@ -226,9 +275,9 @@ if($getOrder->status == 200){
     <td class="w-50" style="padding-right:6px; vertical-align:top;">
       <div class="box">
         <div class="bold">INFORMACIÓN ADICIONAL</div>
-        <div style="margin-top:6px;">Email: <?= $order->email_client ?></div>
-        <div>Dirección: <?= $order->address_client ?></div>
-        <div>Tel: <?= $order->phone_client ?></div>
+        <div style="margin-top:6px;">Email: <?= pos_html($order->email_client) ?></div>
+        <div>Dirección: <?= pos_html(urldecode($order->address_client ?? '')) ?></div>
+        <div>Tel: <?= pos_html($order->phone_client) ?></div>
         <div style="margin-top:6px;">Observaciones: Gracias por su compra</div>
       </div>
 
@@ -242,7 +291,7 @@ if($getOrder->status == 200){
           </thead>
           <tbody>
             <tr>
-              <td><?= strtoupper($order->method_order) ?></td>
+              <td><?= pos_html(strtoupper((string)$order->method_order)) ?></td>
               <td class="right">$<?= number_format($total, 2, '.', ',') ?></td>
             </tr>
           </tbody>

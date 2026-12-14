@@ -11,6 +11,24 @@ ini_set("error_log", DIR."/php_error_log");
 require_once "../controllers/template.controller.php";
 require_once "../controllers/curl.controller.php";
 
+/*=============================================
+Solo administradores con sesión activa pueden subir o borrar
+archivos: el disco se modifica antes de validar el token en la API.
+=============================================*/
+
+session_start();
+
+if(empty($_SESSION["admin"]) || !in_array($_SESSION["admin"]->rol_admin ?? "", array("superadmin", "admin"))){
+
+	http_response_code(401);
+	echo json_encode(array("status" => 401, "error" => "Sesión no válida"));
+	exit;
+}
+
+// Nothing below touches $_SESSION: release the session lock so a slow folder
+// lookup or upload does not block the user's other requests (page navigation).
+session_write_close();
+
 class FilesController{
 
 	/*=============================================
@@ -91,7 +109,8 @@ class FilesController{
 
 			if($extension == "p12"){
 
-					$fileName = preg_replace("/[^A-Za-z0-9._-]/", "_", basename($this->file["name"]));
+					// Prefijo único: una subida nunca sobrescribe una firma existente
+					$fileName = uniqid()."_".preg_replace("/[^A-Za-z0-9._-]/", "_", basename($this->file["name"]));
 
 			}else{
 
@@ -114,7 +133,7 @@ class FilesController{
 
 					if(!file_exists($rutaProyecto."/certificados")){
 
-						mkdir($rutaProyecto."/certificados", 0777, true);
+						mkdir($rutaProyecto."/certificados", 0700, true);
 					}
 
 					$linkFile = "certificados/".$fileName;
@@ -130,6 +149,10 @@ class FilesController{
 				=============================================*/
 
 				if(move_uploaded_file($this->file["tmp_name"], $path)){
+
+					if($extension == "p12"){
+						chmod($path, 0600);
+					}
 
 					/*=============================================
 					Subimos información de archivos a la base de datos

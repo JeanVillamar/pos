@@ -13,6 +13,7 @@ class Connection{
 
 		$infoDB = array(
 
+			"host" => getenv("DB_HOST") ?: "localhost",
 			"database" => getenv("DB_DATABASE"),
 			"user" => getenv("DB_USER"),
 			"pass" => getenv("DB_PASS")
@@ -55,7 +56,7 @@ class Connection{
 		try{
 
 			$link = new PDO(
-				"mysql:host=localhost;dbname=".Connection::infoDatabase()["database"],
+				"mysql:host=".Connection::infoDatabase()["host"].";dbname=".Connection::infoDatabase()["database"],
 				Connection::infoDatabase()["user"], 
 				Connection::infoDatabase()["pass"]
 			);

@@ -1,0 +1,83 @@
+# Preparación para producción — POS + Facturación SRI
+
+Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica si quedó **resuelto** en la rama o sigue **pendiente**, con la evidencia y el arreglo mínimo propuesto.
+
+## Resuelto en esta rama
+
+| Commit | Qué |
+|---|---|
+| `3632a8c` | Admins con contraseña vacía entraban con cualquier clave |
+| `474043e` | Subida/borrado de archivos sin sesión (escribía en disco antes de validar) |
+| `38aaa77` | Un `.p12` con el mismo nombre sobrescribía la firma; permisos 0777/0644 → 0700/0600 |
+| `de7b034` | `app_key` de ejemplo o corto aceptado para cifrar la clave del `.p12` |
+| `cda997b` | Cobrar dos veces la misma orden emitía una segunda factura |
+| `f9f7f2c` | Factura fallida dejaba líneas bloqueadas como Completada |
+| `ab0ace3` | Facturas a clientes con nombre rechazadas por el SRI (error 69) |
+| `8268771` | Fecha de autorización guardada en UTC / hora de actualización |
+| `ce7fef7` `8aa3557` `b2f891d` `0e72c6b` | PDF de la orden: P.Unit, warnings con ruta del servidor, dirección, encabezado |
+| datos (no versionado) | Las 3 firmas `.p12` estaban en `cms/certificados/` (docroot) y se descargaban por HTTP. Movidas a `certificados/` con 0600 y rutas actualizadas en `informations` y `files` |
+
+## BLOCKER — corregir antes de producción
+
+1. **Endpoints AJAX sin autenticación.** Ningún `cms/ajax/*.php` (salvo `files.ajax.php`, ya corregido) verifica sesión. `CurlController` agrega la API key del servidor, así que un visitante anónimo puede leer y modificar datos a través del CMS (`pos.ajax.php`, `dynamic-tables.ajax.php`, `modules.ajax.php`, `pages.ajax.php`, `stock.ajax.php`).
+   *Arreglo:* guard de sesión común al inicio de cada archivo y usar el `token_admin` de la sesión en vez de `$_POST["token"]`.
+2. **Permisos por rol solo en la interfaz.** `rol_admin` / `permissions_admin` se leen únicamente en vistas (`template.php`, `sidebar.php`). Un editor puede llamar cualquier endpoint, y cualquier token válido escribe en cualquier tabla de la API.
+   *Arreglo:* validar rol/permiso por acción en AJAX y lista de tablas permitidas por rol en la API (`admins`, `informations`, `modules`, `pages`, `folders` solo superadmin/admin).
+3. **Inyección SQL en `api/models/get.model.php`** — verificado: `search=zzz' OR 1=1 -- ` devuelve todas las filas. También `orderBy/orderMode`, `startAt/endAt`, `between`, `in`.
+   *Arreglo:* parámetros enlazados (`LIKE CONCAT('%',:s,'%')`), lista blanca de columnas para `orderBy`, `ASC|DESC` para `orderMode`, `(int)` para límites.
+4. **Archivos subidos servidos sin control de contenido.** Solo se valida la extensión; se permite `svg` (XSS almacenado) en `cms/views/assets/files/`.
+   *Arreglo:* quitar `svg`, validar MIME real con `finfo`, cabecera `X-Content-Type-Options: nosniff`, sin ejecución de scripts en esa carpeta.
+5. **Secreto JWT en el código** (`api/controllers/post.controller.php`) y la API no verifica la firma del JWT (solo busca el token en BD).
+   *Arreglo:* `random_bytes(32)` como token o secreto desde `.env`; rotar antes de salir.
+6. **Hash de contraseñas con sal fija y costo 7** (`crypt(..., '$2a$07$azybx...')` en API y CMS).
+   *Arreglo:* `password_hash`/`password_verify` con migración transparente al iniciar sesión.
+7. **Venta sin transacción.** Ventas, orden y factura se actualizan en llamadas HTTP separadas; el secuencial se consume aunque la factura falle (huecos en la numeración SRI).
+   *Arreglo:* endpoint único en la API con transacción PDO; reutilizar el secuencial de la orden en reintentos.
+8. **Datos y logs dentro del docroot.** `cms/xml/` (XML firmados/autorizados, RIDE PDF de clientes), `cms/xml/logs/`, `cms/php_error_log`, `cms/firmado_log.txt` se sirven por HTTP; `cms/ajax/php_error_log` está versionado.
+   *Arreglo:* denegar esas rutas en el servidor web o moverlas fuera de `cms/`; `git rm --cached` del log.
+
+## HIGH
+
+9. **Cookie de sesión sin `HttpOnly`/`Secure`/`SameSite`** y sin `session_regenerate_id` al iniciar sesión (`template.php:8`, `admins.controller.php`).
+10. **XSS almacenado en el gestor de archivos** (`files.ajax.php` imprime `name_file`/`link_file` sin escapar). Probable en otras vistas dinámicas.
+11. **La API devuelve columnas sensibles** (`select=*` sobre `admins` incluye `password_admin`, `token_admin`). Exponer la API solo en `127.0.0.1`.
+12. **URLs fijas:** `127.0.0.1:8001` y `http://localhost/pos/printer/` en `curl.controller.php`; pasarlas a `.env`. Además `ticketPrint()` (sin llamadas, código muerto) apunta a un túnel ngrok de desarrollo: eliminarla.
+13. **Parámetros sin `urlencode`/`(int)`** al armar URLs de la API (`idOrderPay`, `folder`, `idFolder`, `sortBy`).
+14. **CSRF solo en login y cobro.** Formularios dinámicos y AJAX sin token.
+15. **Clave del `.p12` visible en `ps`** al invocar `java`/`keytool` (se escapa bien, pero aparece en la línea de comandos). Aceptable a corto plazo; idealmente por variable de entorno.
+
+## MEDIUM
+
+16. **Zona horaria:** la API no fija zona; MySQL en `SYSTEM` (UTC en el contenedor). Fijar `America/Guayaquil` en `api/index.php` y documentar.
+17. **Worker sin reintentos ni alertas:** se lanza con `exec(... &)`; si el SRI cae, la factura queda `PENDIENTE` para siempre. Cron con `flock` que reprocese `invoices` por estado y alerte las antiguas.
+18. **Errores que filtran detalles:** `Connection::connect` hace `die($e->getMessage())`; respuestas de la API se muestran en la UI.
+19. **Logs sin rotación** (`cms/xml/logs/` crece sin límite). `mkdir(..., 0777)` en `xml/firmados` y `xml/logs`.
+20. **Dependencias:** `api/` sin `composer.lock` (firebase/php-jwt ^5.4 sin fijar, versión antigua); dos versiones de PHPMailer (6.9.2 y 6.9.3); revisar `isRemoteEnabled` de dompdf. Correr `composer audit`.
+21. **Edición dinámica guarda texto decodificado** mientras la creación lo guarda codificado (inconsistencia de datos).
+
+## LOW / operación
+
+22. `php -S` → PHP-FPM + Nginx/Apache con HTTPS; recrear allí las reglas de denegación (`certificados/`, `cms/certificados/`, `cms/xml/`, logs). Las `.htaccess` no aplican con `php -S`.
+23. CORS `*` en la API.
+24. Cambiar `ambiente` a `"2"` (producción) en `facturacion.config.php` solo con todas las facturas de prueba cerradas; el ambiente forma parte de la clave de acceso.
+25. Requisitos del servidor: Java + keytool, extensiones `curl openssl mbstring soap pdo_mysql gd`, carpetas `cms/xml/{PDF,autorizados,facturas_no_firmadas,firmados,logs}` escribibles solo por el usuario web.
+26. Limpiar antes de salir: credenciales de demo de `AGENTS.md`, admins de demo, facturas/órdenes de prueba, el dump `u590035688_pos2 (1).sql` del historial si contiene datos reales.
+27. `cms/views/pages/reports/report_facturas.php` es código muerto.
+28. Submódulo `cms/GeneratePDFfromXML` con puntero desalineado y `logo.png` borrado localmente.
+
+## Pruebas que faltan
+
+- AJAX sin sesión → 401 en cada endpoint.
+- Fuzz de `search` / `orderBy` / `between` en el modelo GET.
+- Subida de `.svg` / `.php` / `.p12` inválido rechazada.
+- Cobro doble de una orden → una sola factura (hoy cubierto solo manualmente).
+- CI con `phpunit` + `php -l`.
+
+## Subir la firma electrónica (.p12) de forma segura
+
+1. Iniciar sesión como **superadmin o admin**: la subida exige sesión con ese rol.
+2. **Información → editar** el emisor → campo *Certificado*: subir el `.p12`. Se guarda en `certificados/` (fuera del docroot) con nombre único y permisos 0600.
+3. Escribir la clave en *Clave Certificado*. Se cifra con AES-256-CBC + HMAC usando `app_key` y nunca se vuelve a mostrar en el formulario. Dejar el campo vacío al editar conserva la clave actual.
+4. Al facturar, `keytool` valida certificado y clave antes de firmar; una clave incorrecta da un error claro sin enviar nada al SRI.
+5. `app_key` (en `cms/config/facturacion.config.php` o `POS_APP_KEY`) debe ser propio y de ≥ 32 caracteres (`openssl rand -hex 32`). **Respaldarlo**: si se pierde o cambia, las claves cifradas ya no se pueden descifrar y hay que volver a ingresarlas.
+6. En producción, denegar en el servidor web cualquier acceso a `certificados/` y `cms/certificados/`.

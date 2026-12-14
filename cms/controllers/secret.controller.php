@@ -72,6 +72,11 @@ class SecretController
 			throw new Exception('Define app_key en cms/config/facturacion.config.php para cifrar secretos.');
 		}
 
+		// El valor de ejemplo es público (está en el repo) y una clave corta se puede adivinar
+		if ($appKey === 'CAMBIAR_POR_UN_VALOR_ALEATORIO_LARGO' || strlen($appKey) < 32) {
+			throw new Exception('app_key debe ser un valor aleatorio propio de al menos 32 caracteres (ej. openssl rand -hex 32).');
+		}
+
 		return hash('sha256', $appKey, true);
 	}
 }

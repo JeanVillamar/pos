@@ -11,6 +11,7 @@ class InstallController{
 	static public function infoDatabase(){
 
 		$infoDB = array(
+			"host" => getenv("DB_HOST") ?: "localhost",
 			"database" => getenv("DB_DATABASE"),
 			"user" => getenv("DB_USER"),
 			"pass" => getenv("DB_PASS")
@@ -28,7 +29,7 @@ class InstallController{
 
 		try{
 
-			$link = new PDO("mysql:host=localhost;dbname=".InstallController::infoDatabase()["database"],
+			$link = new PDO("mysql:host=".InstallController::infoDatabase()["host"].";dbname=".InstallController::infoDatabase()["database"],
 		                    InstallController::infoDatabase()["user"],
 		                    InstallController::infoDatabase()["pass"]
 		                );

@@ -6,7 +6,7 @@
 
 ### Backend
 - **PHP 8.1.34** — Lenguaje principal
-- **MySQL 9.7.1** — Base de datos (Homebrew)
+- **MySQL 8.0** — Base de datos en el contenedor compartido `mysql-dev` (Docker, red `dev-shared`)
 - **OpenSSL 3.1.7** — Encriptación y firma electrónica
 
 ### Servidor Local
@@ -28,7 +28,9 @@ Collation: utf8mb4_unicode_ci
 
 ### Variables de Entorno
 - Credenciales de BD y el token compartido CMS↔API ya **no están hardcodeados** en el código: se leen desde `.env` (raíz del proyecto, gitignored) vía `api/config/env.php` y `cms/config/env.php`.
-- Primer setup: `cp .env.example .env` y completar `DB_DATABASE`, `DB_USER`, `DB_PASS`, `API_TOKEN`, `APP_ENV`.
+- Primer setup: `cp .env.example .env` y completar `DB_HOST`, `DB_DATABASE`, `DB_USER`, `DB_PASS`, `API_TOKEN`, `APP_ENV`.
+- `DB_HOST`: `127.0.0.1` para `mysql-dev` (TCP). Si se omite vale `localhost`, que PDO resuelve por socket Unix y no llega al contenedor.
+- Usar PHP 8.1 explícito (`/opt/homebrew/opt/php@8.1/bin/php`): el `php` por defecto de Homebrew puede ser otra versión.
 - `APP_ENV=local` muestra errores en pantalla (`display_errors`); `APP_ENV=production` los oculta y solo los deja en `php_error_log`.
 
 ---
@@ -57,7 +59,7 @@ pos/
 ├── certificados/           # Certificados .p12 fuera del docroot (ignorado)
 ├── temp/                   # Archivos temporales (XML, tickets)
 ├── QR/                     # Recursos QR
-└── u590035688_pos2.sql     # Dump de BD
+└── u590035688_pos2 (1).sql # Dump de BD
 ```
 
 ---
@@ -102,7 +104,7 @@ php --version           # PHP 8.1.34
 
 - **Datos del emisor**: se leen desde la tabla `informations`, no desde valores locales.
 - **Campos clave**: `ruc_information`, `name_information`, `name_comercial_information`, `address_matriz_information`, `address_establishment_information`, `logo_information`, `certification_information`, `password_certification_information`.
-- **Certificados `.p12`**: los nuevos uploads se guardan en `pos/certificados/`; `cms/certificados/` solo queda para compatibilidad de archivos antiguos.
+- **Certificados `.p12`**: se guardan en `pos/certificados/` (fuera del docroot, nombre único, permisos 0600; la subida exige sesión superadmin/admin). `cms/certificados/` está dentro del docroot y se sirve por HTTP: no guardar ahí firmas y denegarlo en el servidor web. Ver `PRODUCCION.md`.
 - **Clave `.p12`**: se cifra de forma reversible con `SecretController`; requiere `app_key` en `cms/config/facturacion.config.php` o `POS_APP_KEY`.
 - **Firma**: valida el `.p12` con `keytool` antes de ejecutar el firmador.
 - **PDF/RIDE**: el logo se obtiene desde `informations`; no debe imprimirse como `Logo` en información adicional.
@@ -137,16 +139,16 @@ Cambios locales/base para macOS:
 # 0. Primera vez: copiar y completar variables de entorno
 cp .env.example .env
 
-# 1. Iniciar MySQL
-brew services start mysql
+# 1. Iniciar MySQL (contenedor compartido)
+docker start mysql-dev
 
 # 2. Levantar CMS (puerto 8000)
-cd /Users/jeanfri/Documents/Proyectos/pos/cms
-php -S 0.0.0.0:8000 &
+cd /Users/jeanfri/Documents/Proyectos/Personales/pos/cms
+/opt/homebrew/opt/php@8.1/bin/php -S 0.0.0.0:8000 &
 
 # 3. Levantar API (puerto 8001)
-cd /Users/jeanfri/Documents/Proyectos/pos/api
-php -S 0.0.0.0:8001 &
+cd /Users/jeanfri/Documents/Proyectos/Personales/pos/api
+/opt/homebrew/opt/php@8.1/bin/php -S 0.0.0.0:8001 &
 
 # 4. Acceder
 # CMS: http://cms.pos.com:8000
