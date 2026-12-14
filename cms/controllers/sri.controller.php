@@ -98,6 +98,26 @@ class SriController
 	["estado","numeroAutorizacion","fechaAutorizacion","ambiente","comprobante","mensajes"]
 	=============================================*/
 
+	/*=============================================
+	fechaAutorizacion del SRI (ISO 8601 con zona) -> "Y-m-d H:i:s"
+	en hora de Ecuador, para guardar en invoices. null si no es válida.
+	=============================================*/
+	public static function fechaAutorizacionLocal($valor)
+	{
+		if (empty($valor)) {
+			return null;
+		}
+
+		try {
+			$fecha = new DateTime($valor);
+		} catch (Exception $e) {
+			return null;
+		}
+
+		return $fecha->setTimezone(new DateTimeZone("America/Guayaquil"))->format("Y-m-d H:i:s");
+	}
+
+
 	public function autorizarComprobante($claveAcceso)
 	{
 		$wsdl = $this->config["sri"][$this->ambiente()]["autorizacion"];

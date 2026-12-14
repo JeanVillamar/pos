@@ -149,10 +149,18 @@ try {
 	$rutaPDF = $rutaCms . "/xml/PDF/" . $parser->claveAcceso . ".pdf";
 	logFactura("PDF generado en: " . $rutaPDF);
 
-	actualizarInvoice($claveAcceso, array(
+	$datosInvoice = array(
 		"status_invoice" => "AUTORIZADO",
 		"pdf_invoice"    => "xml/PDF/" . $parser->claveAcceso . ".pdf"
-	));
+	);
+
+	// Fecha real del SRI; sin esto la columna toma la hora UTC de la actualización
+	$fechaAutorizacion = SriController::fechaAutorizacionLocal($autorizacion["fechaAutorizacion"] ?? null);
+	if ($fechaAutorizacion) {
+		$datosInvoice["authorization_date_invoice"] = $fechaAutorizacion;
+	}
+
+	actualizarInvoice($claveAcceso, $datosInvoice);
 
 	/*=============================================
 	5. Enviar correo al cliente (si tiene email)
