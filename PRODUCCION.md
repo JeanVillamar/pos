@@ -58,6 +58,27 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
 20. **Dependencias:** `api/` sin `composer.lock` (firebase/php-jwt ^5.4 sin fijar, versión antigua); dos versiones de PHPMailer (6.9.2 y 6.9.3); revisar `isRemoteEnabled` de dompdf. Correr `composer audit`.
 21. **Edición dinámica guarda texto decodificado** mientras la creación lo guarda codificado (inconsistencia de datos).
 
+## Funcionalidad pendiente: operación sin internet (offline)
+
+El POS debe poder vender aunque se caiga el internet. Hoy depende de la red en tres niveles:
+
+1. **Servidor:** el CMS es una aplicación web. Si el servidor está en la nube, sin internet no hay POS. Si está en la red local del local, sigue funcionando.
+2. **Recursos externos:** íconos (cdnjs), fuentes (Google Fonts), favicon (flaticon) y bootstrap desde jsdelivr en algunos formularios. Sin internet, la interfaz se ve rota aunque el servidor sea local. Arreglo: servirlos desde `views/assets/`.
+3. **SRI y correo:** la recepción y la autorización del SRI, y el envío del RIDE por correo, necesitan internet.
+
+Propuesta por etapas:
+
+- **Etapa 1, offline con servidor local:**
+  - Instalar el servidor (PHP + MySQL) en una PC del local y servir todos los assets localmente.
+  - Al cobrar, firmar y guardar la factura como `PENDIENTE` aunque no haya red, y entregar el RIDE impreso.
+  - Un proceso de reintento (ver punto 17: cron con `flock`) envía al SRI y manda los correos cuando vuelve la conexión, y alerta las facturas que se acerquen al plazo legal de envío.
+  - Antes de implementarlo, verificar en la normativa vigente del SRI el plazo para transmitir comprobantes emitidos sin conexión.
+- **Etapa 2, varios locales o servidor en la nube:**
+  - El POS como PWA: service worker con caché del POS y de los productos, y cola local en IndexedDB para ventas.
+  - Sincronización con el servidor al reconectar, con resolución de conflictos de stock.
+  - Numeración de secuenciales por caja/punto de emisión para no chocar entre equipos.
+  - Es un cambio de arquitectura grande: decidirlo antes de empezar.
+
 ## LOW / operación
 
 22. `php -S` → PHP-FPM + Nginx/Apache con HTTPS. Con `php -S` usar siempre `router.php` (bloquea xml, logs, certificados, config, libs). Apache usa las reglas de `cms/.htaccess` y `api/.htaccess`; en Nginx hay que reescribirlas (`HttpGuard::DENIED_DIRS`).
