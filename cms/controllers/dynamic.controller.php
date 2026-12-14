@@ -52,7 +52,7 @@ class DynamicController{
 
 					}else if($value->type_column == "password" && !empty($_POST[$value->title_column])){
 
-						$fields.= $value->title_column."=".crypt(trim($_POST[$value->title_column]),'$2a$07$azybxcags23425sdg23sdfhsd$')."&";
+						$fields.= $value->title_column."=".urlencode(password_hash(trim($_POST[$value->title_column]), PASSWORD_DEFAULT))."&";
 
 					}else if($value->type_column == "email"){
 
@@ -118,7 +118,7 @@ class DynamicController{
 					}else switch ($value->type_column) {
 
 						case 'password':
-							$fields[$value->title_column] = crypt($valueInput, '$2a$07$azybxcags23425sdg23sdfhsd$');
+							$fields[$value->title_column] = password_hash($valueInput, PASSWORD_DEFAULT);
 							break;
 
 						case 'email':

@@ -45,7 +45,7 @@ class PostController{
 
 		if(isset($data["password_".$suffix]) && $data["password_".$suffix] != null){
 
-			$crypt = crypt($data["password_".$suffix], '$2a$07$azybxcags23425sdg23sdfhsd$');
+			$crypt = password_hash($data["password_".$suffix], PASSWORD_DEFAULT);
 
 			$data["password_".$suffix] = $crypt;
 
@@ -142,9 +142,16 @@ class PostController{
 				Encriptamos la contraseña
 				=============================================*/
 
-				$crypt = crypt($data["password_".$suffix], '$2a$07$azybxcags23425sdg23sdfhsd$');
+				/*=============================================
+				password_verify acepta tanto los hashes nuevos como los
+				heredados ($2a$07$ con sal fija). Los heredados se
+				reemplazan por un hash actual al iniciar sesión.
+				=============================================*/
 
-				if($response[0]->{"password_".$suffix} == $crypt){
+				$plain = (string)$data["password_".$suffix];
+				$stored = $response[0]->{"password_".$suffix};
+
+				if($plain !== "" && password_verify($plain, $stored)){
 
 					$token = Connection::jwt($response[0]->{"id_".$suffix}, $response[0]->{"email_".$suffix});
 
@@ -160,6 +167,12 @@ class PostController{
 						"token_exp_".$suffix => $token["exp"]
 
 					);
+
+					if(password_needs_rehash($stored, PASSWORD_DEFAULT)){
+
+						$data["password_".$suffix] = password_hash($plain, PASSWORD_DEFAULT);
+
+					}
 
 					$update = PutModel::putData($table, $data, $response[0]->{"id_".$suffix}, "id_".$suffix);
 

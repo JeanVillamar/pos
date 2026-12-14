@@ -73,4 +73,70 @@ class AdminLoginTest extends TestCase
 
         $this->assertSame(200, $response['status']);
     }
+
+    private function storedHash(): string
+    {
+        $stmt = Connection::connect()->prepare('SELECT password_admin FROM admins WHERE email_admin = ?');
+        $stmt->execute([self::EMAIL]);
+        return $stmt->fetchColumn();
+    }
+
+    private const LEGACY_SALT = '$2a$07$azybxcags23425sdg23sdfhsd$';
+
+    public function testHashHeredadoEntraYSeMigraAPasswordHash(): void
+    {
+        $this->insertAdmin(crypt('clave-de-prueba', self::LEGACY_SALT));
+
+        $response = $this->login('clave-de-prueba');
+
+        $this->assertSame(200, $response['status']);
+        $hash = $this->storedHash();
+        $this->assertStringStartsWith('$2y$', $hash);
+        $this->assertGreaterThanOrEqual(10, password_get_info($hash)['options']['cost']);
+        $this->assertTrue(password_verify('clave-de-prueba', $hash));
+        // Second login keeps working with the migrated hash.
+        $this->assertSame(200, $this->login('clave-de-prueba')['status']);
+        $this->assertSame($hash, $this->storedHash());
+    }
+
+    public function testHashNuevoConPasswordHashEntra(): void
+    {
+        $this->insertAdmin(password_hash('clave-de-prueba', PASSWORD_DEFAULT));
+
+        $this->assertSame(200, $this->login('clave-de-prueba')['status']);
+    }
+
+    public function testClaveIncorrectaSeRechazaConHashNuevoYHeredado(): void
+    {
+        $this->insertAdmin(password_hash('clave-de-prueba', PASSWORD_DEFAULT));
+        $this->assertNotSame(200, $this->login('otra-clave')['status']);
+
+        $this->deleteTestAdmin();
+        $legacy = crypt('clave-de-prueba', self::LEGACY_SALT);
+        $this->insertAdmin($legacy);
+        $this->assertNotSame(200, $this->login('otra-clave')['status']);
+        // A rejected login must not rewrite the stored hash.
+        $this->assertSame($legacy, $this->storedHash());
+    }
+
+    public function testClaveVaciaSeRechazaContraUnHashReal(): void
+    {
+        $this->insertAdmin(password_hash('clave-de-prueba', PASSWORD_DEFAULT));
+
+        $this->assertNotSame(200, $this->login('')['status']);
+    }
+
+    public function testRegistroGuardaPasswordHash(): void
+    {
+        ob_start();
+        (new PostController())->postRegister('admins', [
+            'email_admin' => self::EMAIL, 'password_admin' => 'clave-de-prueba',
+            'rol_admin' => 'admin', 'status_admin' => 1, 'id_office_admin' => 0,
+        ], 'admin');
+        ob_end_clean();
+
+        $hash = $this->storedHash();
+        $this->assertStringStartsWith('$2y$', $hash);
+        $this->assertTrue(password_verify('clave-de-prueba', $hash));
+    }
 }
