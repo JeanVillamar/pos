@@ -44,4 +44,33 @@ final class DocumentRecipientTest extends TestCase
         $this->assertNull(DocumentRecipient::buyerIdFromXml('not xml'));
         $this->assertNull(DocumentRecipient::buyerIdFromXml(''));
     }
+
+    private function factura(): string
+    {
+        return '<factura><infoFactura><tipoIdentificacionComprador>05</tipoIdentificacionComprador>'
+            . '<razonSocialComprador>Ana Perez</razonSocialComprador>'
+            . '<identificacionComprador>0912345678</identificacionComprador></infoFactura></factura>';
+    }
+
+    public function testBuyerIsReadFromAnAuthorizedInvoiceWrapper(): void
+    {
+        $wrapper = '<autorizacion><estado>AUTORIZADO</estado><comprobante><![CDATA[' . $this->factura() . ']]></comprobante></autorizacion>';
+
+        $this->assertSame(
+            ['tipoIdentificacion' => '05', 'razonSocial' => 'Ana Perez', 'identificacion' => '0912345678'],
+            DocumentRecipient::buyerFromAuthorizedXml($wrapper)
+        );
+    }
+
+    public function testBuyerIsReadFromAPlainInvoiceXml(): void
+    {
+        $this->assertSame('0912345678', DocumentRecipient::buyerFromAuthorizedXml($this->factura())['identificacion']);
+    }
+
+    public function testIncompleteOrInvalidXmlHasNoBuyer(): void
+    {
+        $this->assertNull(DocumentRecipient::buyerFromAuthorizedXml('not xml'));
+        $this->assertNull(DocumentRecipient::buyerFromAuthorizedXml(''));
+        $this->assertNull(DocumentRecipient::buyerFromAuthorizedXml($this->xml('0912345678')));
+    }
 }

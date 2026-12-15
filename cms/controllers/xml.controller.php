@@ -224,8 +224,11 @@ class xmlController
         $oficina = $ctx['office'];
         $orden = $ctx['order'];
         $emisor = $this->obtenerInformacionEmisor($oficina);
-        $cliente = $this->procesarCliente($ctx['clientResponse']);
-        $clienteData = json_decode(json_encode($ctx['clientResponse']), true);
+        // The buyer and the recipient are those of the authorized invoice (ctx buyer/email),
+        // never the order's current customer, which may have changed since the sale
+        $cliente = $ctx['buyer'] ?? $this->procesarCliente($ctx['clientResponse']);
+        $clienteData = json_decode(json_encode($ctx['clientResponse'] ?? null), true);
+        $emailCliente = array_key_exists('email', $ctx) ? (string)$ctx['email'] : ($clienteData['results'][0]['email_client'] ?? '');
 
         $estab = str_pad($oficina['id_local_office'], 3, "0", STR_PAD_LEFT);
         $ptoEmi = str_pad((string)$ctx['ptoEmi'], 3, "0", STR_PAD_LEFT);
@@ -266,7 +269,7 @@ class xmlController
             'motivo' => $ctx['motive'],
             'plan' => $ctx['plan'],
             'productos' => $ctx['productos'],
-            'emailCliente' => $clienteData['results'][0]['email_client'] ?? '',
+            'emailCliente' => $emailCliente,
             'emailEmisor' => $emisor['email'],
             'telefonoEmisor' => $emisor['telefono'],
         ]);

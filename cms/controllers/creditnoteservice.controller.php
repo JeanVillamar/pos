@@ -191,6 +191,13 @@ class CreditNoteService
 			return self::result(500, false, "No se pudo leer el XML autorizado de la factura para calcular la nota de crédito");
 		}
 
+		// The note names the buyer of the authorized invoice, not the order's current customer
+		$buyer = DocumentRecipient::buyerFromAuthorizedXml($xml);
+
+		if ($buyer === null) {
+			return self::result(500, false, "No se pudo leer el comprador del XML autorizado de la factura");
+		}
+
 		$notes = ApiClient::get("credit_notes?linkTo=id_invoice_credit_note&equalTo=" . $idInvoice);
 		$prior = array();
 
@@ -224,6 +231,7 @@ class CreditNoteService
 			"sales"    => $salesResponse->results,
 			"products" => $products,
 			"lines"    => $lines,
+			"buyer"    => $buyer,
 			"prior"    => $prior,
 		));
 	}
@@ -384,11 +392,21 @@ class CreditNoteService
 		}
 
 		$office = self::first(ApiClient::get("offices?linkTo=id_office&equalTo=" . (int)$order->id_office_order));
-		$client = ApiClient::get("clients?linkTo=id_client&equalTo=" . (int)$order->id_client_order);
 
-		if ($office === null || $client->status !== 200) {
-			return self::result(500, false, "No se pudo leer la sucursal o el cliente de la factura");
+		if ($office === null) {
+			return self::result(500, false, "No se pudo leer la sucursal de la factura");
 		}
+
+		// Recipient: the email stored with the invoice; only a legacy invoice without one
+		// falls back to the order's customer, and only while that is still the invoiced buyer
+		$client = ApiClient::get("clients?linkTo=id_client&equalTo=" . (int)$order->id_client_order);
+		$clientRow = ($client->status === 200 && !empty($client->results)) ? $client->results[0] : null;
+		$recipient = DocumentRecipient::resolve(
+			$invoice->recipient_email_invoice ?? "",
+			$clientRow->email_client ?? "",
+			urldecode((string)($clientRow->dni_client ?? "")),
+			$ctx["buyer"]["identificacion"]
+		);
 
 		$productos = array();
 		foreach ($ctx["lines"] as $idSale => $line) {
@@ -419,7 +437,8 @@ class CreditNoteService
 			$generado = $xmlController->generarXMLNotaCredito(array(
 				"office"           => json_decode(json_encode($office), true),
 				"order"            => json_decode(json_encode($order), true),
-				"clientResponse"   => $client,
+				"buyer"            => $ctx["buyer"],
+				"email"            => $recipient,
 				"plan"             => $plan,
 				"motive"           => $motive,
 				"secuencial"       => $secuencialFormateado,
@@ -444,7 +463,7 @@ class CreditNoteService
 			"secuencial_credit_note"   => $numero,
 			"access_key_credit_note"   => $generado["claveAcceso"],
 			"status_credit_note"       => self::CREATING_STATUS,
-			"recipient_email_credit_note" => DocumentRecipient::normalize($client->results[0]->email_client ?? ""),
+			"recipient_email_credit_note" => $recipient,
 			"motive_credit_note"       => $motive,
 			"subtotal_credit_note"     => $plan["totals"]["subtotal"],
 			"tax_credit_note"          => $plan["totals"]["tax"],
@@ -535,7 +554,7 @@ class CreditNoteService
 			error_log("credit note " . $idNote . ": stock refresh failed and could not be flagged; run the stock rebuild");
 		}
 
-		$emailCliente = DocumentRecipient::normalize($client->results[0]->email_client ?? "");
+		$emailCliente = $recipient;
 		$emailEmisor = (string)($office->email_office ?? "");
 
 		SriWorker::launch($archivoFirmado, $generado["claveAcceso"], $emailCliente, $emailEmisor);

@@ -63,4 +63,42 @@ class DocumentRecipient
 
 		return trim((string)$found[0]);
 	}
+
+	/*=============================================
+	Buyer of an authorized invoice (wrapper with the invoice inside <comprobante>,
+	or the plain invoice XML): the credit note must name the same buyer, not
+	whoever the order points at now. Null when any of the three fields is missing.
+	=============================================*/
+	public static function buyerFromAuthorizedXml($xml): ?array
+	{
+		if (!is_string($xml) || trim($xml) === "") {
+			return null;
+		}
+
+		$previous = libxml_use_internal_errors(true);
+
+		try {
+			$doc = simplexml_load_string($xml);
+
+			if ($doc !== false && $doc->getName() === "autorizacion") {
+				$doc = simplexml_load_string((string)$doc->comprobante);
+			}
+		} finally {
+			libxml_clear_errors();
+			libxml_use_internal_errors($previous);
+		}
+
+		if (!$doc || $doc->getName() !== "factura" || !isset($doc->infoFactura)) {
+			return null;
+		}
+
+		$info = $doc->infoFactura;
+		$buyer = array(
+			"tipoIdentificacion" => trim((string)$info->tipoIdentificacionComprador),
+			"razonSocial"        => trim((string)$info->razonSocialComprador),
+			"identificacion"     => trim((string)$info->identificacionComprador),
+		);
+
+		return in_array("", $buyer, true) ? null : $buyer;
+	}
 }
