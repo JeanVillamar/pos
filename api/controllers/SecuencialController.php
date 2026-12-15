@@ -8,7 +8,7 @@ class SecuencialController {
     static public function getNuevoSecuencial($data){
 
         $secuencialModel = new SecuencialModel();
-        $nuevoNumero = $secuencialModel->obtenerProximoNumero($data["oficina_secuencial"], $data["caja_secuencial"], $data["office_secuencial"]);
+        $nuevoNumero = $secuencialModel->obtenerProximoNumero($data["oficina_secuencial"], $data["caja_secuencial"], $data["office_secuencial"], $data["doc_type_secuencial"] ?? '01');
 
         if(!$nuevoNumero){
             // Error o algo

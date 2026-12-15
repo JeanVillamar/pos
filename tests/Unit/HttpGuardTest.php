@@ -98,4 +98,31 @@ final class HttpGuardTest extends TestCase
         $this->assertSame(403, HttpGuard::invoicePdfDecision($mk('editor', json_encode(['facturacion' => 'off']))));
         $this->assertSame(403, HttpGuard::invoicePdfDecision($mk('editor', '')));
     }
+
+    public function testCreditNotePdfsAreLimitedToSuperadminAndAdmin(): void
+    {
+        $mk = fn($rol, $perm = '') => (object)['rol_admin' => $rol, 'token_admin' => 't', 'permissions_admin' => $perm];
+        $nc = '15122026' . '04' . '0951656735001' . '1' . '001001' . '000000001' . '12345678' . '1' . '3';
+        $inv = '15122026' . '01' . '0951656735001' . '1' . '001001' . '000000001' . '12345678' . '1' . '3';
+
+        $this->assertSame(401, HttpGuard::documentPdfDecision(null, $nc));
+        $this->assertSame(200, HttpGuard::documentPdfDecision($mk('superadmin'), $nc));
+        $this->assertSame(200, HttpGuard::documentPdfDecision($mk('admin'), $nc));
+        $this->assertSame(403, HttpGuard::documentPdfDecision($mk('editor', json_encode(['facturacion' => 'on'])), $nc));
+        // invoices keep their rule: an editor with the facturacion page may download them
+        $this->assertSame(200, HttpGuard::documentPdfDecision($mk('editor', json_encode(['facturacion' => 'on'])), $inv));
+    }
+
+
+    public function testCreditNotePdfIsLimitedToTheOfficeOfTheNote(): void
+    {
+        $admin = (object)['rol_admin' => 'admin', 'id_office_admin' => 3];
+
+        $this->assertTrue(HttpGuard::officeMatches($admin, 3));
+        $this->assertTrue(HttpGuard::officeMatches($admin, '3'));
+        $this->assertFalse(HttpGuard::officeMatches($admin, 1));
+        $this->assertFalse(HttpGuard::officeMatches($admin, null));
+        $this->assertFalse(HttpGuard::officeMatches((object)['id_office_admin' => 0], 0));
+        $this->assertFalse(HttpGuard::officeMatches(null, 3));
+    }
 }

@@ -5,6 +5,9 @@ require_once "get.model.php";
 
 class PutModel{
 
+	// Test seam: optional callable($sql) invoked right before execute()
+	static public $beforeExecute = null;
+
 	/*=============================================
 	Peticion Put para editar datos de forma dinámica
 	=============================================*/
@@ -17,6 +20,13 @@ class PutModel{
 
 		$response = GetModel::getDataFilter($table, $nameId, $nameId, $id, null,null,null,null);
 		
+		// A failed lookup (false) is an error, not an absent row
+		if($response === false){
+
+			return false;
+
+		}
+
 		if(empty($response)){
 
 			return null;
@@ -40,17 +50,37 @@ class PutModel{
 		$sql = "UPDATE $table SET $set WHERE $nameId = :$nameId";
 
 		$link = Connection::connect();
-		$stmt = $link->prepare($sql);
 
-		foreach ($data as $key => $value) {
+		try{
 
-			$stmt->bindParam(":".$key, $data[$key], PDO::PARAM_STR);
-		
+			$stmt = $link->prepare($sql);
+
+			foreach ($data as $key => $value) {
+
+				$stmt->bindParam(":".$key, $data[$key], PDO::PARAM_STR);
+			
+			}
+
+			$stmt->bindParam(":".$nameId, $id, PDO::PARAM_STR);
+
+			if(self::$beforeExecute !== null){
+
+				call_user_func(self::$beforeExecute, $sql);
+
+			}
+
+			$ok = $stmt -> execute();
+
+		}catch(PDOException $Exception){
+
+			// The detail goes to the log only, never to the response
+			error_log("PutModel update failed: ".$Exception->getMessage());
+
+			return false;
+
 		}
 
-		$stmt->bindParam(":".$nameId, $id, PDO::PARAM_STR);
-
-		if($stmt -> execute()){
+		if($ok){
 
 			$response = array(
 

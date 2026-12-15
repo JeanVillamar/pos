@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . "/../../../../../../controllers/ordertotals.controller.php";
+
 if (!empty($order)) {
 
 	$totalProducts = 0;
@@ -62,9 +64,9 @@ if (!empty($order)) {
 
 				<?php foreach ($sales as $key => $value):
 
-					$url = "purchases?linkTo=id_product_purchase&equalTo=" . $value->id_product . "&select=price_purchase";
-
-					$original_price = CurlController::request($url, $method, $fields)->results[0]->price_purchase;
+					// same rule as the server (OrderTotals::pricingUrl): the LATEST purchase of the product
+					$priceResponse = CurlController::request(OrderTotals::pricingUrl($value->id_product), $method, $fields);
+					$original_price = $priceResponse->status == 200 ? $priceResponse->results[0]->price_purchase : 0;
 				?>
 
 					<tr>

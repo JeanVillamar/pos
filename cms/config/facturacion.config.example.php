@@ -28,10 +28,26 @@ return [
 		]
 	],
 
+	// Binario PHP CLI que lanza los workers en segundo plano. Obligatorio bajo
+	// PHP-FPM/CGI (PHP_BINARY sería php-fpm); si se omite se usa el binario actual
+	// cuando es CLI, o PHP_BINDIR/php, o "php" del PATH.
+	// "php_cli" => "/opt/homebrew/opt/php@8.1/bin/php",
+
 	// Reintentos al consultar la autorización (el SRI tarda unos segundos en procesar)
 	"autorizacion" => [
 		"reintentos"      => 5,
 		"espera_segundos" => 2
+	],
+
+	// Cola de reintentos de facturas atascadas (cms/workers/reprocesar_facturas.php).
+	// Todas las claves son opcionales: si se omiten valen lo indicado aquí.
+	"reintentos_factura" => [
+		// Espera tras el 1er, 2do, ... intento (segundos); el último valor se repite
+		"backoff_segundos" => [60, 120, 300, 600, 1800, 3600],
+		// Deja de reintentar sola a estas horas de crear la factura (el reenvío manual sigue disponible)
+		"horas_max"        => 24,
+		// Una factura sin autorizar tras estos minutos dispara la alerta en Facturación
+		"alerta_minutos"   => 10
 	],
 
 	// Ruta al binario de java. null = detección automática

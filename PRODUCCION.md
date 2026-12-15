@@ -15,6 +15,7 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
 | `ab0ace3` | Facturas a clientes con nombre rechazadas por el SRI (error 69) |
 | `8268771` | Fecha de autorización guardada en UTC / hora de actualización |
 | `ce7fef7` `8aa3557` `b2f891d` `0e72c6b` | PDF de la orden: P.Unit, warnings con ruta del servidor, dirección, encabezado |
+| ramas `feature/p0-produccion` | **Notas de crédito electrónicas (codDoc 04)** implementadas: total y parcial sobre facturas AUTORIZADAS, solo superadmin/admin. Devuelven stock, registran el reembolso en efectivo como egreso (`bills`) de la caja abierta del día, usan el mismo pipeline SRI/cola de reintentos (`--nc=ID`) y generan su RIDE. Migraciones, en orden (idempotentes, respaldo antes con `~/docker-templates/mysql-shared/backup.sh`): `migrations/2026-12-15-credit-notes.sql`, `migrations/2026-12-16-credit-note-effects.sql` (sin ella no se guarda el pendiente de efectos y la recuperación no funciona) y `migrations/2026-12-17-document-recipient.sql` (correo del comprador guardado con cada comprobante). Decisión: stock y caja se mueven al **crear** la nota y se revierten solos si el SRI la rechaza definitivamente (NO AUTORIZADO / DEVUELTA por contenido); solo las facturas pagadas en efectivo generan egreso de caja. Pendiente: notas de débito, anulación por plazo y el XSD oficial `notaCredito` no está en el repo (estructura según la ficha técnica; el SRI de pruebas la autorizó) |
 | datos (no versionado) | Las 3 firmas `.p12` estaban en `cms/certificados/` (docroot) y se descargaban por HTTP. Movidas a `certificados/` con 0600 y rutas actualizadas en `informations` y `files` |
 
 ## BLOCKER — corregir antes de producción
@@ -52,7 +53,17 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
 ## MEDIUM
 
 16. **Zona horaria:** la API no fija zona; MySQL en `SYSTEM` (UTC en el contenedor). Fijar `America/Guayaquil` en `api/index.php` y documentar.
-17. **Worker sin reintentos ni alertas:** se lanza con `exec(... &)`; si el SRI cae, la factura queda `PENDIENTE` para siempre. Cron con `flock` que reprocese `invoices` por estado y alerte las antiguas.
+17. **Worker sin reintentos ni alertas — RESUELTO (2026-12-15):** `cms/workers/reprocesar_facturas.php` reintenta las facturas `PENDIENTE`, `ERROR`, `RECIBIDA`, `EN PROCESO` y las `DEVUELTA` sin respuesta del SRI / con clave ya registrada (códigos 43 y 70). Una `DEVUELTA` por contenido (firma, estructura, secuencial) y `NO AUTORIZADO` nunca se reintentan solas. Una sola instancia (`flock`), backoff 1, 2, 5, 10, 30 min y luego cada 60 min; deja de reintentar a las 24 h (`reintentos_factura` en `cms/config/facturacion.config.php`: `backoff_segundos`, `horas_max`, `alerta_minutos`). Si el SRI ya tiene la clave solo consulta la autorización; si no, reenvía recepción y autorización y completa igual que el worker (XML, RIDE, correo). Migración: `migrations/2026-12-15-invoices-retry.sql`. En el CMS, un banner avisa a superadmin/admin de las facturas sin autorizar tras 10 min y Facturación tiene la acción «Reenviar al SRI».
+
+    **Identidad del scheduler:** el cron / LaunchAgent debe correr con el MISMO usuario del sistema que el servidor web (el que escribe `cms/xml/*`). `cms/xml/logs` y los `.lock` los crea el worker del web; si otro usuario intenta abrirlos, la redirección del log falla antes de que arranque PHP y el `flock` no puede abrir el archivo. El reprocesador lo distingue de «otro worker en ejecución»: sale con código 2 y un error explícito en el log (y `procesar_factura` registra «no se pudo abrir el archivo de bloqueo»). Preparar antes de activar el job: `chown -R <usuario-web> cms/xml/logs` y crear `reprocesar.log` con ese usuario (cron del usuario web: `crontab -u <usuario-web> -e`; LaunchAgent solo en la sesión de ese usuario). Un código de salida 2 significa pasada incompleta (falló una consulta a la API o no se pudo abrir el lock): revisar el log.
+
+    Programarlo (cada 5 min; el SRI exige transmisión inmediata, no lo dejes más espaciado):
+
+    ```cron
+    */5 * * * * /opt/homebrew/opt/php@8.1/bin/php /ruta/pos/cms/workers/reprocesar_facturas.php >> /ruta/pos/cms/xml/logs/reprocesar.log 2>&1
+    ```
+
+    En macOS puede usarse un LaunchAgent (`~/Library/LaunchAgents/com.pos.reprocesar-facturas.plist`) con `ProgramArguments` = php + script, `StartInterval` = 300 y `StandardOutPath`/`StandardErrorPath` = `cms/xml/logs/reprocesar.log`. Prueba manual: `php cms/workers/reprocesar_facturas.php --dry-run`, o `--id=<id_invoice>` para forzar una factura.
 18. **Errores que filtran detalles:** `Connection::connect` hace `die($e->getMessage())`; respuestas de la API se muestran en la UI.
 19. **Logs sin rotación** (`cms/xml/logs/` crece sin límite). `mkdir(..., 0777)` en `xml/firmados` y `xml/logs`.
 20. **Dependencias:** `api/` sin `composer.lock` (firebase/php-jwt ^5.4 sin fijar, versión antigua); dos versiones de PHPMailer (6.9.2 y 6.9.3); revisar `isRemoteEnabled` de dompdf. Correr `composer audit`.
@@ -108,3 +119,24 @@ Propuesta por etapas:
 4. Al facturar, `keytool` valida certificado y clave antes de firmar; una clave incorrecta da un error claro sin enviar nada al SRI.
 5. `app_key` (en `cms/config/facturacion.config.php` o `POS_APP_KEY`) debe ser propio y de ≥ 32 caracteres (`openssl rand -hex 32`). **Respaldarlo**: si se pierde o cambia, las claves cifradas ya no se pueden descifrar y hay que volver a ingresarlas.
 6. En producción, denegar en el servidor web cualquier acceso a `certificados/` y `cms/certificados/`.
+
+## Despliegue de notas de crédito y reintentos (orden obligatorio)
+
+1. Respaldo: `~/docker-templates/mysql-shared/backup.sh` y comprobar `~/mysql-backups/backup.log`.
+2. Aplicar las migraciones del punto «Notas de crédito» (tabla del resumen) **antes** de desplegar código: `2026-12-15-invoices-retry`, `2026-12-15-credit-notes`, `2026-12-16-credit-note-effects`, `2026-12-17-document-recipient`.
+3. Desplegar **CMS y API juntos**. El contador `secuencials` tiene ahora una fila por tipo de documento (`doc_type_secuencial`: `01` facturas, `04` notas de crédito). Una API anterior (sin filtro por tipo) puede elegir y avanzar la fila equivocada cuando existen ambas filas para la misma sucursal y caja: **no** debe quedar ninguna instancia antigua de la API emitiendo mientras haya notas de crédito. En este repositorio todas las reservas pasan por `SecuencialModel` (tipo por defecto `01`, `04` para notas de crédito); no hay otra ruta que asigne secuenciales.
+4. Programar el reprocesador con el usuario del servidor web (punto 17).
+5. Reversión: no volver a una versión anterior del binario una vez existan notas de crédito (numeración y stock). Antes de revertir, detener la emisión y dejar que el reprocesador termine las notas pendientes y sus efectos (`effects_pending_credit_note = 1`).
+6. Si un código antiguo reconstruyó el stock (compras − ventas), volver a correr la reconstrucción con créditos desde Productos.
+
+## Pendientes tras PR #4
+
+Hallazgos de revisión aplazados a propósito (no bloquean el PR):
+
+- Cambio de impuesto del catálogo entre el checkout y la generación de la factura: guardar una instantánea de los impuestos en el checkout.
+- Nota de crédito: la obligación de refrescar stock debe persistirse junto con la publicación (hoy solo se marca si el resultado es incierto).
+- Los ítems de nota de crédito en estado CREANDO deben contarse en las reconstrucciones de stock.
+- Reparto de centavos entre notas de crédito parciales (hoy cada una redondea por separado).
+- Coordinación con el cierre de caja (ventas en curso durante el cierre).
+- Seguimiento del estado de entrega (correo/PDF) después de la autorización del SRI.
+- Pruebas del POS en navegador (hoy solo se prueba posmoney.js vía node).

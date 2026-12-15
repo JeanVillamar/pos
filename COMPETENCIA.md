@@ -60,7 +60,7 @@ Facturar electrónicamente ya es un commodity barato. Hay planes desde unos poco
 
 ### P0: obligatorias para vender legalmente y sin riesgo
 
-1. **Notas de crédito electrónicas** (devoluciones, descuentos posteriores y anulaciones). Sin ellas no se puede corregir una factura autorizada; hoy no hay forma de hacerlo. La anulación también tiene un plazo en el SRI: las fuentes dicen hasta el día 7 o el día 10 del mes siguiente, según la resolución. Confirmar la regla vigente.
+1. ✅ **Notas de crédito electrónicas — implementadas** (total y parcial, con stock y egreso de caja; ver `PRODUCCION.md`). Quedan fuera los descuentos posteriores sin devolución, las notas de débito y la anulación por plazo. Contexto original: sin ellas no se podía corregir una factura autorizada. La anulación también tiene un plazo en el SRI: las fuentes dicen hasta el día 7 o el día 10 del mes siguiente, según la resolución. Confirmar la regla vigente.
 2. **Transmisión inmediata al SRI y cola de reintentos.**
    - Según varias fuentes, desde enero de 2026 los comprobantes se transmiten en el momento de emitirlos (Resolución NAC-DGERCGC25-00000017) y se eliminó el margen de 4 días hábiles. La multa citada va de 1 a 30 salarios básicos.
    - Hoy el worker sí envía de inmediato, pero si el SRI o el internet caen, la factura queda `PENDIENTE` sin reintento (punto 17 de `PRODUCCION.md`).

@@ -216,7 +216,14 @@ class SriController
 		$xml .= "</autorizacion>";
 
 		$rutaArchivo = rtrim($rutaSalida, "/") . "/" . $claveAcceso . ".xml";
-		file_put_contents($rutaArchivo, $xml);
+		if (!is_dir($rutaSalida) && !@mkdir($rutaSalida, 0777, true) && !is_dir($rutaSalida)) {
+			throw new RuntimeException("No se pudo crear el directorio de XML autorizados");
+		}
+
+		// A failed write must not fall back to an older file with the same name
+		if (@file_put_contents($rutaArchivo, $xml) === false) {
+			throw new RuntimeException("No se pudo escribir el XML autorizado " . basename($rutaArchivo));
+		}
 
 		return $rutaArchivo;
 	}

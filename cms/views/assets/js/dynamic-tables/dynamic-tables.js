@@ -839,3 +839,52 @@ $(document).on("change",".changeOrder",function(){
 
 
 
+
+
+/*=============================================
+Reenviar una factura electrónica al SRI (superadmin/admin)
+=============================================*/
+
+$(document).on("click",".resendInvoice",function(){
+
+	var idInvoice = $(this).attr("idInvoice");
+
+	fncSweetAlert("confirm","¿Reenviar esta factura al SRI ahora?","").then(resp=>{
+
+		if(resp){
+
+			fncSweetAlert("loading","Enviando al SRI, puede tardar unos segundos...","");
+
+			var data = new FormData();
+			data.append("idInvoice", idInvoice);
+
+			$.ajax({
+
+				url:"/ajax/invoices.ajax.php",
+				method: "POST",
+				data: data,
+				contentType: false,
+				cache: false,
+				processData: false,
+				dataType: "json",
+				success: function (response){
+
+					fncSweetAlert("close","","");
+					fncSweetAlert(response.ok ? "success" : "error", response.message, "/facturacion");
+
+				},
+				error: function (xhr){
+
+					fncSweetAlert("close","","");
+					var msg = (xhr.responseJSON && (xhr.responseJSON.message || xhr.responseJSON.error)) || "No se pudo reenviar la factura";
+					fncSweetAlert("error", msg, "");
+
+				}
+
+			})
+
+		}
+
+	})
+
+});

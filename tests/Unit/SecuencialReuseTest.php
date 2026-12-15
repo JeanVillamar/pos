@@ -49,4 +49,17 @@ final class SecuencialReuseTest extends TestCase
         $this->assertNull(SecuencialReuse::reusable('123', [], '001', '002'));
         $this->assertNull(SecuencialReuse::reusable('001-002-12', [], '001', '002'));
     }
+
+
+    public function testNoAnswerDevueltaIsNotReusableButContentRejectionIs(): void
+    {
+        // SIN_RESPUESTA / key already registered: the SRI may hold that number
+        $this->assertSame('DEVUELTA_EN_CURSO', SecuencialReuse::statusForReuse('DEVUELTA', 'SIN_RESPUESTA'));
+        $this->assertSame('DEVUELTA_EN_CURSO', SecuencialReuse::statusForReuse('DEVUELTA', "43 CLAVE ACCESO REGISTRADA"));
+        $this->assertSame('DEVUELTA', SecuencialReuse::statusForReuse('DEVUELTA', '35 ARCHIVO NO CUMPLE ESTRUCTURA XML'));
+        $this->assertSame('PENDIENTE', SecuencialReuse::statusForReuse('PENDIENTE', ''));
+
+        $this->assertNull(SecuencialReuse::reusable('001-002-000000123', [SecuencialReuse::statusForReuse('DEVUELTA', 'SIN_RESPUESTA')], '001', '002'));
+        $this->assertSame('000000123', SecuencialReuse::reusable('001-002-000000123', [SecuencialReuse::statusForReuse('DEVUELTA', '39 FIRMA INVALIDA')], '001', '002'));
+    }
 }

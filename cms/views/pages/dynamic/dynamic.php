@@ -273,5 +273,6 @@ if($order->status == 200){
 
 <?php endif ?>
 
+<script src="/views/assets/js/pos/posmoney.js"></script>
 <script src="/views/assets/js/pos/pos.js"></script>
 

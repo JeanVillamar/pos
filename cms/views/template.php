@@ -277,6 +277,12 @@ if(!$adminTable || $adminTable->status == 404){
 				<?php include "modules/nav.php" ?>
 
 				<!--=============================================
+				ALERT: electronic invoices stuck before the SRI (superadmin/admin)
+				===============================================-->
+
+				<?php require_once "controllers/invoicealert.controller.php"; echo InvoiceAlert::render($_SESSION["admin"]); ?>
+
+				<!--=============================================
 				MAIN PAGE
 				===============================================-->
 
@@ -460,6 +466,7 @@ if(!$adminTable || $adminTable->status == 404){
 	<script src="/views/assets/js/fms/fms.js"></script>
 	<script src="/views/assets/js/purchase/purchase.js"></script>
 	<script src="/views/assets/js/stock/stock.js"></script>
+	<script src="/views/assets/js/creditnotes/creditnotes.js"></script>
 		
 	<?php endif ?>
 

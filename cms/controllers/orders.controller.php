@@ -3,7 +3,11 @@ require_once 'xml.controller.php';
 require_once 'apiclient.controller.php';
 require_once 'csrf.controller.php';
 require_once 'secuencialreuse.controller.php';
+require_once 'documentrecipient.controller.php';
 require_once 'orderlock.controller.php';
+require_once 'ordertotals.controller.php';
+require_once 'checkoutguard.controller.php';
+require_once 'sriworker.controller.php';
 // en /controllers/OrdenesController.php
 require_once __DIR__ . '/../GeneratePDFfromXML/FacturaXMLParser.php';
 require_once __DIR__ . '/../GeneratePDFfromXML/FacturaPDFGenerator.php';
@@ -77,6 +81,39 @@ class OrdersController
 			$this->outputError("La orden ya fue cobrada.");
 			return;
 		}
+
+		// Never charge or invoice browser-supplied money: rebuild every line subtotal and the
+		// order totals from the products' authoritative data (under the OrderLock), then
+		// reload the order so the invoice XML and the payment use the corrected values.
+		$totals = OrderTotals::recompute($_POST["idOrderPay"], $_SESSION["admin"]->token_admin);
+		if ($totals === null) {
+			$this->outputError("No se pudo verificar el total de la orden. Revise los productos e intente de nuevo.");
+			return;
+		}
+
+		// The cashier must have seen this client and this amount: a client update lost to a busy lock,
+		// or a price change since the screen loaded, stops here instead of charging something else
+		$mismatch = CheckoutGuard::mismatch(
+			$_POST["clientPay"] ?? null,
+			$_POST["totalPay"] ?? null,
+			$salesResults[0]->id_client_order ?? null,
+			(float)$totals["total"]
+		);
+		if ($mismatch !== null) {
+			$this->outputError($mismatch);
+			return;
+		}
+
+		$salesResponse = ApiClient::get(
+			"relations?rel=sales,orders&type=sale,order&linkTo=id_order_sale&equalTo=" . $_POST["idOrderPay"] . "&select=*"
+		);
+
+		if ($salesResponse->status !== 200) {
+			$this->outputError("Error al obtener las ventas");
+			return;
+		}
+
+		$salesResults = $salesResponse->results;
 		$countSales = 0;
 		$arrayProducts = [];
 		$totalSales = count($salesResults);
@@ -175,7 +212,7 @@ class OrdersController
 	// Estados de las facturas ya registradas para la orden (vacío si no hay ninguna)
 	private function invoiceStatuses($idOrder)
 	{
-		$response = ApiClient::get("invoices?linkTo=id_order_invoce&equalTo=" . $idOrder . "&select=status_invoice");
+		$response = ApiClient::get("invoices?linkTo=id_order_invoce&equalTo=" . $idOrder . "&select=status_invoice,last_error_invoice");
 		if ($response->status === 404) {
 			return [];
 		}
@@ -184,7 +221,8 @@ class OrdersController
 			return ["UNKNOWN"];
 		}
 		return array_map(function ($row) {
-			return $row->status_invoice;
+			// a DEVUELTA still in flight (no SRI answer / key registered) is not reusable
+			return SecuencialReuse::statusForReuse($row->status_invoice, $row->last_error_invoice ?? "");
 		}, $response->results);
 	}
 
@@ -274,6 +312,8 @@ class OrdersController
 				"id_order_invoce"      => $_POST["idOrderPay"],
 				"access_key_invoice"   => $xmlGenerado['claveAcceso'],
 				"status_invoice"       => "PENDIENTE",
+				// retries deliver to the buyer this document was signed for
+				"recipient_email_invoice" => DocumentRecipient::normalize($clientsResponse->results[0]->email_client ?? ""),
 				"date_created_invoice" => date("Y-m-d")
 			];
 			$insertResponse = ApiClient::post(
@@ -291,7 +331,7 @@ class OrdersController
 			/*=============================================
 			Lanzar el worker en segundo plano
 			=============================================*/
-			$emailCliente = $clientsResponse->results[0]->email_client ?? "";
+			$emailCliente = DocumentRecipient::normalize($clientsResponse->results[0]->email_client ?? "");
 			$emailEmisor  = $_SESSION["admin"]->email_office ?? "";
 
 			$this->lanzarWorkerFactura(
@@ -318,18 +358,7 @@ class OrdersController
 	=============================================*/
 	private function lanzarWorkerFactura($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor)
 	{
-		$worker = realpath(__DIR__ . '/../workers/procesar_factura.php');
-
-		$args = ' --firmado=' . escapeshellarg($rutaFirmado)
-			. ' --clave=' . escapeshellarg($claveAcceso)
-			. ' --email-cliente=' . escapeshellarg($emailCliente)
-			. ' --email-emisor=' . escapeshellarg($emailEmisor);
-
-		if (PHP_OS_FAMILY === 'Windows') {
-			pclose(popen('start /B "" ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($worker) . $args, 'r'));
-		} else {
-			exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($worker) . $args . ' > /dev/null 2>&1 &');
-		}
+		SriWorker::launch($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor);
 	}
 
 	// Función para mostrar errores de forma consistente

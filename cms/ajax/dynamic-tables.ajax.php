@@ -10,6 +10,8 @@ AjaxGuard::enforce();
 
 require_once "../controllers/curl.controller.php";
 require_once "../controllers/template.controller.php";
+require_once "../controllers/invoicealert.controller.php";
+require_once "../controllers/creditnoteui.controller.php";
 
 class DynamicTablesController{
 
@@ -423,7 +425,7 @@ class DynamicTablesController{
 			    					</a>
 			    					<button type="button" class="btn btn-sm text-maroon rounded m-0 p-0 border-0 deleteItem" idItem="'.base64_encode($value["id_".$module->suffix_module]).'" table="'.$module->title_module.'" suffix="'.$module->suffix_module.'">
 			    						<i class="bi bi-trash"></i>
-			    					</button>
+			    					</button>'.InvoiceAlert::resendButton($module->title_module, $value, AjaxGuard::role()).CreditNoteUi::invoiceRowExtras($module->title_module, $value, AjaxGuard::role()).'
 			    				</td>';                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           
 
     					}else{

@@ -21,9 +21,27 @@ class DeleteController{
 	Respuestas del controlador
 	=============================================*/
 
+	static public function statusFor($response){
+
+		if($response === false){ return 500; }
+
+		return !empty($response) ? 200 : 404;
+
+	}
+
 	public function fncResponse($response){
 
-		if(!empty($response)){
+		if($response === false){
+
+			$json = array(
+
+				'status' => 500,
+				'results' => 'Internal Server Error',
+				'method' => 'delete'
+
+			);
+
+		}else if(!empty($response)){
 
 			$json = array(
 

@@ -62,6 +62,18 @@ class FacturaMailer
         return $this;
     }
 
+    /*=============================================
+    Same as attachFactura for other document types (e.g. "nota-credito")
+    =============================================*/
+    public function attachDocument(string $pdfPath, string $xmlPath, string $baseName, string $numero = ''): self
+    {
+        $suffix = $numero !== '' ? '-' . preg_replace('/[^0-9A-Za-z_-]/', '-', $numero) : '';
+
+        $this->mailer->addAttachment($pdfPath, $baseName . $suffix . '.pdf');
+        $this->mailer->addAttachment($xmlPath, $baseName . $suffix . '.xml');
+        return $this;
+    }
+
     public function embedImage(string $path, string $cid, string $name = 'logo'): self
     {
         if (file_exists($path)) {

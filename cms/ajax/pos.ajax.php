@@ -11,6 +11,9 @@ AjaxGuard::enforce(AjaxGuard::page("pos"));
 require_once "../controllers/curl.controller.php";
 require_once "../controllers/template.controller.php";
 require_once "../controllers/pos.helper.php";
+require_once "../controllers/ordertotals.controller.php";
+require_once "../controllers/orderlock.controller.php";
+require_once "../controllers/checkoutguard.controller.php";
 require_once "../controllers/saledeletion.controller.php";
 date_default_timezone_set('America/Guayaquil'); //importante zona horaria para Guayaquil por las cajas diarias
 
@@ -177,7 +180,7 @@ class PosController{
 
 								</div>';
 
-								$url = "purchases?linkTo=id_product_purchase&equalTo=".$value->id_product."&select=price_purchase";
+								$url = OrderTotals::pricingUrl($value->id_product); // latest purchase, same rule as checkout
 
 								$price = CurlController::request($url,$method,$fields);
 
@@ -344,28 +347,47 @@ class PosController{
 
 	public $idOrder;
 	public $idClient;
-	public $subtotalOrder;
-	public $discountOrder;
-	public $taxOrder;
-	public $totalOrder;
+	// Read under the order lock: only a Pendiente order accepts edits
+	private function orderIsEditable($idOrder){
+
+		$order = CurlController::request("orders?linkTo=id_order&equalTo=".urlencode((string)$idOrder)."&select=id_order,status_order","GET",array());
+
+		return $order->status == 200 && CheckoutGuard::isEditable($order->results[0]->status_order ?? null);
+	}
 
 	public function updateOrder(){
 
-		$url = "orders?id=".$this->idOrder."&nameId=id_order&token=".$this->token."&table=admins&suffix=admin";
-		$method = "PUT";
-		$fields = array(
-			"id_client_order" => $this->idClient,
-			"subtotal_order" => $this->subtotalOrder,
-			"discount_order" => $this->discountOrder,
-			"tax_order" => $this->taxOrder,
-			"total_order" => $this->totalOrder
-		);
+		// Money is never taken from the browser: totals are rebuilt from the order lines
+		// and the products' authoritative price/discount/tax (see OrderTotals).
+		// Same per-order lock as payment: a concurrent quantity change or checkout must not
+		// interleave with this recompute
+		$lock = OrderLock::acquire($this->idOrder);
 
-		$fields = http_build_query($fields);
+		if($lock === null){
 
-		$updateOrder = CurlController::request($url,$method,$fields);
+			echo "locked";
+			return;
+		}
 
-		if($updateOrder->status == 200){
+		try{
+
+			// A settled order is never repriced or re-assigned (its signed XML would no longer match)
+			if(!$this->orderIsEditable($this->idOrder)){
+
+				echo "completed";
+				return;
+			}
+
+			$totals = OrderTotals::recompute($this->idOrder, $this->token, array(
+				"id_client_order" => $this->idClient
+			));
+
+		}finally{
+
+			OrderLock::release($lock);
+		}
+
+		if($totals !== null){
 
 			echo "ok";
 		
@@ -424,7 +446,55 @@ class PosController{
 
 	public function addProductPos(){
 
-		$url = "relations?rel=purchases,products&type=purchase,product&linkTo=id_product&equalTo=".$this->idProduct;
+		$idOrder = pos_valid_id($this->idOrder);
+
+		if($idOrder === null){
+
+			echo "error order";
+			return;
+
+		}
+
+		// Same per-order lock as checkout and updateOrder: a line cannot be added between
+		// checkout's recompute and its reload, nor to an order completed meanwhile
+		$lock = OrderLock::acquire($idOrder);
+
+		if($lock === null){
+
+			echo "locked";
+			return;
+		}
+
+		try{
+
+			$this->addProductPosLocked($idOrder);
+
+		}finally{
+
+			OrderLock::release($lock);
+		}
+	}
+
+	private function addProductPosLocked($idOrder){
+
+		/*=============================================
+		The order must exist, be Pendiente and belong to the posted office
+		before any sale is created (an empty/foreign id used to reach the API
+		and end in a database error). Read under the order lock.
+		=============================================*/
+
+		$getOrder = CurlController::request("orders?linkTo=id_order&equalTo=".$idOrder."&select=id_order,status_order,id_office_order","GET",array());
+
+		if($getOrder->status != 200 || !pos_order_accepts_sales($getOrder->results[0], $this->idOffice)){
+
+			echo "error order";
+			return;
+
+		}
+
+		$this->idOrder = $idOrder;
+
+		$url = OrderTotals::pricingUrl($this->idProduct);
 		$method = "GET";
 		$fields = array();
 
@@ -464,14 +534,15 @@ class PosController{
 				// Unit price after discount (shown in the row); the stored line subtotal
 				// follows the same contract as the quantity-change path (see pos_discounted_subtotal).
 				$price_purchase = pos_discounted_subtotal($product->price_purchase, 1, $product->discount_product);
+				$saleTax = pos_sale_tax_fields($product->tax_product);
 
 				$url = "sales?token=".$this->token."&table=admins&suffix=admin";
 				$method = "POST";
 				$fields = array(
 					"id_order_sale" => $this->idOrder,
 					"id_product_sale" => $this->idProduct,
-					"tax_type_sale" => explode("_",$product-> tax_product)[0],
-					"tax_sale" => explode("_",$product->tax_product)[1],
+					"tax_type_sale" => $saleTax[0],
+					"tax_sale" => $saleTax[1],
 					"discount_sale" => $product->discount_product,
 					"qty_sale" => 1,
 					"subtotal_sale" => $price_purchase, // discounted line subtotal, same meaning as in the quantity-change path
@@ -549,7 +620,7 @@ class PosController{
 								</td>
 
 								<td class="text-center">
-									<button type="button" class="btn btn-sm rounded ms-1 mt-2 py-2 px-3 bg-red deleteSale deleteSale_'.$product->id_product.'" idSale="'.$createSale->results->lastId.'" taxSale="'.explode("_",$product->tax_product)[1].'" discountSale="'.$product->discount_product.'">
+									<button type="button" class="btn btn-sm rounded ms-1 mt-2 py-2 px-3 bg-red deleteSale deleteSale_'.$product->id_product.'" idSale="'.$createSale->results->lastId.'" taxSale="'.$saleTax[1].'" discountSale="'.$product->discount_product.'">
 										<i class="bi bi-trash"></i>
 									</button>
 								</td>
@@ -557,6 +628,11 @@ class PosController{
 
 						echo $html;
 
+
+				}else if($createSale->status == 500){
+
+					// Controlled API failure (not an expired token): do not log the user out
+					echo "error server";
 
 				}else{
 
@@ -575,29 +651,94 @@ class PosController{
 
 	public $idSaleUpdate;
 	public $qtySale;
-	public $subtotalSale;
 
 	public function updateSale(){
 
+		// Only the quantity comes from the browser; it must be a positive whole number
+		$qty = pos_valid_qty($this->qtySale);
+
+		if($qty === null){
+
+			echo "error qty";
+			return;
+		}
+
+		$getSale = CurlController::request("sales?linkTo=id_sale&equalTo=".urlencode((string)$this->idSaleUpdate)."&select=id_sale,id_order_sale,qty_sale","GET",array());
+
+		if($getSale->status != 200){
+
+			echo "logout";
+			return;
+		}
+
+		// The quantity write, the recompute and a rollback form one critical section
+		// per order (the same lock payment holds)
+		$lock = OrderLock::acquire($getSale->results[0]->id_order_sale);
+
+		if($lock === null){
+
+			echo "locked";
+			return;
+		}
+
+		try{
+
+			$this->updateSaleLocked($getSale->results[0]->id_order_sale, (int)$getSale->results[0]->qty_sale, $qty);
+
+		}finally{
+
+			OrderLock::release($lock);
+		}
+	}
+
+	private function updateSaleLocked($idOrderSale, $previousQty, $qty){
+
+		// The rollback value is read under the lock, so it is never a stale quantity
+		$fresh = CurlController::request("sales?linkTo=id_sale&equalTo=".urlencode((string)$this->idSaleUpdate)."&select=qty_sale","GET",array());
+
+		if($fresh->status != 200){
+
+			echo "logout";
+			return;
+		}
+
+		$previousQty = (int)$fresh->results[0]->qty_sale;
+
+		if(!$this->orderIsEditable($idOrderSale)){
+
+			echo "completed";
+			return;
+		}
+
 		$url = "sales?id=".$this->idSaleUpdate."&nameId=id_sale&token=".$this->token."&table=admins&suffix=admin";
 		$method = "PUT";
-		$fields = array(
-			"qty_sale" => $this->qtySale,
-			"subtotal_sale" => round($this->subtotalSale,2)
-		);
-
-		$fields = http_build_query($fields);
+		$fields = http_build_query(array("qty_sale" => $qty));
 
 		$updateSale = CurlController::request($url,$method,$fields);
 
-		if($updateSale->status == 200){
-
-			echo "ok";
-		
-		}else{
+		if($updateSale->status != 200){
 
 			echo "logout";
+			return;
 		}
+
+		// The line subtotal and the order totals are recomputed server-side
+		$totals = OrderTotals::recompute($idOrderSale, $this->token);
+
+		if($totals === null){
+
+			// The quantity is already stored but the subtotal could not be rebuilt:
+			// put the previous quantity back so quantity and subtotal stay consistent
+			CurlController::request($url,$method,http_build_query(array("qty_sale" => $previousQty)));
+
+			// A partial recompute may have stored subtotals for the new quantity: realign them
+			OrderTotals::recompute($idOrderSale, $this->token);
+
+			echo "error totals";
+			return;
+		}
+
+		echo "ok";
 
 	}
 
@@ -809,10 +950,6 @@ if(isset($_POST["idOrderUpdate"])){
 	$ajax -> token = AjaxGuard::token();
 	$ajax -> idOrder = $_POST["idOrderUpdate"];
 	$ajax -> idClient = $_POST["idClient"];
-	$ajax -> subtotalOrder = $_POST["subtotalOrder"];
-	$ajax -> discountOrder = $_POST["discountOrder"];
-	$ajax -> taxOrder = $_POST["taxOrder"];
-	$ajax -> totalOrder = $_POST["totalOrder"];
 	$ajax -> updateOrder();
 }
 
@@ -861,7 +998,6 @@ if(isset($_POST["idSaleUpdate"])){
 	$ajax = new PosController();
 	$ajax -> idSaleUpdate = $_POST["idSaleUpdate"];
 	$ajax -> qtySale = $_POST["qtySale"];
-	$ajax -> subtotalSale = $_POST["subtotalSale"];
 	$ajax -> token = AjaxGuard::token();
 	$ajax -> updateSale();
 

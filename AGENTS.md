@@ -109,6 +109,8 @@ php --version           # PHP 8.1.34
 - **Firma**: valida el `.p12` con `keytool` antes de ejecutar el firmador.
 - **PDF/RIDE**: el logo se obtiene desde `informations`; no debe imprimirse como `Logo` en información adicional.
 - **Worker**: `cms/workers/procesar_factura.php` autoriza en SRI, genera PDF, envía correo y actualiza `invoices`.
+- **Notas de crédito (codDoc 04)**: solo superadmin/admin, sobre facturas AUTORIZADAS (botón en Facturación, listado en `/notas-credito`). `CreditNote` (reglas puras) → `CreditNoteService` (bajo `OrderLock`: valida, secuencial propio `doc_type_secuencial='04'`, XML `CreditNoteXml`, firma, filas `credit_notes`/`credit_items`, egreso en `bills`, stock derivado `compras - ventas + devuelto`) → mismo worker/cola que las facturas (`factura_lib.php` lee el tipo de la clave de acceso, `SriDocument`; reintento manual `reprocesar_facturas.php --nc=ID`). El RIDE es `CreditNotePdf` (el del submódulo solo entiende `<factura>`).
+- **Reintentos**: `cms/workers/reprocesar_facturas.php` (cron cada 5 min, ver `PRODUCCION.md` punto 17) reintenta facturas atascadas con backoff; pasos compartidos en `cms/workers/factura_lib.php`, política en `InvoiceRetry`. Facturación tiene «Reenviar al SRI» y un banner de alerta para admin.
 
 ---
 

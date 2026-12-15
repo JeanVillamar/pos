@@ -79,6 +79,14 @@ class PostController{
 
 			$response = PostModel::postData($table, $data);
 
+			if($response === false){
+
+				$return = new PostController();
+				$return -> fncResponse(false,null,$suffix);
+				return;
+
+			}
+
 			if(isset($response["comment"]) && $response["comment"] == "The process was successful" ){
 
 				/*=============================================
@@ -105,6 +113,14 @@ class PostController{
 					);
 
 					$update = PutModel::putData($table, $data, $response[0]->{"id_".$suffix}, "id_".$suffix);
+
+					if($update === false){
+
+						$return = new PostController();
+						$return -> fncResponse(false,null,$suffix);
+						return;
+
+					}
 
 					if(isset($update["comment"]) && $update["comment"] == "The process was successful" ){
 
@@ -187,6 +203,14 @@ class PostController{
 
 					$update = PutModel::putData($table, $data, $response[0]->{"id_".$suffix}, "id_".$suffix);
 
+					if($update === false){
+
+						$return = new PostController();
+						$return -> fncResponse(false,null,$suffix);
+						return;
+
+					}
+
 					if(isset($update["comment"]) && $update["comment"] == "The process was successful" ){
 
 						/*=============================================
@@ -236,6 +260,14 @@ class PostController{
 
 				$update = PutModel::putData($table, $data, $response[0]->{"id_".$suffix}, "id_".$suffix);
 
+				if($update === false){
+
+					$return = new PostController();
+					$return -> fncResponse(false,null,$suffix);
+					return;
+
+				}
+
 				if(isset($update["comment"]) && $update["comment"] == "The process was successful" ){
 
 					$response[0]->{"token_".$suffix} = $jwt;
@@ -263,9 +295,27 @@ class PostController{
 	Respuestas del controlador
 	=============================================*/
 
+	static public function statusFor($response){
+
+		if($response === false){ return 500; }
+
+		return !empty($response) ? 200 : 404;
+
+	}
+
 	public function fncResponse($response,$error,$suffix){
 
-		if(!empty($response)){
+		if($response === false){
+
+			$json = array(
+
+				'status' => 500,
+				'results' => 'Internal Server Error',
+				'method' => 'post'
+
+			);
+
+		}else if(!empty($response)){
 
 			/*=============================================
 			Quitamos la contraseña de la respuesta

@@ -2,6 +2,9 @@
 
 require_once __DIR__ . '/curl.controller.php';
 require_once __DIR__ . '/secret.controller.php';
+require_once __DIR__ . '/pos.helper.php';
+require_once __DIR__ . '/creditnotexml.controller.php';
+require_once __DIR__ . '/sridocument.controller.php';
 
 class xmlController
 {
@@ -79,12 +82,22 @@ class xmlController
 
         // === totalConImpuestos ===
         $totalConImpuestos = $doc->createElement("totalConImpuestos");
-        $impuesto = $doc->createElement("totalImpuesto");
-        $impuesto->appendChild($doc->createElement("codigo", "2")); // IVA
-        $impuesto->appendChild($doc->createElement("codigoPorcentaje", "4")); // Ej: IVA 15%
-        $impuesto->appendChild($doc->createElement("baseImponible", number_format($venta['subtotal_order'], 2, '.', '')));
-        $impuesto->appendChild($doc->createElement("valor", number_format($venta['tax_order'], 2, '.', '')));
-        $totalConImpuestos->appendChild($impuesto);
+        // One totalImpuesto per (codigo, codigoPorcentaje); built from the same
+        // lines (and per-line rounding) as the detalles below
+        $lineasImpuesto = [];
+        foreach ($ventas as $item) {
+            $producto = $productos[$item['id_product_sale']] ?? null;
+            if (!$producto) continue;
+            $lineasImpuesto[] = ['subtotal' => $item['subtotal_sale'], 'tax_product' => $producto['tax_product']];
+        }
+        foreach (pos_tax_groups($lineasImpuesto) as $grupo) {
+            $impuesto = $doc->createElement("totalImpuesto");
+            $impuesto->appendChild($doc->createElement("codigo", $grupo['codigo']));
+            $impuesto->appendChild($doc->createElement("codigoPorcentaje", $grupo['codigoPorcentaje']));
+            $impuesto->appendChild($doc->createElement("baseImponible", number_format($grupo['base'], 2, '.', '')));
+            $impuesto->appendChild($doc->createElement("valor", number_format($grupo['valor'], 2, '.', '')));
+            $totalConImpuestos->appendChild($impuesto);
+        }
         $infoFactura->appendChild($totalConImpuestos);
 
         $infoFactura->appendChild($doc->createElement("propina", "0.00"));
@@ -199,20 +212,93 @@ class xmlController
     }
 
     /*=============================================
+    Credit note (nota de crédito, codDoc 04) of an authorized invoice.
+    $ctx: office (api row array), order (api row array), clientResponse (api
+    response), plan (CreditNote::plan result), motive, secuencial (9 digits),
+    ptoEmi, productos [id_sale => [sku, title]].
+    Saves cms/xml/facturas_no_firmadas/04-<estab><pto><sec>.xml and returns
+    ['claveAcceso', 'numeroFactura' (file name, as generarXMLComprobante), 'ruc'].
+    =============================================*/
+    public function generarXMLNotaCredito(array $ctx, $rutaSalida)
+    {
+        $oficina = $ctx['office'];
+        $orden = $ctx['order'];
+        $emisor = $this->obtenerInformacionEmisor($oficina);
+        // The buyer and the recipient are those of the authorized invoice (ctx buyer/email),
+        // never the order's current customer, which may have changed since the sale
+        $cliente = $ctx['buyer'] ?? $this->procesarCliente($ctx['clientResponse']);
+        $clienteData = json_decode(json_encode($ctx['clientResponse'] ?? null), true);
+        $emailCliente = array_key_exists('email', $ctx) ? (string)$ctx['email'] : ($clienteData['results'][0]['email_client'] ?? '');
+
+        $estab = str_pad($oficina['id_local_office'], 3, "0", STR_PAD_LEFT);
+        $ptoEmi = str_pad((string)$ctx['ptoEmi'], 3, "0", STR_PAD_LEFT);
+        $ambiente = $this->cargarConfig()['ambiente'] ?? "1";
+        $hoy = date('Y-m-d');
+        $claveAcceso = $this->generarClaveAcceso(
+            $this->formatearFecha($hoy),
+            SriDocument::CREDIT_NOTE,
+            $emisor['ruc'],
+            $ambiente,
+            $estab,
+            $ptoEmi,
+            $ctx['secuencial'],
+            rand(10000000, 99999999),
+            "1"
+        );
+
+        $xml = CreditNoteXml::build([
+            'ambiente' => $ambiente,
+            'ruc' => $emisor['ruc'],
+            'razonSocial' => $emisor['razonSocial'],
+            'nombreComercial' => $emisor['nombreComercial'],
+            'dirMatriz' => $emisor['dirMatriz'],
+            'dirEstablecimiento' => $emisor['dirEstablecimiento'],
+            'obligadoContabilidad' => $emisor['obligadoContabilidad'],
+            'estab' => $estab,
+            'ptoEmi' => $ptoEmi,
+            'secuencial' => $ctx['secuencial'],
+            'claveAcceso' => $claveAcceso,
+            'fechaEmision' => date('d/m/Y', strtotime($hoy)),
+            'comprador' => [
+                'tipoIdentificacion' => $cliente['tipoIdentificacion'],
+                'razonSocial' => $cliente['razonSocial'],
+                'identificacion' => $cliente['identificacion'],
+            ],
+            'numDocModificado' => $ctx['numDocModificado'],
+            'fechaEmisionDocSustento' => date('d/m/Y', strtotime($orden['date_created_order'])),
+            'motivo' => $ctx['motive'],
+            'plan' => $ctx['plan'],
+            'productos' => $ctx['productos'],
+            'emailCliente' => $emailCliente,
+            'emailEmisor' => $emisor['email'],
+            'telefonoEmisor' => $emisor['telefono'],
+        ]);
+
+        if (!is_dir($rutaSalida) && !@mkdir($rutaSalida, 0777, true) && !is_dir($rutaSalida)) {
+            throw new RuntimeException('No se pudo crear el directorio de XML sin firmar');
+        }
+
+        $archivo = SriDocument::unsignedFilename(SriDocument::CREDIT_NOTE, $estab, $ptoEmi, $ctx['secuencial']);
+        if (@file_put_contents(rtrim($rutaSalida, '/') . '/' . $archivo, $xml) === false) {
+            throw new RuntimeException('No se pudo escribir el XML de la nota de crédito ' . $archivo);
+        }
+
+        return array(
+            'claveAcceso' => $claveAcceso,
+            'numeroFactura' => $archivo,
+            'ruc' => $emisor['ruc']
+        );
+    }
+
+    /*=============================================
     Calcula precio unitario, descuento e IVA de un ítem de venta
     según el mapa de tarifas del SRI. Extraído para poder testearse
     de forma aislada sin depender de DOMDocument/$_SESSION.
     =============================================*/
     private function calcularItemFactura($item, $producto)
     {
-        $mapaIVA = [
-            'IVA_0' => ['codigoPorcentaje' => '0', 'tarifa' => '0.00'],
-            'IVA_12' => ['codigoPorcentaje' => '2', 'tarifa' => '12.00'],
-            'IVA_15' => ['codigoPorcentaje' => '4', 'tarifa' => '15.00'],
-            'EXENTO DE IVA' => ['codigoPorcentaje' => '7', 'tarifa' => '0.00'],
-            'NO OBJETO DE IMPUESTO' => ['codigoPorcentaje' => '6', 'tarifa' => '0.00']
-        ];
-        $iva = $mapaIVA[$producto['tax_product']] ?? $mapaIVA['IVA_15'];
+        // Shared with the POS totals (pos.helper.php) so both always agree
+        $iva = pos_iva_entry($producto['tax_product']);
 
         if ($producto['discount_product'] > 0) {
             $precioUnitario = ($item['subtotal_sale'] / $item['qty_sale'] * 100) / (100 - $producto['discount_product']);
@@ -227,18 +313,18 @@ class xmlController
             'descuento' => $descuento,
             'codigoPorcentaje' => $iva['codigoPorcentaje'],
             'tarifa' => $iva['tarifa'],
-            'valorImpuesto' => round($item['subtotal_sale'] * ($iva['tarifa'] / 100), 2),
+            'valorImpuesto' => pos_line_tax($item['subtotal_sale'], $iva['tarifa']),
         ];
     }
 
-    private function generarClaveAcceso($fecha, $tipoComprobante, $ruc, $ambiente, $estab, $ptoEmi, $secuencial, $codigoNumerico, $tipoEmision)
+    public function generarClaveAcceso($fecha, $tipoComprobante, $ruc, $ambiente, $estab, $ptoEmi, $secuencial, $codigoNumerico, $tipoEmision)
     {
         $clave = $fecha . $tipoComprobante . $ruc . $ambiente . $estab . $ptoEmi . $secuencial . $codigoNumerico . $tipoEmision;
         $digitoVerificador = $this->modulo11($clave);
         return $clave . $digitoVerificador;
     }
 
-    private function modulo11($clave)
+    public function modulo11($clave)
     {
         $baseMultiplicador = [2, 3, 4, 5, 6, 7];
         $suma = 0;
@@ -262,7 +348,7 @@ class xmlController
      * Procesa y normaliza los datos del cliente.
      * Si no se recibe cliente válido, retorna los valores de consumidor final.
      */
-    private function procesarCliente($jsonCliente): array
+    public function procesarCliente($jsonCliente): array
     {
 
         $cliente = ($jsonCliente) ? (is_string($jsonCliente) ? json_decode($jsonCliente, true) : json_decode(json_encode($jsonCliente), true)) : null;
@@ -488,7 +574,7 @@ class xmlController
         return null;
     }
 
-    private function obtenerInformacionEmisor($oficina)
+    public function obtenerInformacionEmisor($oficina)
     {
         $idOffice = $oficina['id_office'] ?? null;
         $response = null;

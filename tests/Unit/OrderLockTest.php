@@ -78,4 +78,26 @@ final class OrderLockTest extends TestCase
 		$this->assertNull(OrderLock::acquire('abc', 0.1, $this->dir));
 		$this->assertNull(OrderLock::acquire('0', 0.1, $this->dir));
 	}
+
+	public function testNamedLockSerializesOneKeyOnly(): void
+	{
+		$first = OrderLock::acquireNamed('stock-31', 0.0, $this->dir);
+		$this->assertNotNull($first);
+		$this->assertNull(OrderLock::acquireNamed('stock-31', 0.0, $this->dir));
+
+		$other = OrderLock::acquireNamed('stock-32', 0.0, $this->dir);
+		$this->assertNotNull($other);
+
+		OrderLock::release($first);
+		$again = OrderLock::acquireNamed('stock-31', 0.0, $this->dir);
+		$this->assertNotNull($again);
+		OrderLock::release($again);
+		OrderLock::release($other);
+	}
+
+	public function testNamedLockRejectsUnsafeNames(): void
+	{
+		$this->assertNull(OrderLock::acquireNamed('../evil', 0.0, $this->dir));
+		$this->assertNull(OrderLock::acquireNamed('', 0.0, $this->dir));
+	}
 }

@@ -215,4 +215,29 @@ class SriControllerTest extends TestCase
         $this->assertSame('AUTORIZADO', $resultado['estado']);
         $this->assertSame('999', $resultado['numeroAutorizacion']);
     }
+
+    public function testSavingTheAuthorizedXmlFailsLoudlyInsteadOfReusingAnOldFile(): void
+    {
+        $dir = sys_get_temp_dir() . '/sri-auth-' . uniqid();
+        mkdir($dir);
+        $key = str_repeat('1', 49);
+        file_put_contents($dir . '/' . $key . '.xml', 'old authorized file');
+        chmod($dir . '/' . $key . '.xml', 0444);
+        chmod($dir, 0555);
+
+        $auth = ['estado' => 'AUTORIZADO', 'numeroAutorizacion' => '1', 'fechaAutorizacion' => '2026-12-15T10:00:00-05:00', 'ambiente' => 'PRUEBAS', 'comprobante' => '<x/>'];
+
+        try {
+            // root can write anywhere: only assert where the directory is really read-only
+            if (is_writable($dir . '/' . $key . '.xml')) {
+                $this->markTestSkipped('directory stays writable for this user');
+            }
+            $this->expectException(RuntimeException::class);
+            (new SriController())->guardarXmlAutorizado($auth, $dir, $key);
+        } finally {
+            chmod($dir, 0755);
+            @unlink($dir . '/' . $key . '.xml');
+            rmdir($dir);
+        }
+    }
 }

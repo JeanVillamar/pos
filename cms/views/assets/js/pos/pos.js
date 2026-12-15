@@ -403,6 +403,15 @@ $(document).on("click", ".addProductPos", function () {
           );
         } else if (response == "product exist") {
           fncToastr("error", "El producto ya está agregado a la orden");
+        } else if (response == "error server") {
+          fncToastr("error", "No se pudo agregar el producto, intente de nuevo");
+        } else if (response == "error order") {
+          fncToastr(
+            "error",
+            "La orden no está disponible. Genere una nueva orden e intente de nuevo"
+          );
+        } else if (response == "locked") {
+          fncToastr("error", "La orden está siendo procesada, intente de nuevo en unos segundos");
         } else {
           /*=============================================
 	        		Pintar en el HTML el producto agregado
@@ -524,10 +533,12 @@ function changeQuantity(key) {
 
   //var pricePurchase =   Number($(".pricePurchase_"+key).attr("originalPricePurchase")) * $(".showQuantity_"+key).val() - (Number($(".pricePurchase_"+key).attr("originalPricePurchase"))*$(".showQuantity_"+key).val()*(discount/100));
   //se aplicó factor común para simplificar el código
-  var pricePurchase =
-    $(".showQuantity_" + key).val() *
-    Number($(".pricePurchase_" + key).attr("originalPricePurchase")) *
-    (1 - discount / 100);
+  // rounded to cents per line, like the server (posmoney.js)
+  var pricePurchase = posLineSubtotal(
+    Number($(".pricePurchase_" + key).attr("originalPricePurchase")),
+    $(".showQuantity_" + key).val(),
+    discount
+  );
   //console.log(pricePurchase);
   $(".pricePurchase_" + key).attr("pricePurchase", pricePurchase);
   $(".pricePurchase_" + key).html(money(pricePurchase.toFixed(2)));
@@ -540,7 +551,6 @@ function changeQuantity(key) {
 
   data.append("idSaleUpdate", $(".deleteSale_" + key).attr("idSale"));
   data.append("qtySale", $(".showQuantity_" + key).val());
-  data.append("subtotalSale", pricePurchase);
   data.append("token", localStorage.getItem("tokenAdmin"));
 
   $.ajax({
@@ -552,13 +562,16 @@ function changeQuantity(key) {
     processData: false,
     success: function (response) {
       if (response == "logout") {
-        fncSweetAlert(
-          "error",
-          "Token vencido, debe iniciar sesión nuevamente",
-          setTimeout(() => {
-            window.location = "/logout";
-          }, 1250)
-        );
+        fncSweetAlert("error", "Token vencido, debe iniciar sesión nuevamente", "");
+        setTimeout(() => {
+          window.location = "/logout";
+        }, 1250);
+      } else if (response == "error qty" || response == "error totals" || response == "locked" || response == "completed") {
+        // The server kept the stored quantity: show it again instead of the optimistic value
+        fncSweetAlert("error", "No se pudo actualizar la cantidad, se restaura la orden", "");
+        setTimeout(() => {
+          window.location.reload();
+        }, 1250);
       } else {
         /*=============================================
 				Calculamos Productos
@@ -719,13 +732,23 @@ function calculateProducts(){
 	=============================================*/
 
 	var pricePurchase = $(".pricePurchase");
-	var totalPricePurchase = 0;
 
-	pricePurchase.each((i)=>{
+	// Subtotal and tax are rounded per line exactly like the server (posmoney.js), so the
+	// total shown here is the one checkout recomputes
+	var orderLines = [];
 
-		totalPricePurchase += Number($(pricePurchase[i]).attr("pricePurchase"));
-	
+	$(".deleteSale").each((i)=>{
+
+		orderLines.push({
+			price: Number($(pricePurchase[i]).attr("originalPricePurchase")),
+			qty: Number($(showQuantity[i]).val()),
+			discount: Number($(".deleteSale").eq(i).attr("discountSale")),
+			taxRate: Number($(".deleteSale").eq(i).attr("taxSale"))
+		});
 	})
+
+	var orderTotals = posOrderTotals(orderLines);
+	var totalPricePurchase = orderTotals.subtotal;
 
 	/*=============================================
 	Subtotal
@@ -741,28 +764,14 @@ function calculateProducts(){
 	var deleteSale = $(".deleteSale"); //boton de eliminar producto para poder recorrer cada elemento de la lista
 	var calculateDiscount = 0;
 	var totalPriceDiscount = 0;
-	var calculateTax = 0;
-	var totalPriceTax = 0;
+	var totalPriceTax = orderTotals.tax;
 
 	deleteSale.each((i)=>{
 
 		// calculateDiscount = Number($(pricePurchase[i]).attr("pricePurchase")) * (Number($(deleteSale[i]).attr("discountSale"))/100);
     calculateDiscount = Number($(pricePurchase[i]).attr("originalPricePurchase")) * (Number($(deleteSale[i]).attr("discountSale"))/100) * Number($(showQuantity[i]).val());
 		totalPriceDiscount += calculateDiscount;
-    
-		if(Number($(deleteSale[i]).attr("discountSale")) > 0){
 
-			calculateTax = (Number($(pricePurchase[i]).attr("pricePurchase"))) * (Number($(deleteSale[i]).attr("taxSale"))/100);
-      
-
-		}else{
-
-			calculateTax = Number($(pricePurchase[i]).attr("pricePurchase")) * (Number($(deleteSale[i]).attr("taxSale"))/100);
-		}
-
-		
-		totalPriceTax += calculateTax;
-    
 	})
 
 
@@ -852,10 +861,6 @@ function updateOrder() {
     var data = new FormData();
     data.append("idOrderUpdate", idOrder);
     data.append("idClient", idClient);
-    data.append("subtotalOrder", subtotalOrder);
-    data.append("discountOrder", discountOrder);
-    data.append("taxOrder", taxOrder);
-    data.append("totalOrder", totalOrder);
     data.append("token", localStorage.getItem("tokenAdmin"));
 
     $.ajax({
@@ -867,13 +872,17 @@ function updateOrder() {
       processData: false,
       success: function (response) {
         if (response == "logout") {
-          fncSweetAlert(
-            "error",
-            "Token vencido, debe iniciar sesión nuevamente",
-            setTimeout(() => {
-              window.location = "/logout";
-            }, 1250)
-          );
+          fncSweetAlert("error", "Token vencido, debe iniciar sesión nuevamente", "");
+          setTimeout(() => {
+            window.location = "/logout";
+          }, 1250);
+        } else if (response != "ok") {
+          // "locked" (another session holds the order) or "completed": the server kept the
+          // persisted client, so show it again instead of the unsaved selection
+          fncSweetAlert("error", "No se pudo cambiar el cliente de la orden, se restaura la orden", "");
+          setTimeout(() => {
+            window.location.reload();
+          }, 1250);
         }
       },
     });
@@ -948,6 +957,9 @@ $(document).on("click", ".payMethod", function () {
   $("#modalPayMethod").on("shown.bs.modal", function () {
     $("#idOrderPay").val($("#orderHeader").attr("idOrder"));
     $("#methodPay").val(method);
+    // What the cashier sees; the server only compares it with the stored values
+    $("#clientPay").val($("#clientList").val());
+    $("#totalPay").val($("#granTotal span").attr("granTotal"));
 
     /*=============================================
 		Ocultar todos los métodos
