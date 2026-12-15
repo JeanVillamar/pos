@@ -10,6 +10,9 @@ final class WriteModelErrorTest extends TestCase
 {
     private string $cwd;
 
+    // Disposable product so the tests never depend on seed data
+    private int $fixtureId = 0;
+
     protected function setUp(): void
     {
         $this->cwd = getcwd();
@@ -20,6 +23,10 @@ final class WriteModelErrorTest extends TestCase
         require_once 'controllers/post.controller.php';
         require_once 'controllers/put.controller.php';
         require_once 'controllers/delete.controller.php';
+
+        $link = Connection::connect();
+        $link->exec("INSERT INTO products (title_product) VALUES ('phpunit-write-fixture')");
+        $this->fixtureId = (int)$link->lastInsertId();
     }
 
     protected function tearDown(): void
@@ -27,6 +34,12 @@ final class WriteModelErrorTest extends TestCase
         PostModel::$beforeExecute = null;
         PutModel::$beforeExecute = null;
         DeleteModel::$beforeExecute = null;
+        GetModel::$beforeExecute = null;
+
+        if ($this->fixtureId > 0) {
+            Connection::connect()->exec("DELETE FROM products WHERE id_product = " . $this->fixtureId);
+        }
+
         chdir($this->cwd);
     }
 
@@ -46,13 +59,28 @@ final class WriteModelErrorTest extends TestCase
     public function testPutFailureReturnsFalse(): void
     {
         PutModel::$beforeExecute = $this->boom();
-        $this->assertFalse(PutModel::putData('products', ['stock_product' => 1], 31, 'id_product'));
+        $this->assertFalse(PutModel::putData('products', ['stock_product' => 1], $this->fixtureId, 'id_product'));
     }
 
     public function testDeleteFailureReturnsFalse(): void
     {
         DeleteModel::$beforeExecute = $this->boom();
-        $this->assertFalse(DeleteModel::deleteData('products', 31, 'id_product'));
+        $this->assertFalse(DeleteModel::deleteData('products', $this->fixtureId, 'id_product'));
+    }
+
+    public function testDeleteWhoseLookupFailsIsAnErrorNotANotFound(): void
+    {
+        // a failed pre-read must not look like "the row is absent": the caller would
+        // treat the delete as done (404 is retry-safe) while the row still exists
+        GetModel::$beforeExecute = function () {
+            throw new PDOException('SQLSTATE[HY000]: forced');
+        };
+        $this->assertFalse(DeleteModel::deleteData('products', $this->fixtureId, 'id_product'));
+    }
+
+    public function testDeleteOfAnAbsentRowStaysNull(): void
+    {
+        $this->assertNull(DeleteModel::deleteData('products', -1, 'id_product'));
     }
 
     public function testPutOnMissingRowStaysNull(): void

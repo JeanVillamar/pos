@@ -20,6 +20,13 @@ class PutModel{
 
 		$response = GetModel::getDataFilter($table, $nameId, $nameId, $id, null,null,null,null);
 		
+		// A failed lookup (false) is an error, not an absent row
+		if($response === false){
+
+			return false;
+
+		}
+
 		if(empty($response)){
 
 			return null;
