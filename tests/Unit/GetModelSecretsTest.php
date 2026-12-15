@@ -157,15 +157,15 @@ class GetModelSecretsTest extends TestCase
     private const TOKEN_EMAIL = 'secrets-test-900002@example.com';
 
     /* Run $callback with a throwaway admin that owns $token until $expires. */
-    private function withAdminToken(string $token, int $expires, callable $callback, int $office = 0): void
+    private function withAdminToken(string $token, int $expires, callable $callback, ?int $office = 0, string $role = 'editor', int $status = 1): void
     {
         $db = Connection::connect();
         $delete = $db->prepare('DELETE FROM admins WHERE email_admin = ?');
         $delete->execute([self::TOKEN_EMAIL]);
 
         try {
-            $db->prepare("INSERT INTO admins (email_admin, rol_admin, status_admin, id_office_admin, token_admin, token_exp_admin) VALUES (?, 'editor', 1, ?, ?, ?)")
-                ->execute([self::TOKEN_EMAIL, $office, $token, $expires]);
+            $db->prepare("INSERT INTO admins (email_admin, rol_admin, status_admin, id_office_admin, token_admin, token_exp_admin) VALUES (?, ?, ?, ?, ?, ?)")
+                ->execute([self::TOKEN_EMAIL, $role, $status, $office, $token, $expires]);
             $callback();
         } finally {
             $delete->execute([self::TOKEN_EMAIL]);
@@ -206,6 +206,25 @@ class GetModelSecretsTest extends TestCase
         $this->withAdminToken('secrets-test-other', time() + 600, function () use ($ruc) {
             $this->assertNull(GetModel::certificatePasswordByRuc($ruc, 'secrets-test-other'));
         }, $office + 900000);
+    }
+
+    public function testCertificatePasswordNeedsAnActiveAccountThatCanInvoice(): void
+    {
+        $ruc = GetModel::getData('informations', 'ruc_information', null, null, null, null)[0]->ruc_information;
+        $read = fn () => GetModel::certificatePasswordByRuc($ruc, 'secrets-test-role');
+
+        // Cashiers are editors and sign the invoices they issue
+        foreach (['superadmin', 'admin', 'editor'] as $role) {
+            $this->withAdminToken('secrets-test-role', time() + 600, fn () => $this->assertNotEmpty($read(), $role), 0, $role);
+        }
+
+        $this->withAdminToken('secrets-test-role', time() + 600, fn () => $this->assertNull($read()), 0, 'viewer');
+        $this->withAdminToken('secrets-test-role', time() + 600, fn () => $this->assertNull($read()), 0, 'admin', 0);
+
+        // Only an explicit office 0 is a general admin
+        foreach ([null, -1] as $office) {
+            $this->withAdminToken('secrets-test-role', time() + 600, fn () => $this->assertNull($read()), $office);
+        }
     }
 
     public function testSecretLookupsReportDatabaseFailures(): void

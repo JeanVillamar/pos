@@ -22,6 +22,9 @@ class GetModel{
 	// Test seam: optional callable($sql, $params) invoked right before execute()
 	static public $beforeExecute = null;
 
+	// Roles that issue (and therefore sign) invoices; cashiers are editors
+	const INVOICING_ROLES = array("superadmin", "admin", "editor");
+
 	// Secret columns (SensitiveColumns) are hidden unless an internal caller opts in.
 	static private $trusted = false;
 
@@ -535,11 +538,15 @@ class GetModel{
 
 		return self::trusted(function() use ($ruc, $token){
 
-			$admin = self::adminByToken($token, "id_office_admin");
+			$admin = self::adminByToken($token, "id_office_admin,rol_admin,status_admin");
 
 			if(!is_object($admin)){ return $admin; }
 
+			if((int)$admin->status_admin !== 1 || !in_array($admin->rol_admin, self::INVOICING_ROLES, true)){ return null; }
+
 			// Office 0 is a general admin; anyone else only reads the issuer of their own office
+			if($admin->id_office_admin === null || (int)$admin->id_office_admin < 0){ return null; }
+
 			$office = (int)$admin->id_office_admin;
 			$link = $office > 0 ? "ruc_information,id_office_information" : "ruc_information";
 			$value = $office > 0 ? $ruc.",".$office : $ruc;
