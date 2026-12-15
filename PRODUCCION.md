@@ -141,3 +141,5 @@ Hallazgos de revisión aplazados a propósito (no bloquean el PR):
 - Coordinación con el cierre de caja (ventas en curso durante el cierre).
 - Seguimiento del estado de entrega (correo/PDF) después de la autorización del SRI.
 - Pruebas del POS en navegador (hoy solo se prueba posmoney.js vía node).
+- (PR #5) Rechazo definitivo del SRI de una nota de crédito cuando la caja de ese día ya se cerró: el reembolso se borra del registro pero el cierre guardado lo sigue contando. Falta definir cómo se ajusta un cierre ya guardado (asiento de corrección en la caja abierta o reapertura auditada).
+- (PR #5) Egreso de reembolso cuyo insert vence por tiempo pero se completa después de que la nota ya se borró: queda un gasto huérfano sin nota que lo reencuentre. Hay que guardar un registro de recuperación antes de insertar (o insertar el gasto con una clave idempotente ligada a la nota) para que el reprocesador lo detecte y lo revierta.
