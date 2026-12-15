@@ -240,4 +240,18 @@ final class InvoiceRetryTest extends TestCase
         $stuck = InvoiceRetry::stuck($rows, $now, 10);
         $this->assertSame([2], array_column($stuck, 'id_invoice'));
     }
+
+    public function testLockedDecisionSkipsDocumentsThatBecameFinal(): void
+    {
+        // the row re-read after taking the lock decides, not the stale candidate
+        $this->assertSame(['action' => 'done', 'mode' => 'resend'], InvoiceRetry::lockedDecision($this->row('AUTORIZADO')));
+        $this->assertSame(['action' => 'rejected', 'mode' => 'resend'], InvoiceRetry::lockedDecision($this->row('NO AUTORIZADO')));
+        $this->assertSame(['action' => 'missing', 'mode' => 'resend'], InvoiceRetry::lockedDecision(null));
+    }
+
+    public function testLockedDecisionRefreshesTheModeFromTheFreshRow(): void
+    {
+        $this->assertSame(['action' => 'go', 'mode' => 'resend'], InvoiceRetry::lockedDecision($this->row('PENDIENTE')));
+        $this->assertSame(['action' => 'go', 'mode' => 'authorize'], InvoiceRetry::lockedDecision($this->row('RECIBIDA')));
+    }
 }

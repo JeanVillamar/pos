@@ -136,7 +136,8 @@ function facturaCorreos($idOrder)
 
 /*=============================================
 Steps 3-5 for an AUTORIZADO answer: save the authorized XML, generate the
-RIDE PDF, update the row and email the client (email failure is not fatal)
+RIDE PDF, update the row and email the client (email failure is not fatal).
+Returns false when the AUTORIZADO update could not be stored (nothing emailed).
 =============================================*/
 function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor)
 {
@@ -174,7 +175,11 @@ function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $ema
 		$datos["authorization_date_invoice"] = $fecha;
 	}
 
-	facturaActualizar($claveAcceso, $datos);
+	// The row must say AUTORIZADO before the client is told so: otherwise the
+	// document stays retryable and the reprocessor completes it (and emails) later
+	if (!facturaActualizar($claveAcceso, $datos)) {
+		return false;
+	}
 
 	if ($emailCliente && filter_var($emailCliente, FILTER_VALIDATE_EMAIL)) {
 		try {
@@ -191,6 +196,8 @@ function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $ema
 	} else {
 		facturaLog($claveAcceso, "Cliente sin correo válido, no se envía email.");
 	}
+
+	return true;
 }
 
 /*=============================================
@@ -208,14 +215,39 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 		return FACTURA_OCUPADA;
 	}
 
+	// Read the row only now that the lock is held: another process may have
+	// finished this document while we waited, and the mode may have changed
 	$registro = facturaRegistro($claveAcceso);
+	$decision = InvoiceRetry::lockedDecision($registro);
+
+	if ($decision["action"] !== "go") {
+		$mensajes = array(
+			"missing"  => "No se pudo leer el registro del comprobante, se omite.",
+			"done"     => "El comprobante ya estaba AUTORIZADO, no se reenvía.",
+			"rejected" => "El comprobante ya estaba NO AUTORIZADO, no se reenvía."
+		);
+		facturaLog($claveAcceso, $mensajes[$decision["action"]]);
+		flock($lock, LOCK_UN);
+		fclose($lock);
+
+		return array("missing" => FACTURA_ERROR, "done" => FACTURA_OK, "rejected" => FACTURA_NO_AUTORIZ)[$decision["action"]];
+	}
+
+	$modo = $decision["mode"];
 	$intentos = (int)($registro["attempts_invoice"] ?? 0) + 1;
 
-	// The attempt is recorded before talking to the SRI, so a crash still counts
-	facturaActualizar($claveAcceso, array(
+	// The attempt is recorded before talking to the SRI, so a crash still counts.
+	// If it cannot be stored, stop: the document stays queued for the next run
+	// instead of reaching the SRI with nothing recording its outcome.
+	if (!facturaActualizar($claveAcceso, array(
 		"attempts_invoice"     => $intentos,
 		"last_attempt_invoice" => gmdate("Y-m-d H:i:s")
-	));
+	))) {
+		facturaLog($claveAcceso, "No se pudo registrar el intento, se reintentará en la próxima pasada.");
+		flock($lock, LOCK_UN);
+		fclose($lock);
+		return FACTURA_ERROR;
+	}
 
 	facturaLog($claveAcceso, "Inicio de procesamiento (intento " . $intentos . ", modo " . $modo . "). XML: " . $rutaFirmado);
 
@@ -241,11 +273,13 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 				if (InvoiceRetry::classifyMessages($recepcion["estado"], $recepcion["mensajes"]) != "registered") {
 
 					$error = count($recepcion["mensajes"]) ? implode("\n", $recepcion["mensajes"]) : (string)$recepcion["estado"];
-					facturaActualizar($claveAcceso, array("status_invoice" => "DEVUELTA", "last_error_invoice" => $error));
+					$guardado = facturaActualizar($claveAcceso, array("status_invoice" => "DEVUELTA", "last_error_invoice" => $error));
 
-					// A content rejection is final (it is never retried): undo the side effects.
+					// A content rejection is final (it is never retried): undo the side effects,
+					// but only once the DEVUELTA status is stored (otherwise the row still counts
+					// and the next retry meets the same rejection).
 					// "No answer" (transient) stays in flight and is retried.
-					if (InvoiceRetry::classifyMessages($recepcion["estado"], $recepcion["mensajes"]) === "permanent") {
+					if ($guardado && InvoiceRetry::classifyMessages($recepcion["estado"], $recepcion["mensajes"]) === "permanent") {
 						facturaRechazada($claveAcceso);
 					}
 					facturaLog($claveAcceso, "Proceso terminado: comprobante DEVUELTO por el SRI.");
@@ -267,13 +301,13 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 		}
 
 		if ($autorizacion["estado"] != "AUTORIZADO") {
-			facturaActualizar($claveAcceso, array(
+			$guardado = facturaActualizar($claveAcceso, array(
 				"status_invoice"     => $autorizacion["estado"],
 				"last_error_invoice" => implode("\n", array_merge(array($autorizacion["estado"]), $autorizacion["mensajes"]))
 			));
 			facturaLog($claveAcceso, "Proceso terminado: comprobante no autorizado.");
 
-			if (InvoiceRetry::normalizeStatus($autorizacion["estado"]) === "NO AUTORIZADO") {
+			if ($guardado && InvoiceRetry::normalizeStatus($autorizacion["estado"]) === "NO AUTORIZADO") {
 				facturaRechazada($claveAcceso);
 			}
 			return FACTURA_NO_AUTORIZ;
@@ -282,7 +316,10 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 		/*=============================================
 		3-5. Complete
 		=============================================*/
-		facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor);
+		if (!facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor)) {
+			facturaLog($claveAcceso, "ERROR: el SRI autorizó pero no se pudo guardar el estado AUTORIZADO; se reintentará.");
+			return FACTURA_ERROR;
+		}
 
 		facturaLog($claveAcceso, "Proceso completado con éxito.");
 		return FACTURA_OK;

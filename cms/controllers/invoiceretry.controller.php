@@ -191,6 +191,34 @@ class InvoiceRetry
 	}
 
 	/*=============================================
+	What to do with a document once its per-key lock is held, from the row
+	re-read AFTER acquiring it (a candidate selected earlier may have been
+	finished by another process while this one waited):
+	  missing  the row could not be read: do not talk to the SRI blindly
+	  done     already AUTORIZADO
+	  rejected already NO AUTORIZADO
+	  go       still eligible, with the mode refreshed from the fresh row
+	=============================================*/
+	public static function lockedDecision(?array $row): array
+	{
+		if ($row === null) {
+			return array("action" => "missing", "mode" => "resend");
+		}
+
+		$status = self::normalizeStatus($row["status_invoice"] ?? "");
+
+		if ($status === "AUTORIZADO") {
+			return array("action" => "done", "mode" => "resend");
+		}
+
+		if ($status === "NO AUTORIZADO") {
+			return array("action" => "rejected", "mode" => "resend");
+		}
+
+		return array("action" => "go", "mode" => self::mode($row));
+	}
+
+	/*=============================================
 	49-digit access key: ddmmyyyy(8) tipo(2) ruc(13) ambiente(1)
 	estab(3) pto(3) secuencial(9) codigo(8) emision(1) dv(1)
 	=============================================*/
