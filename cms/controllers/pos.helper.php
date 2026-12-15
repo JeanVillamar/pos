@@ -249,3 +249,30 @@ function pos_sale_tax_fields($taxProduct): array
 
 	return [$label, 0.0];
 }
+
+/**
+ * A positive integer id from the request (int or digit-only string), else null.
+ */
+function pos_valid_id($value): ?int
+{
+	if (is_int($value)) {
+		$id = $value;
+	} elseif (is_string($value) && preg_match('/^\d{1,9}$/', $value)) {
+		$id = (int)$value;
+	} else {
+		return null;
+	}
+
+	return $id > 0 ? $id : null;
+}
+
+/**
+ * Sales may only be added to an existing order that is still Pendiente and
+ * belongs to the posted office.
+ */
+function pos_order_accepts_sales($order, $idOffice): bool
+{
+	return is_object($order)
+		&& ($order->status_order ?? null) === 'Pendiente'
+		&& (int)($order->id_office_order ?? 0) === (int)$idOffice;
+}

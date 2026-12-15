@@ -403,6 +403,13 @@ $(document).on("click", ".addProductPos", function () {
           );
         } else if (response == "product exist") {
           fncToastr("error", "El producto ya está agregado a la orden");
+        } else if (response == "error server") {
+          fncToastr("error", "No se pudo agregar el producto, intente de nuevo");
+        } else if (response == "error order") {
+          fncToastr(
+            "error",
+            "La orden no está disponible. Genere una nueva orden e intente de nuevo"
+          );
         } else {
           /*=============================================
 	        		Pintar en el HTML el producto agregado

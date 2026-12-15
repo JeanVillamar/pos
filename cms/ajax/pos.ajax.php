@@ -412,6 +412,32 @@ class PosController{
 
 	public function addProductPos(){
 
+		/*=============================================
+		The order must exist, be Pendiente and belong to the posted office
+		before any sale is created (an empty/foreign id used to reach the API
+		and end in a database error)
+		=============================================*/
+
+		$idOrder = pos_valid_id($this->idOrder);
+
+		if($idOrder === null){
+
+			echo "error order";
+			return;
+
+		}
+
+		$getOrder = CurlController::request("orders?linkTo=id_order&equalTo=".$idOrder."&select=id_order,status_order,id_office_order","GET",array());
+
+		if($getOrder->status != 200 || !pos_order_accepts_sales($getOrder->results[0], $this->idOffice)){
+
+			echo "error order";
+			return;
+
+		}
+
+		$this->idOrder = $idOrder;
+
 		$url = "relations?rel=purchases,products&type=purchase,product&linkTo=id_product&equalTo=".$this->idProduct;
 		$method = "GET";
 		$fields = array();
@@ -546,6 +572,11 @@ class PosController{
 
 						echo $html;
 
+
+				}else if($createSale->status == 500){
+
+					// Controlled API failure (not an expired token): do not log the user out
+					echo "error server";
 
 				}else{
 
