@@ -20,17 +20,28 @@ class InvoiceAlert
 		$config = file_exists($ruta) ? require $ruta : array();
 		$minutos = InvoiceRetry::settings($config)["alerta_minutos"];
 
-		$r = CurlController::request(
-			"invoices?orderBy=id_invoice&orderMode=DESC&startAt=0&endAt=100&select=id_invoice,status_invoice,attempts_invoice,last_error_invoice,queued_at_invoice",
-			"GET",
-			array()
-		);
+		// One query per non-final status: authorized rows can never fill the window and
+		// hide an old unauthorized invoice (the limit applies to candidates only)
+		$rows = array();
 
-		if (!$r || $r->status != 200 || empty($r->results)) {
+		foreach (InvoiceRetry::candidateStatuses() as $estado) {
+			$r = CurlController::request(
+				"invoices?linkTo=status_invoice&equalTo=" . rawurlencode($estado)
+				. "&orderBy=id_invoice&orderMode=DESC&startAt=0&endAt=100&select=id_invoice,status_invoice,attempts_invoice,last_error_invoice,queued_at_invoice",
+				"GET",
+				array()
+			);
+
+			if ($r && $r->status == 200 && !empty($r->results)) {
+				$rows = array_merge($rows, $r->results);
+			}
+		}
+
+		if (count($rows) === 0) {
 			return "";
 		}
 
-		$atascadas = InvoiceRetry::stuck($r->results, time(), $minutos);
+		$atascadas = InvoiceRetry::stuck($rows, time(), $minutos);
 
 		if (count($atascadas) === 0) {
 			return "";

@@ -29,6 +29,22 @@ if($status != 200){
 	exit;
 }
 
+/* Credit note RIDEs are scoped to the office that issued them */
+if(SriDocument::typeOfKey($key) === SriDocument::CREDIT_NOTE){
+
+	require_once __DIR__ . "/../controllers/curl.controller.php";
+
+	$note = CurlController::request("credit_notes?linkTo=access_key_credit_note&equalTo=".$key."&select=id_office_credit_note", "GET", array());
+
+	if(!$note || $note->status != 200 || empty($note->results) || !HttpGuard::officeMatches($_SESSION["admin"] ?? null, $note->results[0]->id_office_credit_note)){
+
+		http_response_code(403);
+		header("Content-Type: text/plain; charset=utf-8");
+		echo "Permiso denegado";
+		exit;
+	}
+}
+
 $file = __DIR__ . "/../xml/PDF/" . $key . ".pdf";
 
 if(!is_file($file)){

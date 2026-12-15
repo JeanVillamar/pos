@@ -73,6 +73,18 @@ class HttpGuard{
 		return self::invoicePdfDecision($admin);
 	}
 
+	/*=============================================
+	The session admin works in the office the document belongs to
+	(credit note PDFs are scoped like issuing and resending them)
+	=============================================*/
+
+	static public function officeMatches($admin, $idOffice){
+
+		$mine = is_object($admin) ? (int)($admin->id_office_admin ?? 0) : 0;
+
+		return $mine > 0 && (int)$idOffice === $mine;
+	}
+
 	static public function denied($uri){
 
 		/* Not parse_url(): it treats "//xml/..." as a host name. */

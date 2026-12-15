@@ -112,4 +112,17 @@ final class HttpGuardTest extends TestCase
         // invoices keep their rule: an editor with the facturacion page may download them
         $this->assertSame(200, HttpGuard::documentPdfDecision($mk('editor', json_encode(['facturacion' => 'on'])), $inv));
     }
+
+
+    public function testCreditNotePdfIsLimitedToTheOfficeOfTheNote(): void
+    {
+        $admin = (object)['rol_admin' => 'admin', 'id_office_admin' => 3];
+
+        $this->assertTrue(HttpGuard::officeMatches($admin, 3));
+        $this->assertTrue(HttpGuard::officeMatches($admin, '3'));
+        $this->assertFalse(HttpGuard::officeMatches($admin, 1));
+        $this->assertFalse(HttpGuard::officeMatches($admin, null));
+        $this->assertFalse(HttpGuard::officeMatches((object)['id_office_admin' => 0], 0));
+        $this->assertFalse(HttpGuard::officeMatches(null, 3));
+    }
 }
