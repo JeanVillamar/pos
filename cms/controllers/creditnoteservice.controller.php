@@ -64,6 +64,28 @@ class CreditNoteService
 		return "Nota de crédito " . $creditNoteNumber . " (factura " . $invoiceNumber . ")";
 	}
 
+	// Path that finds the cash expense of a note by its concept, which names both documents.
+	// The expense is inserted before its id is stored on the note, so this is the only way
+	// to rediscover it when the link was never written.
+	public static function billLookupPath(string $creditNoteNumber, string $invoiceNumber, int $idOffice): string
+	{
+		return "bills?linkTo=concept_bill,id_office_bill&equalTo="
+			. rawurlencode(self::billConcept($creditNoteNumber, $invoiceNumber)) . "," . $idOffice
+			. "&select=id_bill";
+	}
+
+	// True once the note left the creation state (the PENDIENTE write committed)
+	public static function isPublished($note): bool
+	{
+		if ($note === null) {
+			return false;
+		}
+
+		$status = InvoiceRetry::normalizeStatus($note->status_credit_note ?? "");
+
+		return $status !== "" && $status !== self::CREATING_STATUS;
+	}
+
 	/*=============================================
 	Rejected notes give stock and cash back; any other one only needs its
 	stock cache refreshed
@@ -479,7 +501,7 @@ class CreditNoteService
 
 		// Past this point a failure must undo what was written (nothing reached the SRI yet)
 		$undo = function () use ($idNote) {
-			self::deleteNote($idNote);
+			self::undoCreation($idNote);
 		};
 
 		foreach ($plan["lines"] as $line) {
@@ -538,8 +560,19 @@ class CreditNoteService
 		$ready = ApiClient::put("credit_notes?id=" . $idNote . "&nameId=id_credit_note&token=no&except=id_credit_note", array("status_credit_note" => "PENDIENTE"));
 
 		if ($ready->status !== 200) {
-			$undo();
-			return self::result(500, false, "No se pudo publicar la nota de crédito");
+			// The write may have committed with its response lost: a published note can already
+			// be in the SRI queue, so it must not be deleted under the worker's feet
+			$current = self::first(ApiClient::get("credit_notes?linkTo=id_credit_note&equalTo=" . $idNote));
+
+			if ($current === null) {
+				// unknown state: leave it CREANDO, the stale-creation sweep closes it safely
+				return self::result(500, false, "No se pudo confirmar la publicación de la nota de crédito; se revisará automáticamente");
+			}
+
+			if (!self::isPublished($current)) {
+				$undo();
+				return self::result(500, false, "No se pudo publicar la nota de crédito");
+			}
 		}
 
 		$stockDone = true;
@@ -565,6 +598,75 @@ class CreditNoteService
 			"total"  => $plan["totals"]["total"],
 			"cash"   => $cashRefund,
 		));
+	}
+
+	/*=============================================
+	Undo a creation that failed halfway: the cash effect goes first, then the rows.
+	If the expense cannot be reversed the note is kept as rejected with its
+	reversal pending (never deleted), so the expense stays discoverable.
+	=============================================*/
+	private static function undoCreation(int $idNote): bool
+	{
+		$lookup = ApiClient::get("credit_notes?linkTo=id_credit_note&equalTo=" . $idNote);
+
+		if ($lookup->status === 404) {
+			return true;
+		}
+
+		$note = self::first($lookup);
+
+		if ($note === null || !self::reverseCash($note)) {
+			error_log("credit note " . $idNote . ": cash reversal failed during rollback, note kept as rejected with its reversal pending");
+			ApiClient::put(
+				"credit_notes?id=" . $idNote . "&nameId=id_credit_note&token=no&except=id_credit_note",
+				self::incompleteCreationFields()
+			);
+
+			return false;
+		}
+
+		return self::deleteNote($idNote);
+	}
+
+	/*=============================================
+	Delete the cash expense of a note: the linked one and any orphan that was
+	inserted but never linked (found by concept). Idempotent.
+	=============================================*/
+	private static function reverseCash($note): bool
+	{
+		$ok = true;
+
+		if ((int)($note->id_bill_credit_note ?? 0) > 0) {
+			$delete = ApiClient::delete("bills?id=" . (int)$note->id_bill_credit_note . "&nameId=id_bill&token=no&except=id_bill");
+
+			if ($delete->status === 200 || $delete->status === 404) {
+				$cleared = ApiClient::put("credit_notes?id=" . (int)$note->id_credit_note . "&nameId=id_credit_note&token=no&except=id_credit_note", array("id_bill_credit_note" => 0));
+				$ok = ($cleared->status === 200) && $ok;
+			} else {
+				$ok = false;
+			}
+		}
+
+		$invoice = ApiClient::get("invoices?linkTo=id_invoice&equalTo=" . (int)$note->id_invoice_credit_note . "&select=access_key_invoice");
+		$invoiceNumber = self::first($invoice) !== null ? SriDocument::documentNumber($invoice->results[0]->access_key_invoice) : null;
+
+		if ($invoiceNumber === null) {
+			// Without the invoice number an unlinked expense cannot be looked up: not done
+			return false;
+		}
+
+		$orphans = ApiClient::get(self::billLookupPath((string)$note->secuencial_credit_note, $invoiceNumber, (int)$note->id_office_credit_note));
+
+		if ($orphans->status === 200) {
+			foreach ($orphans->results as $bill) {
+				$delete = ApiClient::delete("bills?id=" . (int)$bill->id_bill . "&nameId=id_bill&token=no&except=id_bill");
+				$ok = ($delete->status === 200 || $delete->status === 404) && $ok;
+			}
+		} elseif ($orphans->status !== 404) {
+			$ok = false;
+		}
+
+		return $ok;
 	}
 
 	/*=============================================
@@ -615,18 +717,7 @@ class CreditNoteService
 			return false;
 		}
 
-		$ok = true;
-
-		if ((int)$note->id_bill_credit_note > 0) {
-			$delete = ApiClient::delete("bills?id=" . (int)$note->id_bill_credit_note . "&nameId=id_bill&token=no&except=id_bill");
-
-			if ($delete->status === 200 || $delete->status === 404) {
-				$cleared = ApiClient::put("credit_notes?id=" . (int)$note->id_credit_note . "&nameId=id_credit_note&token=no&except=id_credit_note", array("id_bill_credit_note" => 0));
-				$ok = ($cleared->status === 200) && $ok;
-			} else {
-				$ok = false;
-			}
-		}
+		$ok = self::reverseCash($note);
 
 		$items = ApiClient::get("credit_items?linkTo=id_credit_note_credit_item&equalTo=" . (int)$note->id_credit_note . "&select=id_product_credit_item");
 
@@ -694,6 +785,15 @@ class CreditNoteService
 
 					if (self::mayClearAfterRefresh($fresh)) {
 						$done = self::setEffectsPending((int)$note->id_credit_note, false);
+
+						// A rejection can land between the reread and the clear (the API has no
+						// compare-and-set): look again and give the flag back if so
+						$after = self::first(ApiClient::get("credit_notes?linkTo=id_credit_note&equalTo=" . (int)$note->id_credit_note));
+
+						if ($done && !self::mayClearAfterRefresh($after)) {
+							self::setEffectsPending((int)$note->id_credit_note, true);
+							$done = false;
+						}
 					} else {
 						// rejected meanwhile: leave the flag for the reversal pass
 						$done = false;

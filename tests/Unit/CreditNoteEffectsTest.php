@@ -118,4 +118,35 @@ final class CreditNoteEffectsTest extends TestCase
         $this->assertFalse(CreditNoteService::mayClearAfterRefresh((object)['status_credit_note' => 'NO AUTORIZADO', 'last_error_credit_note' => '']));
         $this->assertFalse(CreditNoteService::mayClearAfterRefresh(null));
     }
+
+    public function testOrphanExpenseIsDiscoverableByItsConcept(): void
+    {
+        // the expense row is written before the link to the note: reversal and the stale
+        // sweep find it again through the concept, which names both documents
+        $path = CreditNoteService::billLookupPath('001-001-000000007', '001-001-000000123', 3);
+
+        $this->assertStringStartsWith('bills?linkTo=concept_bill,id_office_bill&equalTo=', $path);
+        $this->assertStringContainsString(rawurlencode('Nota de crédito 001-001-000000007 (factura 001-001-000000123)') . ',3', $path);
+        $this->assertStringContainsString('select=id_bill', $path);
+    }
+
+    public function testFailedCashReversalKeepsTheNoteRejectedAndPending(): void
+    {
+        $fields = CreditNoteService::incompleteCreationFields();
+
+        $this->assertSame('NO AUTORIZADO', $fields['status_credit_note']);
+        $this->assertSame(1, $fields['effects_pending_credit_note']);
+        $this->assertSame('reverse', CreditNoteService::pendingEffectsAction((object)[
+            'status_credit_note' => $fields['status_credit_note'],
+            'last_error_credit_note' => $fields['last_error_credit_note'],
+        ]));
+    }
+
+    public function testRejectedAfterRefreshIsNotClearedAndPublishedNoteIsRecognised(): void
+    {
+        $this->assertTrue(CreditNoteService::isPublished((object)['status_credit_note' => 'PENDIENTE']));
+        $this->assertTrue(CreditNoteService::isPublished((object)['status_credit_note' => 'AUTORIZADO']));
+        $this->assertFalse(CreditNoteService::isPublished((object)['status_credit_note' => 'CREANDO']));
+        $this->assertFalse(CreditNoteService::isPublished(null));
+    }
 }
