@@ -10,6 +10,7 @@ AjaxGuard::enforce();
 
 require_once "../controllers/curl.controller.php";
 require_once "../controllers/template.controller.php";
+require_once "../controllers/escape.helper.php";
 require_once "../controllers/invoicealert.controller.php";
 require_once "../controllers/creditnoteui.controller.php";
 
@@ -236,8 +237,8 @@ class DynamicTablesController{
 
 								if($item->type_column == "image"){
 
-									$HTMLTable .= '<a href="'.urldecode($value[$item->title_column]).'" target="_blank">
-										<img src="'.urldecode($value[$item->title_column]).'" class="rounded" style="width:60px; height:60px; object-fit: cover; object-position:center;">
+									$HTMLTable .= '<a href="'.pos_url(urldecode($value[$item->title_column])).'" target="_blank" rel="noopener noreferrer">
+										<img src="'.pos_url(urldecode($value[$item->title_column])).'" class="rounded" style="width:60px; height:60px; object-fit: cover; object-position:center;">
 									</a>';
 
 								/*=============================================
@@ -246,7 +247,7 @@ class DynamicTablesController{
 
 								}else if($item->type_column == "video"){
 
-									$HTMLTable .= '<a href="'.urldecode($value[$item->title_column]).'" target="_blank">
+									$HTMLTable .= '<a href="'.pos_url(urldecode($value[$item->title_column])).'" target="_blank" rel="noopener noreferrer">
 										<img src="/views/assets/img/video.png" class="rounded" style="width:60px; height:60px; object-fit: cover; object-position:center;">
 									</a>';
 
@@ -256,7 +257,7 @@ class DynamicTablesController{
 
 								}else if($item->type_column == "file"){
 
-									$HTMLTable .= '<a href="'.urldecode($value[$item->title_column]).'" target="_blank">
+									$HTMLTable .= '<a href="'.pos_url(urldecode($value[$item->title_column])).'" target="_blank" rel="noopener noreferrer">
 										<img src="/views/assets/img/file.png" class="rounded" style="width:60px; height:60px; object-fit: cover; object-position:center;">
 									</a>';
 
@@ -300,7 +301,7 @@ class DynamicTablesController{
 
 							    	foreach ($typeArray as $num => $elem){
 								
-										$HTMLTable .= '<span class="badge badge-sm badge-default rounded bg-dark py-1 px-2 mx-1 mt-1 border small">'.TemplateController::reduceText($elem,25).'</span>';
+										$HTMLTable .= '<span class="badge badge-sm badge-default rounded bg-dark py-1 px-2 mx-1 mt-1 border small">'.pos_html(TemplateController::reduceText($elem,25)).'</span>';
 
 									}
 
@@ -314,7 +315,7 @@ class DynamicTablesController{
 
 							    	foreach ($typeJSON as $num => $elem){
 
-							    		$HTMLTable .= '<span class="badge badge-sm badge-default rounded py-1 px-2 mx-1 mt-1 border text-dark text-uppercase small">'.$num.': '.$elem.'</span>';
+							    		$HTMLTable .= '<span class="badge badge-sm badge-default rounded py-1 px-2 mx-1 mt-1 border text-dark text-uppercase small">'.pos_html($num).': '.pos_html(is_scalar($elem) ? $elem : json_encode($elem)).'</span>';
 
 							    	}
 
@@ -324,7 +325,7 @@ class DynamicTablesController{
 
 								}else if($item->type_column == "link"){
 
-							    	$HTMLTable .= '<a href="'.$value[$item->title_column].'" target="_blank" class="badge badge-default border rounded bg-indigo">'.TemplateController::reduceText(urldecode($value[$item->title_column]), 20).'</a>';
+							    	$HTMLTable .= '<a href="'.pos_url($value[$item->title_column]).'" target="_blank" rel="noopener noreferrer" class="badge badge-default border rounded bg-indigo">'.pos_html(TemplateController::reduceText(urldecode($value[$item->title_column]), 20)).'</a>';
 
 								/*=============================================
 								Contenido tipo Color
@@ -332,7 +333,7 @@ class DynamicTablesController{
 
 								}else if($item->type_column == "color"){
 
-							    	$HTMLTable .= '<div class="rounded" style="width:25px; height:25px; background:'.urldecode($value[$item->title_column]).'"></div>';
+							    	$HTMLTable .= '<div class="rounded" style="width:25px; height:25px; background:'.pos_css_value(urldecode($value[$item->title_column])).'"></div>';
 
 							    /*=============================================
 								Contenido tipo Double
@@ -340,7 +341,7 @@ class DynamicTablesController{
 
 								}else if($item->type_column == "money"){
 
-							    	$HTMLTable .= '$'.number_format(urldecode($value[$item->title_column]),2);
+							    	$HTMLTable .= '$'.number_format((float)urldecode($value[$item->title_column]),2);
 
 								/*=============================================
 								Contenido tipo Relaciones
@@ -361,11 +362,11 @@ class DynamicTablesController{
 										$relation = CurlController::request($url,$method,$fields);
 										$arrayRelation  = (array)$relation->results[0];
 				
-										$HTMLTable .= '<a href="'.$urlPage.'/manage/'.base64_encode($value[$item->title_column]).'" target="_blank" class="badge badge-default border rounded bg-indigo">'.urldecode($arrayRelation[array_keys($arrayRelation)[1]]).'</a>';
+										$HTMLTable .= '<a href="'.pos_html($urlPage).'/manage/'.base64_encode($value[$item->title_column]).'" target="_blank" class="badge badge-default border rounded bg-indigo">'.pos_html(urldecode($arrayRelation[array_keys($arrayRelation)[1]])).'</a>';
 
 									}else{
 
-										$HTMLTable .= $value[$item->title_column]; 
+										$HTMLTable .= pos_html($value[$item->title_column]); 
 
 									}
 
@@ -375,11 +376,11 @@ class DynamicTablesController{
 
 								}else if($item->type_column == "order"){
 
-									$HTMLTable .= '<input type="number" class="form-control form-control-sm rounded changeOrder" value="'.$value[$item->title_column].'" style="width:55px" idItem="'.base64_encode($value["id_".$module->suffix_module]).'" table="'.$module->title_module.'" suffix="'.$module->suffix_module.'" column="'.$item->title_column.'">';
+									$HTMLTable .= '<input type="number" class="form-control form-control-sm rounded changeOrder" value="'.pos_html($value[$item->title_column]).'" style="width:55px" idItem="'.base64_encode($value["id_".$module->suffix_module]).'" table="'.pos_html($module->title_module).'" suffix="'.pos_html($module->suffix_module).'" column="'.pos_html($item->title_column).'">';
 
 								}else if($item->type_column == "pos"){
 
-									$HTMLTable .= '<a href="/pos?order='.urldecode($value[$item->title_column]).'" style="color:inherit">'.urldecode($value[$item->title_column]).'</a>';
+									$HTMLTable .= '<a href="/pos?order='.rawurlencode(urldecode($value[$item->title_column])).'" style="color:inherit">'.pos_html(urldecode($value[$item->title_column])).'</a>';
 
 								}else if($item->type_column == "stock"){
 
@@ -398,11 +399,11 @@ class DynamicTablesController{
 										$colorStock = "bg-teal";
 									}
 
-									$HTMLTable .= '<span class="badge badge-sm badge-default '.$colorStock.' rounded py-1 px-3 mx-1 mt-1 text-uppercase small">'.$value[$item->title_column].'</span>';
+									$HTMLTable .= '<span class="badge badge-sm badge-default '.$colorStock.' rounded py-1 px-3 mx-1 mt-1 text-uppercase small">'.pos_html($value[$item->title_column]).'</span>';
 
 								}else{
 
-	        						$HTMLTable .= TemplateController::reduceText(urldecode($value[$item->title_column]),25); 
+	        						$HTMLTable .= pos_html(TemplateController::reduceText(urldecode($value[$item->title_column]),25)); 
 
 	        					}
 
@@ -415,15 +416,15 @@ class DynamicTablesController{
 				 		if ($this->rolAdmin == "superadmin" || $module->editable_module == 1){
 
 							$HTMLTable .= '<td class="text-center">
-		    					<a href="/'.$module->url_page.'/manage/'.base64_encode($value["id_".$module->suffix_module]).'/copy" class="btn btn-sm text-dark rounded m-0 p-0 border-0">
+		    					<a href="/'.pos_html($module->url_page).'/manage/'.base64_encode($value["id_".$module->suffix_module]).'/copy" class="btn btn-sm text-dark rounded m-0 p-0 border-0">
 		    						<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-copy" viewBox="0 0 16 16">
 									  <path fill-rule="evenodd" d="M4 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1h1v1a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h1v1z"/>
 									</svg>
 		    					</a>
-			    					<a href="/'.$module->url_page.'/manage/'.base64_encode($value["id_".$module->suffix_module]).'" class="btn btn-sm text-primary rounded m-0 p-0 border-0">
+			    					<a href="/'.pos_html($module->url_page).'/manage/'.base64_encode($value["id_".$module->suffix_module]).'" class="btn btn-sm text-primary rounded m-0 p-0 border-0">
 			    						<i class="bi bi-pencil-square"></i>
 			    					</a>
-			    					<button type="button" class="btn btn-sm text-maroon rounded m-0 p-0 border-0 deleteItem" idItem="'.base64_encode($value["id_".$module->suffix_module]).'" table="'.$module->title_module.'" suffix="'.$module->suffix_module.'">
+			    					<button type="button" class="btn btn-sm text-maroon rounded m-0 p-0 border-0 deleteItem" idItem="'.base64_encode($value["id_".$module->suffix_module]).'" table="'.pos_html($module->title_module).'" suffix="'.pos_html($module->suffix_module).'">
 			    						<i class="bi bi-trash"></i>
 			    					</button>'.InvoiceAlert::resendButton($module->title_module, $value, AjaxGuard::role()).CreditNoteUi::invoiceRowExtras($module->title_module, $value, AjaxGuard::role()).'
 			    				</td>';                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           

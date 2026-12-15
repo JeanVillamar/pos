@@ -242,11 +242,9 @@ $(document).on("change",".changeRelations",function(){
 
 				JSON.parse(response).forEach((e,i)=>{
 
-					$(selectRelations).append(`
+					var values = Object.values(e);
 
-						<option value="${Object.values(e)[0]}">${Object.values(e)[0]} - ${Object.values(e)[1]}</option>
-
-					 `)
+					$(selectRelations).append($("<option>").val(values[0]).text(values[0]+" - "+values[1]))
 
 				})
 

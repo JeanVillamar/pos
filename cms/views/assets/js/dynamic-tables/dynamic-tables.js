@@ -751,7 +751,7 @@ $(document).on("click",".mySelects",function(){
 
 		matrix.forEach((e,i)=>{
 
-			$("#valueSelect").append(`<option value="${e}">${e}</option>`)
+			$("#valueSelect").append($("<option>").val(e).text(e))
 
 		})
 

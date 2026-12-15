@@ -183,3 +183,18 @@ function alertClick(text){
     fncSweetAlert("loading", text, "");
 
 }
+
+/*=============================================
+Escapar un valor guardado antes de insertarlo en una plantilla HTML
+=============================================*/
+
+function fncEscapeHtml(value){
+
+	return String(value ?? "")
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#039;");
+
+}

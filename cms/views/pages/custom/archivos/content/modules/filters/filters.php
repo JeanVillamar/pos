@@ -62,7 +62,7 @@ FILTERS
 
 		  	<?php foreach ($typeFiles as $key => $value): ?>
 
-		  		<option value="<?php echo $value ?>"><?php echo $value ?></option>
+		  		<option value="<?php echo pos_html($value) ?>"><?php echo pos_html($value) ?></option>
 
 		  	<?php endforeach ?>
 

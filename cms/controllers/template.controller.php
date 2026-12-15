@@ -3,6 +3,8 @@
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
+require_once __DIR__ . '/escape.helper.php';
+
 class TemplateController{
 
 	/*=============================================
@@ -128,7 +130,7 @@ class TemplateController{
 
 		if($typeFile[0] == "image"){
 
-			$path = '<img src="'.$value->link_file.'" class="rounded" style="width:100px; height:100px; object-fit: cover; object-position: center;">';
+			$path = '<img src="'.pos_url($value->link_file).'" class="rounded" style="width:100px; height:100px; object-fit: cover; object-position: center;">';
 
 		}
 
@@ -141,7 +143,7 @@ class TemplateController{
 			if(($typeFile[1] ?? "") == "mp4"){
 
 				$path = '<video class="rounded" style="width:100px; height:100px; object-fit: cover; object-position: center;">
-				<source src="'.$value->link_file.'" type="'.$value->type_file.'">
+				<source src="'.pos_url($value->link_file).'" type="'.pos_html($value->type_file).'">
 				</video>';
 
 			}else{
@@ -153,7 +155,7 @@ class TemplateController{
 
 		if($typeFile[0] == "video" && $value->id_folder_file == 4){
 
-			$path = '<img src="'.$value->thumbnail_vimeo_file.'" class="rounded" style="width:100px; height:100px; object-fit: cover; object-position: center;">';
+			$path = '<img src="'.pos_url($value->thumbnail_vimeo_file).'" class="rounded" style="width:100px; height:100px; object-fit: cover; object-position: center;">';
 
 		}
 
@@ -204,7 +206,7 @@ class TemplateController{
 
 		if($typeFile[0] == "image"){
 
-			$path = '<img src="'.$value->link_file.'" class="rounded card-img-top w-100">';
+			$path = '<img src="'.pos_url($value->link_file).'" class="rounded card-img-top w-100">';
 
 		}
 
@@ -217,7 +219,7 @@ class TemplateController{
 			if(($typeFile[1] ?? "") == "mp4"){
 
 				$path = '<video class="rounded card-img-top w-100">
-					<source src="'.$value->link_file.'" type="'.$value->type_file.'">
+					<source src="'.pos_url($value->link_file).'" type="'.pos_html($value->type_file).'">
 				</video>';
 
 			}else{
@@ -229,7 +231,7 @@ class TemplateController{
 
 		if($typeFile[0] == "video" && $value->id_folder_file == 4){
 
-			$path = '<img src="'.$value->thumbnail_vimeo_file.'" class="rounded card-img-top w-100">';
+			$path = '<img src="'.pos_url($value->thumbnail_vimeo_file).'" class="rounded card-img-top w-100">';
 			
 		}
 

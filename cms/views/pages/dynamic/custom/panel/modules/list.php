@@ -100,7 +100,7 @@ if (!empty($order)) {
 										</h6>
 										<small>$ <?php echo  number_format($price_purchase, 2) ?></small>
 										<input type="text"
-											name="precios[<?php echo $value->sku_product ?>]"
+											name="precios[<?php echo pos_html($value->sku_product) ?>]"
 											value="<?php echo number_format($price_purchase, 2, '.', '') ?>"
 											class="form-control form-control-sm modifyPriceProduct " 
 											key=<?php echo $value->id_product ?>
