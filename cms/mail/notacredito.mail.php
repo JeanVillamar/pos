@@ -22,7 +22,7 @@ function enviarcorreoNotaCredito(string $rutaPDF, string $rutaXML, string $mailC
     $nc = $parser->datos;
     $emisor = obtenerInformationCorreo($nc['ruc'] ?? '');
     $marca = primerValorCorreo($emisor, ['name_comercial_information', 'name_information']) ?: ($nc['razonSocial'] ?: 'Emisor');
-    $emailEmisor = primerValorCorreo($emisor, ['email_information']) ?: $mailtransmitter;
+    $emailEmisor = primerValorCorreo($emisor, ['email_information']) ?: $mailTransmitter;
 
     $asunto = "Nota de crédito electrónica " . $nc['numero'] . " - " . $marca;
     $html = '<div style="font-family:Arial,Helvetica,sans-serif;color:#1f2933;max-width:560px;margin:0 auto">'

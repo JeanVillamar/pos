@@ -179,7 +179,7 @@ class CreditNotePdf
 			"NO. AUTORIZACIÓN: " . $parser->claveAcceso . "\n" .
 			"FECHA AUT.: " . $d["fechaAutorizacion"] . "\n" .
 			"AMBIENTE: " . $d["ambiente"] . "   EMISIÓN: NORMAL"
-		));
+		), 0, "L");
 		$yLabel = $pdf->GetY();
 		$pdf->SetXY($x0 + $pad, $yLabel);
 		$pdf->Cell($w - 2 * $pad, 5, "CLAVE DE ACCESO", 0, 1, "L");
