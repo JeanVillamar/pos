@@ -15,6 +15,7 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
 | `ab0ace3` | Facturas a clientes con nombre rechazadas por el SRI (error 69) |
 | `8268771` | Fecha de autorización guardada en UTC / hora de actualización |
 | `ce7fef7` `8aa3557` `b2f891d` `0e72c6b` | PDF de la orden: P.Unit, warnings con ruta del servidor, dirección, encabezado |
+| ramas `feature/p0-produccion` | **Notas de crédito electrónicas (codDoc 04)** implementadas: total y parcial sobre facturas AUTORIZADAS, solo superadmin/admin. Devuelven stock, registran el reembolso en efectivo como egreso (`bills`) de la caja abierta del día, usan el mismo pipeline SRI/cola de reintentos (`--nc=ID`) y generan su RIDE. Migración `migrations/2026-12-15-credit-notes.sql`. Decisión: stock y caja se mueven al **crear** la nota y se revierten solos si el SRI la rechaza definitivamente (NO AUTORIZADO / DEVUELTA por contenido); solo las facturas pagadas en efectivo generan egreso de caja. Pendiente: notas de débito, anulación por plazo y el XSD oficial `notaCredito` no está en el repo (estructura según la ficha técnica; el SRI de pruebas la autorizó) |
 | datos (no versionado) | Las 3 firmas `.p12` estaban en `cms/certificados/` (docroot) y se descargaban por HTTP. Movidas a `certificados/` con 0600 y rutas actualizadas en `informations` y `files` |
 
 ## BLOCKER — corregir antes de producción
