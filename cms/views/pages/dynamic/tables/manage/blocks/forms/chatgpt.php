@@ -1,7 +1,5 @@
 <?php if ($module->columns[$i]->type_column == "chatgpt"): ?>
 
-	<script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
-
 	<div class="input-group mb-3">
 
 		<span class="input-group-text rounded-start">Prompt: </span>

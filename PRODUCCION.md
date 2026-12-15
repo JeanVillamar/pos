@@ -92,6 +92,20 @@ Propuesta por etapas:
   - Numeración de secuenciales por caja/punto de emisión para no chocar entre equipos.
   - Es un cambio de arquitectura grande: decidirlo antes de empezar.
 
+### Etapa 1: estado (hecho)
+
+- **Assets 100 % locales:** íconos Bootstrap Icons 1.10.3 (`views/assets/plugins/bootstrap-icon/fonts/`), favicon SVG propio y sin bootstrap 4 desde jsdelivr (los dropdowns de Summernote se enlazan al bootstrap 5 local). `tests/Unit/OfflineAssetsTest.php` falla si una vista referencia un `src`/`href`/`url()` externo.
+  - Excepción conocida: la tipografía del dashboard (`admins.font_admin`) es un `<link>` de Google Fonts guardado en la BD y configurado por el usuario. Sin internet la página cae a `sans-serif`; para evitar la espera, elegir una fuente local o vaciar el campo.
+  - Las imágenes de módulos guardadas en la BD con URL absoluta (`http://cms.pos.com:8000/...`) dependen de que ese host resuelva en la red local.
+- **Aviso de conexión:** `cms/ajax/connectivity.ajax.php` (GET, cualquier usuario con sesión) **solo lee** el resultado cacheado (`cms/xml/logs/sri_connectivity.json`, directorio propio de la instalación y bloqueado por HTTP, válido 60 s y por host de recepción); nunca sondea la red en la petición del cajero, porque la resolución DNS no está acotada por el timeout y bloquearía el servidor de un solo worker. Si el resultado está vencido o no existe, lanza **un** sondeo en segundo plano (`cms/workers/sri_connectivity_probe.php`, solo CLI, connect TCP de 2 s, un único proceso a la vez con `flock`) y responde con el último estado conocido (`stale: true`; sin dato o sin endpoint configurado no se muestra aviso). Como mucho se lanza un sondeo cada 30 s aunque haya varias pantallas abiertas; si el servidor no permite `exec`, el aviso conserva el último estado conocido. El reprocesador no lanza sondeos (un hijo heredaría su candado global). `connectivity.js` lo consulta cada 60 s y muestra «Sin conexión con el SRI: las facturas se guardan y se reenvían automáticamente al volver la conexión (hasta 24 h; después, un administrador debe usar «Reenviar al SRI»)» (las horas salen de `reintentos_factura.horas_max`). Nunca bloquea el render.
+- **Venta sin SRI:** el cobro termina igual; la factura queda `PENDIENTE`/`ERROR` y la reprocesa el cron del punto 17. Probado en vivo cortando el host del SRI: la venta se completó, la factura quedó en `ERROR` y, al restaurar, `reprocesar_facturas.php` la dejó `AUTORIZADO` con PDF y correo.
+
+**Cómo operar (servidor local):** PHP + MySQL en una PC del local. Levantar el CMS con `php -S 0.0.0.0:8000 router.php` **desde `cms/`** y la API con `php -S 127.0.0.1:8001 router.php` **desde `api/`** (solo en loopback: el CMS la llama por `127.0.0.1` y la API no debe quedar expuesta a la red del local; además `API_TOKEN` en `.env` debe ser un valor aleatorio propio, nunca el de `.env.example`) (pasos completos en `README.md`), o Apache/Nginx. El cron `reprocesar_facturas.php` cada 5 min es obligatorio: transmite las facturas retenidas cuando vuelve la red (el sondeo de conectividad del aviso lo lanza el propio CMS en segundo plano cuando hace falta). Si la conexión tarda en volver, el banner rojo para administradores («factura(s) sin autorizar hace más de N min») avisa de los retrasos; **es una muestra, no un inventario:** lee hasta 100 facturas por estado y lista como máximo cinco, así que la lista completa está en Facturación. Los reintentos automáticos se detienen a las 24 horas de entrar en cola (`reintentos_factura.horas_max`): pasado ese plazo la factura sigue en el aviso y hay que enviarla a mano con «Reenviar al SRI» en Facturación.
+
+### Etapa 2: pendiente
+
+PWA, cola en IndexedDB, sincronización entre equipos y secuenciales por caja siguen sin hacerse (ver arriba); requieren decidir la arquitectura antes de empezar.
+
 ## LOW / operación
 
 22. `php -S` → PHP-FPM + Nginx/Apache con HTTPS. Con `php -S` usar siempre `router.php` (bloquea xml, logs, certificados, config, libs). Apache usa las reglas de `cms/.htaccess` y `api/.htaccess`; en Nginx hay que reescribirlas (`HttpGuard::DENIED_DIRS`).
