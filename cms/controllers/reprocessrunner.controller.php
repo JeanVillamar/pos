@@ -5,6 +5,8 @@ Runs the reprocessor CLI (cms/workers/reprocesar_facturas.php) for one document
 and waits for it, killing it past the timeout. Used by the guarded "Reenviar al
 SRI" endpoints (invoices and credit notes).
 =============================================*/
+require_once __DIR__ . "/phpcli.controller.php";
+
 class ReprocessRunner
 {
 	/**
@@ -15,14 +17,17 @@ class ReprocessRunner
 	{
 		$worker = realpath(__DIR__ . "/../workers/reprocesar_facturas.php");
 		$process = proc_open(
-			array(PHP_BINARY, $worker, $flag . "=" . $id),
-			array(0 => array("file", "/dev/null", "r"), 1 => array("pipe", "w"), 2 => array("pipe", "w")),
+			array(PhpCli::binary(), $worker, $flag . "=" . $id),
+			array(0 => array("pipe", "r"), 1 => array("pipe", "w"), 2 => array("pipe", "w")),
 			$pipes
 		);
 
 		if (!is_resource($process)) {
 			return array("started" => false, "timedOut" => false, "exitCode" => -1);
 		}
+
+		// The worker reads nothing: close its stdin right away (portable, no null device)
+		fclose($pipes[0]);
 
 		$deadline = time() + $timeoutSeconds;
 		$timedOut = false;

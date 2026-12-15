@@ -28,6 +28,11 @@ return [
 		]
 	],
 
+	// Binario PHP CLI que lanza los workers en segundo plano. Obligatorio bajo
+	// PHP-FPM/CGI (PHP_BINARY sería php-fpm); si se omite se usa el binario actual
+	// cuando es CLI, o PHP_BINDIR/php, o "php" del PATH.
+	// "php_cli" => "/opt/homebrew/opt/php@8.1/bin/php",
+
 	// Reintentos al consultar la autorización (el SRI tarda unos segundos en procesar)
 	"autorizacion" => [
 		"reintentos"      => 5,
