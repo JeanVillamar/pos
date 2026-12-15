@@ -565,6 +565,15 @@ function changeQuantity(key) {
             window.location = "/logout";
           }, 1250)
         );
+      } else if (response == "error qty" || response == "error totals" || response == "locked") {
+        // The server kept the stored quantity: show it again instead of the optimistic value
+        fncSweetAlert(
+          "error",
+          "No se pudo actualizar la cantidad, se restaura la orden",
+          setTimeout(() => {
+            window.location.reload();
+          }, 1250)
+        );
       } else {
         /*=============================================
 				Calculamos Productos

@@ -12,6 +12,7 @@ require_once "../controllers/curl.controller.php";
 require_once "../controllers/template.controller.php";
 require_once "../controllers/pos.helper.php";
 require_once "../controllers/ordertotals.controller.php";
+require_once "../controllers/orderlock.controller.php";
 require_once "../controllers/saledeletion.controller.php";
 date_default_timezone_set('America/Guayaquil'); //importante zona horaria para Guayaquil por las cajas diarias
 
@@ -349,9 +350,26 @@ class PosController{
 
 		// Money is never taken from the browser: totals are rebuilt from the order lines
 		// and the products' authoritative price/discount/tax (see OrderTotals).
-		$totals = OrderTotals::recompute($this->idOrder, $this->token, array(
-			"id_client_order" => $this->idClient
-		));
+		// Same per-order lock as payment: a concurrent quantity change or checkout must not
+		// interleave with this recompute
+		$lock = OrderLock::acquire($this->idOrder);
+
+		if($lock === null){
+
+			echo "locked";
+			return;
+		}
+
+		try{
+
+			$totals = OrderTotals::recompute($this->idOrder, $this->token, array(
+				"id_client_order" => $this->idClient
+			));
+
+		}finally{
+
+			OrderLock::release($lock);
+		}
 
 		if($totals !== null){
 
@@ -615,7 +633,38 @@ class PosController{
 			return;
 		}
 
-		$previousQty = (int)$getSale->results[0]->qty_sale;
+		// The quantity write, the recompute and a rollback form one critical section
+		// per order (the same lock payment holds)
+		$lock = OrderLock::acquire($getSale->results[0]->id_order_sale);
+
+		if($lock === null){
+
+			echo "locked";
+			return;
+		}
+
+		try{
+
+			$this->updateSaleLocked($getSale->results[0]->id_order_sale, (int)$getSale->results[0]->qty_sale, $qty);
+
+		}finally{
+
+			OrderLock::release($lock);
+		}
+	}
+
+	private function updateSaleLocked($idOrderSale, $previousQty, $qty){
+
+		// The rollback value is read under the lock, so it is never a stale quantity
+		$fresh = CurlController::request("sales?linkTo=id_sale&equalTo=".urlencode((string)$this->idSaleUpdate)."&select=qty_sale","GET",array());
+
+		if($fresh->status != 200){
+
+			echo "logout";
+			return;
+		}
+
+		$previousQty = (int)$fresh->results[0]->qty_sale;
 
 		$url = "sales?id=".$this->idSaleUpdate."&nameId=id_sale&token=".$this->token."&table=admins&suffix=admin";
 		$method = "PUT";
@@ -630,7 +679,7 @@ class PosController{
 		}
 
 		// The line subtotal and the order totals are recomputed server-side
-		$totals = OrderTotals::recompute($getSale->results[0]->id_order_sale, $this->token);
+		$totals = OrderTotals::recompute($idOrderSale, $this->token);
 
 		if($totals === null){
 
@@ -639,7 +688,7 @@ class PosController{
 			CurlController::request($url,$method,http_build_query(array("qty_sale" => $previousQty)));
 
 			// A partial recompute may have stored subtotals for the new quantity: realign them
-			OrderTotals::recompute($getSale->results[0]->id_order_sale, $this->token);
+			OrderTotals::recompute($idOrderSale, $this->token);
 
 			echo "error totals";
 			return;
