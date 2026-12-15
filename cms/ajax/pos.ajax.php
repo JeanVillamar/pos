@@ -452,14 +452,15 @@ class PosController{
 				// Unit price after discount (shown in the row); the stored line subtotal
 				// follows the same contract as the quantity-change path (see pos_discounted_subtotal).
 				$price_purchase = pos_discounted_subtotal($product->price_purchase, 1, $product->discount_product);
+				$saleTax = pos_sale_tax_fields($product->tax_product);
 
 				$url = "sales?token=".$this->token."&table=admins&suffix=admin";
 				$method = "POST";
 				$fields = array(
 					"id_order_sale" => $this->idOrder,
 					"id_product_sale" => $this->idProduct,
-					"tax_type_sale" => explode("_",$product-> tax_product)[0],
-					"tax_sale" => explode("_",$product->tax_product)[1],
+					"tax_type_sale" => $saleTax[0],
+					"tax_sale" => $saleTax[1],
 					"discount_sale" => $product->discount_product,
 					"qty_sale" => 1,
 					"subtotal_sale" => $price_purchase, // discounted line subtotal, same meaning as in the quantity-change path
@@ -537,7 +538,7 @@ class PosController{
 								</td>
 
 								<td class="text-center">
-									<button type="button" class="btn btn-sm rounded ms-1 mt-2 py-2 px-3 bg-red deleteSale deleteSale_'.$product->id_product.'" idSale="'.$createSale->results->lastId.'" taxSale="'.explode("_",$product->tax_product)[1].'" discountSale="'.$product->discount_product.'">
+									<button type="button" class="btn btn-sm rounded ms-1 mt-2 py-2 px-3 bg-red deleteSale deleteSale_'.$product->id_product.'" idSale="'.$createSale->results->lastId.'" taxSale="'.$saleTax[1].'" discountSale="'.$product->discount_product.'">
 										<i class="bi bi-trash"></i>
 									</button>
 								</td>

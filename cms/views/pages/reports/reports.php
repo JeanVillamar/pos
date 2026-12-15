@@ -265,8 +265,27 @@ if($getOrder->status == 200){
   $tax = (float)$order->tax_order;
   $total = (float)$order->total_order;
 
-  $base_imponible = max(0, $subtotal - $discount);
-  $iva_rate = ($base_imponible > 0) ? round(($tax / $base_imponible) * 100) : 0; // ej: 15
+  // Same per-rate grouping as the XML totalConImpuestos (pos_tax_groups)
+  $tax_lines = [];
+  foreach ($order->products as $p) {
+    $tax_lines[] = ['subtotal' => (float)$p->subtotal_sale, 'tax_product' => $p->tax_product ?? ''];
+  }
+  $subtotal_zero = 0.0;
+  $taxed_groups = []; // rate % => [base, valor]
+  foreach (pos_tax_groups($tax_lines) as $g) {
+    $rate = (int)round(pos_tax_rate_for_code($g['codigoPorcentaje']));
+    if ($rate === 0) {
+      $subtotal_zero += $g['base'];
+    } else {
+      $taxed_groups[$rate] = [
+        'base' => ($taxed_groups[$rate]['base'] ?? 0) + $g['base'],
+        'valor' => ($taxed_groups[$rate]['valor'] ?? 0) + $g['valor'],
+      ];
+    }
+  }
+  if (empty($taxed_groups)) {
+    $taxed_groups[15] = ['base' => 0.0, 'valor' => 0.0];
+  }
 ?>
 
 <!-- INFO ADICIONAL + TOTALES -->
@@ -304,20 +323,24 @@ if($getOrder->status == 200){
         <tbody>
           <tr>
             <td class="right bold">SUBTOTAL 0%:</td>
-            <td class="right">$<?= number_format(0, 2, '.', ',') ?></td>
+            <td class="right">$<?= number_format($subtotal_zero, 2, '.', ',') ?></td>
           </tr>
+          <?php foreach ($taxed_groups as $rate => $g): ?>
           <tr>
-            <td class="right bold">SUBTOTAL <?= $iva_rate ?>%:</td>
-            <td class="right">$<?= number_format($base_imponible, 2, '.', ',') ?></td>
+            <td class="right bold">SUBTOTAL <?= $rate ?>%:</td>
+            <td class="right">$<?= number_format($g['base'], 2, '.', ',') ?></td>
           </tr>
+          <?php endforeach; ?>
           <tr>
             <td class="right bold">DESCUENTO:</td>
             <td class="right">$<?= number_format($discount, 2, '.', ',') ?></td>
           </tr>
+          <?php foreach ($taxed_groups as $rate => $g): ?>
           <tr>
-            <td class="right bold">IVA <?= $iva_rate ?>%:</td>
-            <td class="right">$<?= number_format($tax, 2, '.', ',') ?></td>
+            <td class="right bold">IVA <?= $rate ?>%:</td>
+            <td class="right">$<?= number_format($g['valor'], 2, '.', ',') ?></td>
           </tr>
+          <?php endforeach; ?>
           <tr>
             <td class="right bold">VALOR TOTAL:</td>
             <td class="right bold">$<?= number_format($total, 2, '.', ',') ?></td>

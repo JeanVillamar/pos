@@ -183,3 +183,69 @@ function pos_plan_order_totals(array $sales, array $products): ?array
 
 	return ['saleSubtotals' => $saleSubtotals, 'totals' => $totals];
 }
+
+/**
+ * Groups invoice lines by SRI (codigo, codigoPorcentaje) for
+ * infoFactura/totalConImpuestos. base = sum of the line subtotals; valor = sum
+ * of the per-line rounded VAT (pos_line_tax), i.e. the same values the detalles
+ * carry, so group sums always equal the detail sums. Sorted by codigoPorcentaje.
+ *
+ * @param array<int, array{subtotal: float|string, tax_product: string}> $lines
+ * @return array<int, array{codigo: string, codigoPorcentaje: string, base: float, valor: float}>
+ */
+function pos_tax_groups(array $lines): array
+{
+	$groups = [];
+
+	foreach ($lines as $line) {
+		$iva = pos_iva_entry($line['tax_product']);
+		$key = $iva['codigoPorcentaje'];
+
+		if (!isset($groups[$key])) {
+			$groups[$key] = ['codigo' => '2', 'codigoPorcentaje' => $key, 'base' => 0, 'valor' => 0];
+		}
+
+		// Integer cents: no float drift when summing many lines
+		$groups[$key]['base'] += (int)round((float)$line['subtotal'] * 100);
+		$groups[$key]['valor'] += (int)round(pos_line_tax($line['subtotal'], $iva['tarifa']) * 100);
+	}
+
+	ksort($groups, SORT_NUMERIC);
+
+	return array_values(array_map(static function ($g) {
+		$g['base'] /= 100.0;
+		$g['valor'] /= 100.0;
+		return $g;
+	}, $groups));
+}
+
+/**
+ * VAT percentage for an SRI codigoPorcentaje (0 -> 0, 2 -> 12, 4 -> 15, 6/7 -> 0).
+ */
+function pos_tax_rate_for_code($codigoPorcentaje): float
+{
+	foreach (pos_iva_map() as $entry) {
+		if ($entry['codigoPorcentaje'] === (string)$codigoPorcentaje) {
+			return (float)$entry['tarifa'];
+		}
+	}
+
+	return 0.0;
+}
+
+/**
+ * sales.tax_type_sale / sales.tax_sale for a products.tax_product label:
+ * "IVA_15" -> ['IVA', 15.0]; labels without a rate suffix ("Exento de IVA",
+ * "No Objeto de Impuesto") keep the label as type and a 0 rate.
+ */
+function pos_sale_tax_fields($taxProduct): array
+{
+	$label = trim((string)$taxProduct);
+	$parts = explode('_', $label);
+
+	if (count($parts) === 2 && is_numeric($parts[1])) {
+		return [$parts[0], (float)$parts[1]];
+	}
+
+	return [$label, 0.0];
+}

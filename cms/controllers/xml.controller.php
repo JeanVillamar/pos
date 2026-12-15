@@ -80,12 +80,22 @@ class xmlController
 
         // === totalConImpuestos ===
         $totalConImpuestos = $doc->createElement("totalConImpuestos");
-        $impuesto = $doc->createElement("totalImpuesto");
-        $impuesto->appendChild($doc->createElement("codigo", "2")); // IVA
-        $impuesto->appendChild($doc->createElement("codigoPorcentaje", "4")); // Ej: IVA 15%
-        $impuesto->appendChild($doc->createElement("baseImponible", number_format($venta['subtotal_order'], 2, '.', '')));
-        $impuesto->appendChild($doc->createElement("valor", number_format($venta['tax_order'], 2, '.', '')));
-        $totalConImpuestos->appendChild($impuesto);
+        // One totalImpuesto per (codigo, codigoPorcentaje); built from the same
+        // lines (and per-line rounding) as the detalles below
+        $lineasImpuesto = [];
+        foreach ($ventas as $item) {
+            $producto = $productos[$item['id_product_sale']] ?? null;
+            if (!$producto) continue;
+            $lineasImpuesto[] = ['subtotal' => $item['subtotal_sale'], 'tax_product' => $producto['tax_product']];
+        }
+        foreach (pos_tax_groups($lineasImpuesto) as $grupo) {
+            $impuesto = $doc->createElement("totalImpuesto");
+            $impuesto->appendChild($doc->createElement("codigo", $grupo['codigo']));
+            $impuesto->appendChild($doc->createElement("codigoPorcentaje", $grupo['codigoPorcentaje']));
+            $impuesto->appendChild($doc->createElement("baseImponible", number_format($grupo['base'], 2, '.', '')));
+            $impuesto->appendChild($doc->createElement("valor", number_format($grupo['valor'], 2, '.', '')));
+            $totalConImpuestos->appendChild($impuesto);
+        }
         $infoFactura->appendChild($totalConImpuestos);
 
         $infoFactura->appendChild($doc->createElement("propina", "0.00"));
