@@ -3,6 +3,7 @@
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../cms/controllers/pos.helper.php';
+require_once __DIR__ . '/../../cms/controllers/ordertotals.controller.php';
 
 /*=============================================
 Server-side money calculator: line subtotals and order totals must be
@@ -191,5 +192,16 @@ class OrderTotalsTest extends TestCase
 
         $bad = (object)['id_sale' => 1, 'id_product_sale' => 1, 'qty_sale' => 0, 'subtotal_sale' => 5];
         $this->assertNull(pos_plan_order_totals([$bad], [1 => ['price' => 1, 'discount' => 0, 'tax_product' => 'IVA_0']]));
+    }
+
+    public function testPricingUsesTheLatestPurchaseDeterministically(): void
+    {
+        $url = OrderTotals::pricingUrl('31');
+
+        // newest purchase row first, so results[0] is always the same row
+        $this->assertStringContainsString('orderBy=id_purchase', $url);
+        $this->assertStringContainsString('orderMode=DESC', $url);
+        $this->assertStringContainsString('linkTo=id_product&equalTo=31', $url);
+        $this->assertStringContainsString('equalTo=31%27', OrderTotals::pricingUrl("31'"));
     }
 }

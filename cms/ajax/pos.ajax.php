@@ -438,7 +438,7 @@ class PosController{
 
 		$this->idOrder = $idOrder;
 
-		$url = "relations?rel=purchases,products&type=purchase,product&linkTo=id_product&equalTo=".$this->idProduct;
+		$url = OrderTotals::pricingUrl($this->idProduct);
 		$method = "GET";
 		$fields = array();
 
@@ -607,13 +607,15 @@ class PosController{
 			return;
 		}
 
-		$getSale = CurlController::request("sales?linkTo=id_sale&equalTo=".urlencode((string)$this->idSaleUpdate)."&select=id_sale,id_order_sale","GET",array());
+		$getSale = CurlController::request("sales?linkTo=id_sale&equalTo=".urlencode((string)$this->idSaleUpdate)."&select=id_sale,id_order_sale,qty_sale","GET",array());
 
 		if($getSale->status != 200){
 
 			echo "logout";
 			return;
 		}
+
+		$previousQty = (int)$getSale->results[0]->qty_sale;
 
 		$url = "sales?id=".$this->idSaleUpdate."&nameId=id_sale&token=".$this->token."&table=admins&suffix=admin";
 		$method = "PUT";
@@ -630,7 +632,20 @@ class PosController{
 		// The line subtotal and the order totals are recomputed server-side
 		$totals = OrderTotals::recompute($getSale->results[0]->id_order_sale, $this->token);
 
-		echo $totals !== null ? "ok" : "error totals";
+		if($totals === null){
+
+			// The quantity is already stored but the subtotal could not be rebuilt:
+			// put the previous quantity back so quantity and subtotal stay consistent
+			CurlController::request($url,$method,http_build_query(array("qty_sale" => $previousQty)));
+
+			// A partial recompute may have stored subtotals for the new quantity: realign them
+			OrderTotals::recompute($getSale->results[0]->id_order_sale, $this->token);
+
+			echo "error totals";
+			return;
+		}
+
+		echo "ok";
 
 	}
 

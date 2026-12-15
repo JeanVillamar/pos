@@ -17,13 +17,23 @@ added is therefore picked up the next time the order is touched.
 class OrderTotals
 {
 	/**
+	 * Purchases of a product joined with the product, newest purchase first.
+	 * The pricing rule is "the latest purchase row (highest id_purchase)": without
+	 * an ORDER BY the row returned for a product with several purchases is
+	 * undefined. The POS add-to-order path uses the same URL so both always agree.
+	 */
+	public static function pricingUrl($idProduct): string
+	{
+		return "relations?rel=purchases,products&type=purchase,product&linkTo=id_product&equalTo=" . urlencode((string)$idProduct)
+			. "&orderBy=id_purchase&orderMode=DESC";
+	}
+
+	/**
 	 * Authoritative pricing of one product, or null when it cannot be resolved.
 	 */
 	public static function productPricing($idProduct): ?array
 	{
-		$response = ApiClient::get(
-			"relations?rel=purchases,products&type=purchase,product&linkTo=id_product&equalTo=" . urlencode((string)$idProduct)
-		);
+		$response = ApiClient::get(self::pricingUrl($idProduct));
 
 		if ($response->status !== 200 || empty($response->results[0])) {
 			return null;
