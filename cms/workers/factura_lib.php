@@ -278,6 +278,8 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 
 	facturaLog($claveAcceso, "Inicio de procesamiento (intento " . $intentos . ", modo " . $modo . "). XML: " . $rutaFirmado);
 
+	$autorizadoPorSri = false;
+
 	try {
 
 		$sri = new SriController();
@@ -359,6 +361,7 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 		/*=============================================
 		3-5. Complete
 		=============================================*/
+		$autorizadoPorSri = true;
 		if (!facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor)) {
 			facturaLog($claveAcceso, "ERROR: el SRI autorizó pero no se pudo guardar el estado AUTORIZADO; se reintentará.");
 			return FACTURA_ERROR;
@@ -370,7 +373,10 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 	} catch (Throwable $e) {
 
 		facturaLog($claveAcceso, "ERROR: " . $e->getMessage());
-		facturaActualizar($claveAcceso, array("status_invoice" => "ERROR", "last_error_invoice" => $e->getMessage()));
+		// After an SRI authorization the document must stay authorize-capable (see InvoiceRetry::localFailureFields)
+		facturaActualizar($claveAcceso, $autorizadoPorSri
+			? InvoiceRetry::localFailureFields($e->getMessage())
+			: array("status_invoice" => "ERROR", "last_error_invoice" => $e->getMessage()));
 		return FACTURA_ERROR;
 
 	} finally {

@@ -307,4 +307,15 @@ final class InvoiceRetryTest extends TestCase
             $this->assertNotSame('permanent', InvoiceRetry::classifyStored($marker));
         }
     }
+
+    public function testAuthorizedByTheSriButLocalStepFailedStaysAuthorizeCapable(): void
+    {
+        $fields = InvoiceRetry::localFailureFields('permission denied');
+        $row = $this->row($fields['status_invoice'], ['last_error_invoice' => $fields['last_error_invoice']]);
+
+        // retries only query the authorization (no signed XML needed) and are not final
+        $this->assertSame('authorize', InvoiceRetry::mode($row));
+        $this->assertSame('due', InvoiceRetry::decide($row, $this->at('2026-12-15 12:00:00'), $this->settings(), false));
+        $this->assertStringContainsString('permission denied', $fields['last_error_invoice']);
+    }
 }

@@ -224,6 +224,21 @@ class InvoiceRetry
 	}
 
 	/*=============================================
+	Row fields after the SRI AUTHORIZED a document but a local output step failed
+	(authorized XML, PDF): the document must keep an authorize-only state, never
+	ERROR, which would demand the signed XML again before querying the SRI.
+	RECIBIDA means "the SRI has it": retries only re-query the authorization and
+	finish the local steps; the marker keeps the cause visible.
+	=============================================*/
+	public static function localFailureFields(string $message): array
+	{
+		return array(
+			"status_invoice"     => "RECIBIDA",
+			"last_error_invoice" => "AUTORIZADO_EN_SRI: falló un paso local, se reintenta la finalización: " . $message
+		);
+	}
+
+	/*=============================================
 	authorize = the SRI already has the key: only query the authorization
 	resend    = send reception first (a 43 answer then falls through to authorization)
 	=============================================*/
