@@ -491,6 +491,26 @@ class xmlController
         throw new Exception("❌ Error al firmar el XML. Revisa firmado_log.txt");
     }
 
+    /*
+     * Offices may share a RUC. The API returns the password of one row (the
+     * office of the signed-in user), so the .p12 file must come from that same row.
+     */
+    public static function filaDelCertificado(array $filas, $secreto)
+    {
+        $clave = is_object($secreto) && ($secreto->status ?? null) == 200 ? ($secreto->results[0] ?? null) : null;
+
+        if (is_object($clave) && !empty($clave->password_certification_information)) {
+            foreach ($filas as $fila) {
+                if ((int)$fila->id_information === (int)$clave->id_information) {
+                    $fila->password_certification_information = $clave->password_certification_information;
+                    return $fila;
+                }
+            }
+        }
+
+        return $filas[0];
+    }
+
     private function obtenerCertificadoDesdeInformacion($ruc, $rutaBase)
     {
         $response = CurlController::request(
@@ -503,8 +523,6 @@ class xmlController
             throw new Exception("No existe un registro en informations para el RUC $ruc.");
         }
 
-        $info = $response->results[0];
-
         // The generic GET never returns the (encrypted) .p12 password: it has its own narrow
         // route, which also needs the token of the signed-in user
         $secreto = CurlController::request(
@@ -513,9 +531,7 @@ class xmlController
             array()
         );
 
-        if ($secreto && isset($secreto->status) && $secreto->status == 200 && !empty($secreto->results[0]->password_certification_information)) {
-            $info->password_certification_information = $secreto->results[0]->password_certification_information;
-        }
+        $info = self::filaDelCertificado($response->results, $secreto);
 
         $certificado = $this->primerValor($info, array(
             "certification_information",
