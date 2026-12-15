@@ -92,6 +92,20 @@ Propuesta por etapas:
   - Numeración de secuenciales por caja/punto de emisión para no chocar entre equipos.
   - Es un cambio de arquitectura grande: decidirlo antes de empezar.
 
+### Etapa 1: estado (hecho)
+
+- **Assets 100 % locales:** íconos Bootstrap Icons 1.10.3 (`views/assets/plugins/bootstrap-icon/fonts/`), favicon SVG propio y sin bootstrap 4 desde jsdelivr (los dropdowns de Summernote se enlazan al bootstrap 5 local). `tests/Unit/OfflineAssetsTest.php` falla si una vista referencia un `src`/`href`/`url()` externo.
+  - Excepción conocida: la tipografía del dashboard (`admins.font_admin`) es un `<link>` de Google Fonts guardado en la BD y configurado por el usuario. Sin internet la página cae a `sans-serif`; para evitar la espera, elegir una fuente local o vaciar el campo.
+  - Las imágenes de módulos guardadas en la BD con URL absoluta (`http://cms.pos.com:8000/...`) dependen de que ese host resuelva en la red local.
+- **Aviso de conexión:** `cms/ajax/connectivity.ajax.php` (GET, cualquier usuario con sesión) comprueba con un connect TCP de 2 s el host de recepción del SRI del ambiente configurado y cachea el resultado 60 s en el temporal del sistema (`pos_sri_connectivity.json`). `connectivity.js` lo consulta cada 60 s en todas las páginas y muestra «Sin conexión con el SRI: las facturas se guardan y se enviarán automáticamente al volver la conexión» a cajeros y administradores. Nunca bloquea el render.
+- **Venta sin SRI:** el cobro termina igual; la factura queda `PENDIENTE`/`ERROR` y la reprocesa el cron del punto 17. Probado en vivo cortando el host del SRI: la venta se completó, la factura quedó en `ERROR` y, al restaurar, `reprocesar_facturas.php` la dejó `AUTORIZADO` con PDF y correo.
+
+**Cómo operar (servidor local):** PHP + MySQL en una PC del local; levantar `php -S 0.0.0.0:8000 router.php` (cms) y `:8001` (api) o Apache/Nginx; el cron `reprocesar_facturas.php` cada 5 min es obligatorio, es lo que transmite las facturas retenidas cuando vuelve la red. Si la conexión tarda en volver, el banner rojo para administradores («factura(s) sin autorizar hace más de N min») avisa de los retrasos.
+
+### Etapa 2: pendiente
+
+PWA, cola en IndexedDB, sincronización entre equipos y secuenciales por caja siguen sin hacerse (ver arriba); requieren decidir la arquitectura antes de empezar.
+
 ## LOW / operación
 
 22. `php -S` → PHP-FPM + Nginx/Apache con HTTPS. Con `php -S` usar siempre `router.php` (bloquea xml, logs, certificados, config, libs). Apache usa las reglas de `cms/.htaccess` y `api/.htaccess`; en Nginx hay que reescribirlas (`HttpGuard::DENIED_DIRS`).
