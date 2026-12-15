@@ -1,6 +1,7 @@
 <?php
 
 require_once "connection.php";
+require_once "sensitivecolumns.php";
 
 /*=============================================
 Every value that comes from the request is bound with PDO placeholders.
@@ -20,6 +21,63 @@ class GetModel{
 
 	// Test seam: optional callable($sql, $params) invoked right before execute()
 	static public $beforeExecute = null;
+
+	// Secret columns (SensitiveColumns) are hidden unless an internal caller opts in.
+	static private $trusted = false;
+
+	/*=============================================
+	Run $callback with secret columns visible (token validation, login).
+	The scope is always restored, even when the callback throws.
+	=============================================*/
+
+	static public function trusted($callback){
+
+		$previous = self::$trusted;
+		self::$trusted = true;
+
+		try{
+
+			return $callback();
+
+		}finally{
+
+			self::$trusted = $previous;
+
+		}
+
+	}
+
+	/*=============================================
+	Columns a request may read, filter by or sort by
+	=============================================*/
+
+	static private function visibleColumns($table){
+
+		$columns = self::tableColumns($table);
+
+		if($columns === null || self::$trusted){
+
+			return $columns;
+
+		}
+
+		return array_values(array_diff($columns, SensitiveColumns::forTable($table)));
+
+	}
+
+	static private function hasHiddenColumns($tables){
+
+		if(self::$trusted){ return false; }
+
+		foreach (array_keys($tables) as $table) {
+
+			if(!empty(SensitiveColumns::forTable($table))){ return true; }
+
+		}
+
+		return false;
+
+	}
 
 	static private function tableColumns($table){
 
@@ -60,6 +118,7 @@ class GetModel{
 		}
 
 		$safe = array();
+		$expand = $allowStar && self::hasHiddenColumns($tables);
 
 		foreach (explode(",", $list) as $item) {
 
@@ -67,11 +126,32 @@ class GetModel{
 
 				if(!$allowStar){ return null; }
 
+				// "*" would also return the hidden columns: list the visible ones instead
+				if($expand){
+
+					foreach ($tables as $table => $columns) {
+
+						foreach ($columns as $column) { $safe[] = $table.".".$column; }
+
+					}
+
+					continue;
+
+				}
+
 			}else if(preg_match('/^(\w+)\.(\w+|\*)$/', $item, $m)){
 
 				if(!isset($tables[$m[1]]) || ($m[2] === "*" ? !$allowStar : !in_array($m[2], $tables[$m[1]], true))){
 
 					return null;
+
+				}
+
+				if($m[2] === "*" && $expand){
+
+					foreach ($tables[$m[1]] as $column) { $safe[] = $m[1].".".$column; }
+
+					continue;
 
 				}
 
@@ -121,7 +201,7 @@ class GetModel{
 
 		foreach ($relArray as $table) {
 
-			$columns = self::tableColumns($table);
+			$columns = self::visibleColumns($table);
 
 			if($columns === null){ return null; }
 
@@ -316,7 +396,7 @@ class GetModel{
 
 	static private function single($table, $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo = null, $values = null, $mode = "none", $between1 = null, $between2 = null, $filterTo = null, $inTo = null){
 
-		$columns = self::tableColumns($table);
+		$columns = self::visibleColumns($table);
 
 		if($columns === null){ return null; }
 
@@ -411,6 +491,45 @@ class GetModel{
 	static public function getRelDataRange($rel,$type,$select,$linkTo,$between1,$between2,$orderBy,$orderMode,$startAt,$endAt, $filterTo, $inTo){
 
 		return self::related($rel, $type, $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo, null, "range", $between1, $between2, $filterTo, $inTo);
+
+	}
+
+
+	/*=============================================
+	Narrow, explicit secret lookups. These are the only routes that hand a
+	secret to an HTTP caller: each returns one column for one subject and
+	the first one also requires a live session token.
+	=============================================*/
+
+	// ChatGPT credentials of the admin that owns a valid (unexpired) token
+	static public function chatgptByToken($token){
+
+		if(!is_string($token) || $token === ""){ return null; }
+
+		return self::trusted(function() use ($token){
+
+			if(Connection::tokenValidate($token, "admins", "admin") !== "ok"){ return null; }
+
+			$rows = self::getDataFilter("admins", "chatgpt_admin", "token_admin", $token, null, null, null, null);
+
+			return empty($rows) ? null : $rows;
+
+		});
+
+	}
+
+	// Encrypted .p12 password used by the SRI signer, for one RUC
+	static public function certificatePasswordByRuc($ruc){
+
+		if(!is_string($ruc) || !preg_match('/^[0-9]{10,13}$/', $ruc)){ return null; }
+
+		return self::trusted(function() use ($ruc){
+
+			$rows = self::getDataFilter("informations", "id_information,password_certification_information", "ruc_information", $ruc, null, null, null, null);
+
+			return empty($rows) ? null : $rows;
+
+		});
 
 	}
 

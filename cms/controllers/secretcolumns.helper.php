@@ -1,0 +1,41 @@
+<?php
+
+/*=============================================
+Columns the API never returns through its generic GET endpoints
+(api/models/sensitivecolumns.php; a unit test keeps both lists equal).
+The generic dynamic forms must neither render nor write them: they no
+longer arrive in the record, so posting the empty field back would wipe a
+session token or recovery code.
+=============================================*/
+class SecretColumns{
+
+	const ALL = array(
+
+		"password_admin", "token_admin", "token_exp_admin", "scode_admin", "chatgpt_admin",
+		"password_certification_information",
+		"keys_folder"
+
+	);
+
+	// Written only through their own branch of DynamicController (hashed / encrypted, kept when blank)
+	const WRITE_ONLY = array("password_admin", "password_certification_information");
+
+	/* True for secret columns the generic form must skip entirely. */
+	static public function skipInGenericForm($column){
+
+		return in_array($column, self::ALL, true) && !in_array($column, self::WRITE_ONLY, true);
+
+	}
+
+	/* Columns of a module the generic form handles. */
+	static public function formColumns($columns){
+
+		return array_values(array_filter($columns, function($column){
+
+			return !self::skipInGenericForm($column->title_column);
+
+		}));
+
+	}
+
+}

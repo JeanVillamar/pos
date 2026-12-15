@@ -1,0 +1,194 @@
+<?php
+
+use PHPUnit\Framework\TestCase;
+
+/*=============================================
+Integration tests (real DB, read-only). The generic GET endpoints must
+never return, filter by or sort by a secret column (admin password hash,
+session token, recovery code, ChatGPT key, certificate password). Internal
+callers (token validation, login) opt in explicitly through
+GetModel::trusted().
+=============================================*/
+class GetModelSecretsTest extends TestCase
+{
+    private const SECRETS = ['password_admin', 'token_admin', 'token_exp_admin', 'scode_admin', 'chatgpt_admin'];
+
+    private string $cwd;
+
+    protected function setUp(): void
+    {
+        $this->cwd = getcwd();
+        chdir(__DIR__ . '/../../api');
+        require_once 'models/get.model.php';
+        require_once 'controllers/get.controller.php';
+        require_once 'controllers/post.controller.php';
+    }
+
+    protected function tearDown(): void
+    {
+        chdir($this->cwd);
+    }
+
+    private function assertNoSecretKeys($rows, string $label): void
+    {
+        $this->assertIsArray($rows, $label);
+        $this->assertNotEmpty($rows, $label);
+
+        foreach ($rows as $row) {
+            foreach (self::SECRETS as $secret) {
+                $this->assertArrayNotHasKey($secret, (array) $row, "$label leaks $secret");
+            }
+        }
+    }
+
+    /* ---------- responses ---------- */
+
+    public function testSelectStarOnAdminsOmitsSecrets(): void
+    {
+        $rows = GetModel::getData('admins', '*', null, null, null, null);
+
+        $this->assertNoSecretKeys($rows, 'select=*');
+        $this->assertObjectHasProperty('email_admin', $rows[0]);
+        $this->assertObjectHasProperty('id_admin', $rows[0]);
+    }
+
+    public function testSelectStarWithFilterSearchAndRangeOmitsSecrets(): void
+    {
+        $this->assertNoSecretKeys(GetModel::getDataFilter('admins', '*', 'rol_admin', 'superadmin', null, null, null, null), 'filter');
+        $this->assertNoSecretKeys(GetModel::getDataSearch('admins', '*', 'email_admin', '@', null, null, null, null), 'search');
+        $this->assertNoSecretKeys(GetModel::getDataRange('admins', '*', 'id_admin', 0, 999999, null, null, null, null, null, null), 'range');
+    }
+
+    public function testExplicitSecretSelectIsRejected(): void
+    {
+        foreach (self::SECRETS as $secret) {
+            $this->assertNull(GetModel::getData('admins', "id_admin,$secret", null, null, null, null), $secret);
+            $this->assertNull(GetModel::getData('admins', "admins.$secret", null, null, null, null), "admins.$secret");
+        }
+    }
+
+    public function testRelationsOmitSecretsForStarAndRejectExplicitSecrets(): void
+    {
+        $rows = GetModel::getRelData('admins,offices', 'admin,office', '*', null, null, null, null);
+        $this->assertNoSecretKeys($rows, 'relations *');
+
+        $rows = GetModel::getRelData('admins,offices', 'admin,office', 'admins.*,offices.id_office', null, null, null, null);
+        $this->assertNoSecretKeys($rows, 'relations admins.*');
+
+        $this->assertNull(GetModel::getRelData('admins,offices', 'admin,office', 'admins.password_admin', null, null, null, null));
+        $this->assertNull(GetModel::getRelDataFilter('admins,offices', 'admin,office', 'id_admin', 'token_admin', 'x', null, null, null, null));
+    }
+
+    /* ---------- oracles: filtering or ordering by a secret ---------- */
+
+    public function testSecretColumnsCannotBeUsedAsFilterSearchRangeOrOrder(): void
+    {
+        $this->assertNull(GetModel::getDataFilter('admins', 'id_admin', 'token_admin', 'x', null, null, null, null));
+        $this->assertNull(GetModel::getDataFilter('admins', 'id_admin', 'scode_admin', '', null, null, null, null));
+        $this->assertNull(GetModel::getDataSearch('admins', 'id_admin', 'password_admin', '$2y$', null, null, null, null));
+        $this->assertNull(GetModel::getDataRange('admins', 'id_admin', 'token_exp_admin', 0, 99999999999, null, null, null, null, null, null));
+        $this->assertNull(GetModel::getDataRange('admins', 'id_admin', 'id_admin', 0, 99999, null, null, null, null, 'chatgpt_admin', 'x'));
+        $this->assertNull(GetModel::getData('admins', 'id_admin', 'password_admin', 'ASC', null, null));
+    }
+
+    public function testOtherSensitiveTablesAreCovered(): void
+    {
+        $rows = GetModel::getData('informations', '*', null, null, null, null);
+        $this->assertNotEmpty($rows);
+        $this->assertObjectNotHasProperty('password_certification_information', $rows[0]);
+        $this->assertObjectHasProperty('ruc_information', $rows[0]);
+
+        $this->assertNull(GetModel::getData('informations', 'password_certification_information', null, null, null, null));
+        $this->assertNull(GetModel::getData('folders', 'keys_folder', null, null, null, null));
+    }
+
+    public function testNonSecretTablesStillReturnEverything(): void
+    {
+        $rows = GetModel::getData('products', '*', 'id_product', 'ASC', 0, 1);
+
+        $this->assertNotEmpty($rows);
+        $this->assertObjectHasProperty('title_product', $rows[0]);
+    }
+
+    /* ---------- trusted internal access keeps working ---------- */
+
+    public function testTrustedScopeStillSeesSecretsAndRestoresTheDefault(): void
+    {
+        $rows = GetModel::trusted(fn () => GetModel::getData('admins', '*', null, null, null, null));
+
+        $this->assertObjectHasProperty('password_admin', $rows[0]);
+        $this->assertObjectHasProperty('token_admin', $rows[0]);
+
+        $this->assertNull(GetModel::getData('admins', 'password_admin', null, null, null, null), 'scope must not leak out');
+    }
+
+    public function testTrustedScopeIsRestoredWhenTheCallbackThrows(): void
+    {
+        try {
+            GetModel::trusted(function () {
+                throw new RuntimeException('boom');
+            });
+        } catch (RuntimeException $e) {
+        }
+
+        $this->assertNull(GetModel::getData('admins', 'token_admin', null, null, null, null));
+    }
+
+    public function testTokenValidationStillFindsARealToken(): void
+    {
+        $token = GetModel::trusted(fn () => GetModel::getData('admins', 'token_admin', null, null, null, null))[0]->token_admin ?? null;
+
+        if (empty($token)) {
+            $this->markTestSkipped('no admin with a token in the test database');
+        }
+
+        $this->assertContains(Connection::tokenValidate($token, 'admins', 'admin'), ['ok', 'expired']);
+        $this->assertSame('no-auth', Connection::tokenValidate('definitely-not-a-token', 'admins', 'admin'));
+    }
+
+    /* ---------- narrow, explicit secret lookups ---------- */
+
+    public function testChatgptKeyRequiresAValidToken(): void
+    {
+        $this->assertNull(GetModel::chatgptByToken('definitely-not-a-token'));
+        $this->assertNull(GetModel::chatgptByToken(''));
+    }
+
+    public function testCertificatePasswordLookupIsLimitedToOneColumnForARuc(): void
+    {
+        $ruc = GetModel::getData('informations', 'ruc_information', null, null, null, null)[0]->ruc_information;
+
+        $rows = GetModel::certificatePasswordByRuc($ruc);
+
+        $this->assertNotEmpty($rows);
+        $this->assertSame(['id_information', 'password_certification_information'], array_keys((array) $rows[0]));
+
+        $this->assertNull(GetModel::certificatePasswordByRuc("1' OR '1'='1"));
+        $this->assertNull(GetModel::certificatePasswordByRuc(''));
+    }
+
+    /* ---------- login/register responses ---------- */
+
+    public function testPostResponsesStripEverySecretExceptTheSessionToken(): void
+    {
+        $row = (object) [
+            'id_admin' => 1,
+            'password_admin' => 'hash',
+            'scode_admin' => '123456',
+            'chatgpt_admin' => '{"token":"sk-x"}',
+            'token_admin' => 'jwt',
+            'token_exp_admin' => '999',
+        ];
+
+        ob_start();
+        (new PostController())->fncResponse([$row], null, 'admin');
+        $json = json_decode(ob_get_clean(), true);
+
+        $result = $json['results'][0];
+        $this->assertArrayNotHasKey('password_admin', $result);
+        $this->assertArrayNotHasKey('scode_admin', $result);
+        $this->assertArrayNotHasKey('chatgpt_admin', $result);
+        $this->assertSame('jwt', $result['token_admin']);
+        $this->assertSame('999', $result['token_exp_admin']);
+    }
+}

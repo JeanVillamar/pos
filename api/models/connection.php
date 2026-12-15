@@ -169,7 +169,11 @@ class Connection{
 		/*=============================================
 		Traemos el usuario de acuerdo al token
 		=============================================*/
-		$user = GetModel::getDataFilter($table, "token_exp_".$suffix, "token_".$suffix, $token, null,null,null,null);
+		$user = GetModel::trusted(function() use ($table, $suffix, $token){
+
+			return GetModel::getDataFilter($table, "token_exp_".$suffix, "token_".$suffix, $token, null,null,null,null);
+
+		});
 		
 		if(!empty($user)){
 

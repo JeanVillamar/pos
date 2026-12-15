@@ -109,6 +109,32 @@ class GetController{
 	}
 
 	/*=============================================
+	Narrow secret lookups (the generic GET endpoints never return secrets):
+	  admins?secret=chatgpt&token=<session token>
+	  informations?secret=certificate&ruc=<13 digit RUC>
+	=============================================*/
+
+	static public function getSecret($table, $query){
+
+		$kind = $query["secret"] ?? "";
+		$response = null;
+
+		if($table === "admins" && $kind === "chatgpt"){
+
+			$response = GetModel::chatgptByToken($query["token"] ?? "");
+
+		}else if($table === "informations" && $kind === "certificate"){
+
+			$response = GetModel::certificatePasswordByRuc($query["ruc"] ?? "");
+
+		}
+
+		$return = new GetController();
+		$return -> fncResponse($response);
+
+	}
+
+	/*=============================================
 	Respuestas del controlador
 	=============================================*/
 

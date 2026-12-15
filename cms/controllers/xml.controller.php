@@ -504,6 +504,18 @@ class xmlController
         }
 
         $info = $response->results[0];
+
+        // The generic GET never returns the (encrypted) .p12 password: it has its own narrow route
+        $secreto = CurlController::request(
+            "informations?secret=certificate&ruc=" . urlencode($ruc),
+            "GET",
+            array()
+        );
+
+        if ($secreto && isset($secreto->status) && $secreto->status == 200 && !empty($secreto->results[0]->password_certification_information)) {
+            $info->password_certification_information = $secreto->results[0]->password_certification_information;
+        }
+
         $certificado = $this->primerValor($info, array(
             "certification_information",
             "certificate_information",

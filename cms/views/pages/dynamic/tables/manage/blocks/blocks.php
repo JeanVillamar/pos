@@ -1,3 +1,13 @@
+<?php
+
+// Secret columns are not part of the record the API returns: do not render a field for them
+if(SecretColumns::skipInGenericForm($module->columns[$i]->title_column)){
+
+	return;
+
+}
+
+?>
 <div class="card rounded border-0 shadow mb-3 pb-3">
 	
 	<div class="card-body">

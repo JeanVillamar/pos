@@ -121,7 +121,8 @@ class DynamicFormsController{
 			Traer info del administrador
 			=============================================*/
 
-			$url = "admins?linkTo=token_admin&equalTo=".$this->token."&select=chatgpt_admin";
+			// The generic GET never returns secrets: the ChatGPT key has its own narrow route
+			$url = "admins?secret=chatgpt&token=".rawurlencode($this->token);
 			$method = "GET";
 			$fields = array();
 

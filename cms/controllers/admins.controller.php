@@ -273,7 +273,7 @@ class AdminsController{
 			Validar admin
 			=============================================*/
 
-			$url = "admins?linkTo=id_admin&equalTo=".base64_decode($_POST["id_admin"])."&select=id_admin,password_admin,rol_admin";
+			$url = "admins?linkTo=id_admin&equalTo=".base64_decode($_POST["id_admin"])."&select=id_admin,rol_admin";
 			$method = "GET";
 			$fields = array();
 
@@ -285,6 +285,10 @@ class AdminsController{
 				Si hay cambio de contraseña
 				=============================================*/
 
+				// Blank means "keep the current password": the hash is not readable through
+				// the API any more, so the field is simply not sent.
+				$passwordField = "";
+
 				if(!empty($_POST["password_admin"])){
 
 					if(!pos_password_is_hashable($_POST["password_admin"])){
@@ -294,11 +298,8 @@ class AdminsController{
 					}
 
 					$crypt = password_hash($_POST["password_admin"], PASSWORD_DEFAULT);
+					$passwordField = "&password_admin=".urlencode($crypt);
 
-				}else{
-
-					$crypt = $admin->results[0]->password_admin;
-					
 				}
 
 				/*=============================================
@@ -310,11 +311,11 @@ class AdminsController{
 
 				if($admin->results[0]->rol_admin == "superadmin"){
 
-					$fields = "email_admin=".$_POST["email_admin"]."&password_admin=".urlencode($crypt)."&title_admin=".$_POST["title_admin"]."&symbol_admin=".$_POST["symbol_admin"]."&font_admin=".urlencode($_POST["font_admin"])."&color_admin=".$_POST["color_admin"]."&back_admin=".$_POST["back_admin"];
+					$fields = "email_admin=".$_POST["email_admin"].$passwordField."&title_admin=".$_POST["title_admin"]."&symbol_admin=".$_POST["symbol_admin"]."&font_admin=".urlencode($_POST["font_admin"])."&color_admin=".$_POST["color_admin"]."&back_admin=".$_POST["back_admin"];
 
 				}else{
 
-					$fields = "email_admin=".$_POST["email_admin"]."&password_admin=".urlencode($crypt);
+					$fields = "email_admin=".$_POST["email_admin"].$passwordField;
 				}
 
 				$updateAdmin = CurlController::request($url,$method,$fields);
