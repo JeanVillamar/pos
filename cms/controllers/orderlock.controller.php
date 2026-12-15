@@ -48,12 +48,26 @@ class OrderLock
 			return null;
 		}
 
+		return self::acquireNamed('order-' . $id, $timeoutSeconds, $dir);
+	}
+
+	/**
+	 * Same lock for an arbitrary key (e.g. "stock-31" to serialize the stock
+	 * rebuild of one product). Only [A-Za-z0-9_-] names are accepted so a key
+	 * can never escape the lock directory.
+	 */
+	public static function acquireNamed(string $name, float $timeoutSeconds = 5.0, ?string $dir = null)
+	{
+		if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/', $name)) {
+			return null;
+		}
+
 		$dir = $dir ?? sys_get_temp_dir() . '/pos-locks';
 		if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
 			return null;
 		}
 
-		$file = $dir . '/order-' . $id . '.lock';
+		$file = $dir . '/' . $name . '.lock';
 		$handle = @fopen($file, 'c');
 		if ($handle === false) {
 			return null;

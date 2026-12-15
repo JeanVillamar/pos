@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/apiclient.controller.php';
 require_once __DIR__ . '/creditnote.controller.php';
+require_once __DIR__ . '/orderlock.controller.php';
 
 /*=============================================
 Stock bookkeeping for credit notes.
@@ -43,14 +44,57 @@ class CreditStock
 	}
 
 	/*=============================================
-	Credited quantity of a product, from the API
+	Sum of one column over an API response. 404 is the API's "no rows" answer
+	(a confirmed empty result = 0); any other non-200 status is a failed read
+	and returns null so it is never mistaken for zero.
 	=============================================*/
-	public static function creditedQuantity($idProduct): int
+	public static function aggregate($response, string $column): ?int
+	{
+		$status = (int)($response->status ?? 0);
+
+		if ($status === 404) {
+			return 0;
+		}
+
+		if ($status !== 200 || !is_array($response->results ?? null)) {
+			return null;
+		}
+
+		$total = 0;
+
+		foreach ($response->results as $row) {
+			$total += (int)($row->{$column} ?? 0);
+		}
+
+		return $total;
+	}
+
+	/*=============================================
+	stock from the three reads, or null when any of them failed
+	=============================================*/
+	public static function combine(?int $purchased, ?int $sold, ?int $credited): ?int
+	{
+		if ($purchased === null || $sold === null || $credited === null) {
+			return null;
+		}
+
+		return self::stock($purchased, $sold, $credited);
+	}
+
+	/*=============================================
+	Credited quantity of a product, from the API. Null when the credit history
+	could not be read completely (items or a parent note lookup failed).
+	=============================================*/
+	public static function creditedQuantity($idProduct): ?int
 	{
 		$items = ApiClient::get("credit_items?linkTo=id_product_credit_item&equalTo=" . (int)$idProduct . "&select=qty_credit_item,id_credit_note_credit_item");
 
-		if ($items->status !== 200 || empty($items->results)) {
+		if ((int)$items->status === 404) {
 			return 0;
+		}
+
+		if ((int)$items->status !== 200 || !is_array($items->results)) {
+			return null;
 		}
 
 		$notes = array();
@@ -59,12 +103,19 @@ class CreditStock
 		foreach ($items->results as $item) {
 			$id = (int)$item->id_credit_note_credit_item;
 
-			if (!isset($notes[$id])) {
+			if (!array_key_exists($id, $notes)) {
 				$note = ApiClient::get("credit_notes?linkTo=id_credit_note&equalTo=" . $id . "&select=status_credit_note,last_error_credit_note");
-				$notes[$id] = ($note->status === 200 && !empty($note->results)) ? $note->results[0] : null;
+
+				if ((int)$note->status === 200 && !empty($note->results)) {
+					$notes[$id] = $note->results[0];
+				} elseif ((int)$note->status === 404) {
+					$notes[$id] = false; // orphan item: the note does not exist
+				} else {
+					return null;
+				}
 			}
 
-			if ($notes[$id] === null) {
+			if ($notes[$id] === false) {
 				continue;
 			}
 
@@ -78,38 +129,51 @@ class CreditStock
 		return self::countedQuantity($rows);
 	}
 
-	private static function sum($url, $column): int
+	/*=============================================
+	Stock of a product from purchases, sales and credits; null if any read failed
+	=============================================*/
+	public static function compute($idProduct): ?int
 	{
-		$response = ApiClient::get($url);
-		$total = 0;
+		$id = (int)$idProduct;
 
-		if ($response->status === 200) {
-			foreach ($response->results as $row) {
-				$total += (int)$row->{$column};
-			}
-		}
-
-		return $total;
+		return self::combine(
+			self::aggregate(ApiClient::get("purchases?linkTo=id_product_purchase&equalTo=" . $id . "&select=qty_purchase"), "qty_purchase"),
+			self::aggregate(ApiClient::get("sales?linkTo=id_product_sale&equalTo=" . $id . "&select=qty_sale"), "qty_sale"),
+			self::creditedQuantity($id)
+		);
 	}
 
 	/*=============================================
-	Recompute and store stock_product of one product (no session needed)
+	Recompute and store stock_product of one product (no session needed).
+	The reads and the write run under a per-product lock (shared with the
+	stock rebuild in cms/ajax/stock.ajax.php) so two concurrent returns cannot
+	overwrite each other with a stale value. Nothing is written when any read
+	fails.
 	=============================================*/
 	public static function refresh($idProduct): bool
 	{
 		$id = (int)$idProduct;
 
-		$stock = self::stock(
-			self::sum("purchases?linkTo=id_product_purchase&equalTo=" . $id . "&select=qty_purchase", "qty_purchase"),
-			self::sum("sales?linkTo=id_product_sale&equalTo=" . $id . "&select=qty_sale", "qty_sale"),
-			self::creditedQuantity($id)
-		);
+		$lock = OrderLock::acquireNamed('stock-' . $id, 10.0);
+		if ($lock === null) {
+			return false;
+		}
 
-		$response = ApiClient::put(
-			"products?id=" . $id . "&nameId=id_product&token=no&except=id_product",
-			array("stock_product" => $stock)
-		);
+		try {
+			$stock = self::compute($id);
 
-		return $response->status === 200;
+			if ($stock === null) {
+				return false;
+			}
+
+			$response = ApiClient::put(
+				"products?id=" . $id . "&nameId=id_product&token=no&except=id_product",
+				array("stock_product" => $stock)
+			);
+
+			return (int)$response->status === 200;
+		} finally {
+			OrderLock::release($lock);
+		}
 	}
 }
