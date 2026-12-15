@@ -65,10 +65,11 @@ $config = file_exists(__DIR__ . "/../config/facturacion.config.php") ? require _
 $politica = InvoiceRetry::settings($config);
 $ahora = time();
 
-// Keep the cashier's connectivity notice fresh (cheap: one short TCP connect, already a CLI)
+// Keep the cashier's connectivity notice fresh in a separate background probe: a slow DNS
+// lookup must never hold this run's global lock or delay the retry queue.
 if ($manual === null && !$dryRun) {
 	require_once __DIR__ . "/../controllers/sriconnectivity.controller.php";
-	SriConnectivity::runLocked($config, SriConnectivity::cacheFile(), SriConnectivity::lockFile(), $ahora);
+	SriConnectivity::launchProbe();
 }
 
 // Columns read per document, written with the invoices names and translated to each table

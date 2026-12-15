@@ -127,9 +127,16 @@ class SriConnectivity
 		return "Sin conexión con el SRI: las facturas se guardan y se reenvían automáticamente al volver la conexión (hasta " . $hours . " h; después, un administrador debe usar «Reenviar al SRI»)";
 	}
 
+	// Cache and lock live in the installation's own runtime directory (xml/logs: web-user
+	// writable, denied over HTTP), never in a shared temp directory other local users can claim.
+	public static function runtimeDir(): string
+	{
+		return __DIR__ . "/../xml/logs";
+	}
+
 	public static function lockFile(): string
 	{
-		return sys_get_temp_dir() . "/pos_sri_connectivity.lock";
+		return self::runtimeDir() . "/sri_connectivity.lock";
 	}
 
 	/** Fire-and-forget CLI probe, same background pattern as SriWorker. */
@@ -149,6 +156,6 @@ class SriConnectivity
 
 	public static function cacheFile(): string
 	{
-		return sys_get_temp_dir() . "/pos_sri_connectivity.json";
+		return self::runtimeDir() . "/sri_connectivity.json";
 	}
 }
