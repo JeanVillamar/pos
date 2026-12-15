@@ -32,7 +32,8 @@ class CheckoutGuardTest extends TestCase
 
     public function testRealPriceChangeBeyondRoundingDriftIsRejected(): void
     {
-        $this->assertNull(CheckoutGuard::mismatch('7', '137.97', 7, 138.0));
+        $this->assertNull(CheckoutGuard::mismatch('7', '137.99', 7, 138.0));
+        $this->assertNotNull(CheckoutGuard::mismatch('7', '137.97', 7, 138.0));
         $this->assertNotNull(CheckoutGuard::mismatch('7', '137.90', 7, 138.0));
     }
 

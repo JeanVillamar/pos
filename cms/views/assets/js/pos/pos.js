@@ -531,10 +531,12 @@ function changeQuantity(key) {
 
   //var pricePurchase =   Number($(".pricePurchase_"+key).attr("originalPricePurchase")) * $(".showQuantity_"+key).val() - (Number($(".pricePurchase_"+key).attr("originalPricePurchase"))*$(".showQuantity_"+key).val()*(discount/100));
   //se aplicó factor común para simplificar el código
-  var pricePurchase =
-    $(".showQuantity_" + key).val() *
-    Number($(".pricePurchase_" + key).attr("originalPricePurchase")) *
-    (1 - discount / 100);
+  // rounded to cents per line, like the server (posmoney.js)
+  var pricePurchase = posLineSubtotal(
+    Number($(".pricePurchase_" + key).attr("originalPricePurchase")),
+    $(".showQuantity_" + key).val(),
+    discount
+  );
   //console.log(pricePurchase);
   $(".pricePurchase_" + key).attr("pricePurchase", pricePurchase);
   $(".pricePurchase_" + key).html(money(pricePurchase.toFixed(2)));
@@ -728,13 +730,23 @@ function calculateProducts(){
 	=============================================*/
 
 	var pricePurchase = $(".pricePurchase");
-	var totalPricePurchase = 0;
 
-	pricePurchase.each((i)=>{
+	// Subtotal and tax are rounded per line exactly like the server (posmoney.js), so the
+	// total shown here is the one checkout recomputes
+	var orderLines = [];
 
-		totalPricePurchase += Number($(pricePurchase[i]).attr("pricePurchase"));
-	
+	$(".deleteSale").each((i)=>{
+
+		orderLines.push({
+			price: Number($(pricePurchase[i]).attr("originalPricePurchase")),
+			qty: Number($(showQuantity[i]).val()),
+			discount: Number($(".deleteSale").eq(i).attr("discountSale")),
+			taxRate: Number($(".deleteSale").eq(i).attr("taxSale"))
+		});
 	})
+
+	var orderTotals = posOrderTotals(orderLines);
+	var totalPricePurchase = orderTotals.subtotal;
 
 	/*=============================================
 	Subtotal
@@ -750,28 +762,14 @@ function calculateProducts(){
 	var deleteSale = $(".deleteSale"); //boton de eliminar producto para poder recorrer cada elemento de la lista
 	var calculateDiscount = 0;
 	var totalPriceDiscount = 0;
-	var calculateTax = 0;
-	var totalPriceTax = 0;
+	var totalPriceTax = orderTotals.tax;
 
 	deleteSale.each((i)=>{
 
 		// calculateDiscount = Number($(pricePurchase[i]).attr("pricePurchase")) * (Number($(deleteSale[i]).attr("discountSale"))/100);
     calculateDiscount = Number($(pricePurchase[i]).attr("originalPricePurchase")) * (Number($(deleteSale[i]).attr("discountSale"))/100) * Number($(showQuantity[i]).val());
 		totalPriceDiscount += calculateDiscount;
-    
-		if(Number($(deleteSale[i]).attr("discountSale")) > 0){
 
-			calculateTax = (Number($(pricePurchase[i]).attr("pricePurchase"))) * (Number($(deleteSale[i]).attr("taxSale"))/100);
-      
-
-		}else{
-
-			calculateTax = Number($(pricePurchase[i]).attr("pricePurchase")) * (Number($(deleteSale[i]).attr("taxSale"))/100);
-		}
-
-		
-		totalPriceTax += calculateTax;
-    
 	})
 
 

@@ -7,9 +7,9 @@ or the recomputed total differ, checkout stops and asks for a refresh.
 =============================================*/
 class CheckoutGuard
 {
-	// The browser sums unrounded line taxes, the server rounds per line: a few cents of
-	// drift is rounding, anything larger is a real price change
-	const TOTAL_TOLERANCE = 0.05;
+	// The browser rounds per line exactly like the server (posmoney.js), so the totals
+	// agree to the cent: the tolerance only absorbs float noise in the submitted string
+	const TOTAL_TOLERANCE = 0.01;
 
 	/**
 	 * @param mixed $shownClient client id selected in the browser
@@ -22,7 +22,7 @@ class CheckoutGuard
 			return "El cliente seleccionado no coincide con el de la orden. Recargue la página e intente de nuevo.";
 		}
 
-		if (!is_numeric($shownTotal) || abs((float)$shownTotal - $serverTotal) > self::TOTAL_TOLERANCE) {
+		if (!is_numeric($shownTotal) || abs((float)$shownTotal - $serverTotal) > self::TOTAL_TOLERANCE + 1e-9) {
 			return "El total de la orden cambió (ahora " . number_format($serverTotal, 2, ".", "") . "). Recargue la página y confirme el nuevo monto.";
 		}
 
