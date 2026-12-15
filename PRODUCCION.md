@@ -128,3 +128,15 @@ Propuesta por etapas:
 4. Programar el reprocesador con el usuario del servidor web (punto 17).
 5. Reversión: no volver a una versión anterior del binario una vez existan notas de crédito (numeración y stock). Antes de revertir, detener la emisión y dejar que el reprocesador termine las notas pendientes y sus efectos (`effects_pending_credit_note = 1`).
 6. Si un código antiguo reconstruyó el stock (compras − ventas), volver a correr la reconstrucción con créditos desde Productos.
+
+## Pendientes tras PR #4
+
+Hallazgos de revisión aplazados a propósito (no bloquean el PR):
+
+- Cambio de impuesto del catálogo entre el checkout y la generación de la factura: guardar una instantánea de los impuestos en el checkout.
+- Nota de crédito: la obligación de refrescar stock debe persistirse junto con la publicación (hoy solo se marca si el resultado es incierto).
+- Los ítems de nota de crédito en estado CREANDO deben contarse en las reconstrucciones de stock.
+- Reparto de centavos entre notas de crédito parciales (hoy cada una redondea por separado).
+- Coordinación con el cierre de caja (ventas en curso durante el cierre).
+- Seguimiento del estado de entrega (correo/PDF) después de la autorización del SRI.
+- Pruebas del POS en navegador (hoy solo se prueba posmoney.js vía node).

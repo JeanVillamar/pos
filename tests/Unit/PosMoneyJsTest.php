@@ -56,6 +56,47 @@ class PosMoneyJsTest extends TestCase
         ]);
     }
 
+    public function testDiscountedLinesRoundHalfUpOnExactDecimalsOnBothSides(): void
+    {
+        // 235.70 x 3 at 25% off = 530.325 exactly -> 530.33 per line; float rounding gave 1060.64 on PHP 8.4
+        $lines = array_fill(0, 2, ['price' => 235.70, 'qty' => 3, 'discount' => 25, 'taxRate' => 0]);
+
+        $this->assertSameAsServer($lines);
+        $this->assertEqualsWithDelta(1060.66, pos_calculate_order($lines)['total'], 0.0001);
+        $this->assertEqualsWithDelta(1060.66, $this->jsTotals($lines)['total'], 0.0001);
+    }
+
+    public function testSeededRandomLinesMatchTheServerToTheCent(): void
+    {
+        mt_srand(20260715);
+        $rates = [0, 12, 15];
+        $discounts = [0, 5, 10, 12.5, 15, 25, 33, 50];
+        $lines = [];
+
+        for ($i = 0; $i < 500; $i++) {
+            $lines[] = [
+                'price' => mt_rand(1, 999999) / 100,
+                'qty' => mt_rand(1, 40),
+                'discount' => $discounts[mt_rand(0, count($discounts) - 1)],
+                'taxRate' => $rates[mt_rand(0, 2)],
+            ];
+        }
+
+        // one call per 5 lines so a mismatch pinpoints a small order
+        foreach (array_chunk($lines, 5) as $chunk) {
+            $server = pos_calculate_order($chunk);
+            $js = $this->jsTotals($chunk);
+
+            $this->assertEqualsWithDelta($server['subtotal'], $js['subtotal'], 0.0001, json_encode($chunk));
+            $this->assertEqualsWithDelta($server['tax'], $js['tax'], 0.0001, json_encode($chunk));
+            $this->assertEqualsWithDelta($server['total'], $js['total'], 0.0001, json_encode($chunk));
+            foreach ($chunk as $i => $_) {
+                $this->assertEqualsWithDelta($server['lines'][$i]['subtotal'], $js['lines'][$i]['subtotal'], 0.0001);
+                $this->assertEqualsWithDelta($server['lines'][$i]['tax'], $js['lines'][$i]['tax'], 0.0001);
+            }
+        }
+    }
+
     public function testServerTotalOfThirtyCheapLinesPassesTheTightCheckoutGuard(): void
     {
         require_once __DIR__ . '/../../cms/controllers/checkoutguard.controller.php';

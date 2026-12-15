@@ -180,7 +180,7 @@ class PosController{
 
 								</div>';
 
-								$url = "purchases?linkTo=id_product_purchase&equalTo=".$value->id_product."&select=price_purchase";
+								$url = OrderTotals::pricingUrl($value->id_product); // latest purchase, same rule as checkout
 
 								$price = CurlController::request($url,$method,$fields);
 

@@ -21,7 +21,72 @@ function pos_invoice_lookup_is_conclusive($status): bool
  */
 function pos_discounted_subtotal($price, $qty, $discountPercent): float
 {
-	return round((float)$price * (float)$qty * (1 - (float)$discountPercent / 100), 2);
+	return pos_cents_discounted_subtotal($price, $qty, $discountPercent) / 100.0;
+}
+
+/*=============================================
+Money policy (version independent, mirrored by cms/views/assets/js/pos/posmoney.js):
+every amount is computed in INTEGER arithmetic and rounded half-up once, so PHP
+round() / JS Math.round float quirks (and the PHP 8.4 rounding changes) can never
+make browser and server disagree by a cent. Inputs are fixed-point:
+price = integer 1/10000 units, percentages = integer basis points (1/100 %),
+quantity = whole number.
+=============================================*/
+
+/** Integer division rounded half-up for a non-negative numerator. */
+function pos_div_half_up(int $numerator, int $denominator): int
+{
+	return intdiv(2 * $numerator + $denominator, 2 * $denominator);
+}
+
+/** A decimal amount as integer 1/10000 units (price), or basis points (percent, scale 100). */
+function pos_fixed($value, int $scale): int
+{
+	$scaled = (float)$value * $scale;
+	$units = (int)floor(abs($scaled) + 0.5); // plain floor, not round(): no version-dependent pre-rounding
+
+	return $scaled < 0 ? -$units : $units;
+}
+
+/**
+ * Line subtotal after discount, in cents:
+ * round_half_up(price * qty * (100 - discount%) / 100 * 100).
+ */
+function pos_cents_discounted_subtotal($price, $qty, $discountPercent): int
+{
+	$priceUnits = pos_fixed($price, 10000);
+	$qty = (int)floor((float)$qty + 0.5);
+	$factor = 10000 - pos_fixed($discountPercent, 100);
+
+	if ($priceUnits <= 0 || $qty <= 0 || $factor <= 0) {
+		return 0;
+	}
+
+	// cents = priceUnits/10000 * qty * factor/10000 * 100
+	return pos_div_half_up($priceUnits * $qty * $factor, 1000000);
+}
+
+/** Line VAT in cents: round_half_up(subtotalCents * rate%). */
+function pos_cents_line_tax(int $subtotalCents, $taxRate): int
+{
+	$rateBp = pos_fixed($taxRate, 100);
+
+	return $subtotalCents <= 0 || $rateBp <= 0 ? 0 : pos_div_half_up($subtotalCents * $rateBp, 10000);
+}
+
+/**
+ * Line discount in cents, derived from the discounted subtotal like
+ * xml.controller.php: subtotal * d / (100 - d), half-up.
+ */
+function pos_cents_line_discount(int $subtotalCents, $discountPercent): int
+{
+	$bp = pos_fixed($discountPercent, 100);
+
+	if ($bp <= 0 || $bp >= 10000 || $subtotalCents <= 0) {
+		return 0;
+	}
+
+	return pos_div_half_up($subtotalCents * $bp, 10000 - $bp);
 }
 
 /**
@@ -93,7 +158,7 @@ function pos_tax_rate($taxProduct): float
  */
 function pos_line_tax($subtotal, $taxRate): float
 {
-	return round((float)$subtotal * ((float)$taxRate / 100), 2);
+	return pos_cents_line_tax(pos_fixed($subtotal, 100), $taxRate) / 100.0;
 }
 
 /**
@@ -119,16 +184,11 @@ function pos_valid_qty($value): ?int
  */
 function pos_line_discount($subtotal, $qty, $discountPercent): float
 {
-	$qty = (float)$qty;
-	$discountPercent = (float)$discountPercent;
-
-	if ($discountPercent <= 0 || $discountPercent >= 100 || $qty <= 0) {
+	if ((float)$qty <= 0) {
 		return 0.0;
 	}
 
-	$unit = ((float)$subtotal / $qty * 100) / (100 - $discountPercent);
-
-	return round($unit * $qty * ($discountPercent / 100), 2);
+	return pos_cents_line_discount(pos_fixed($subtotal, 100), $discountPercent) / 100.0;
 }
 
 /**
@@ -149,18 +209,16 @@ function pos_calculate_order(array $lines): array
 	foreach ($lines as $line) {
 		$qty = (float)$line['qty'];
 		$discountPercent = (float)$line['discount'];
-		$subtotal = pos_discounted_subtotal($line['price'], $qty, $discountPercent);
 
-		$discount = pos_line_discount($subtotal, $qty, $discountPercent);
+		$subtotalCents = pos_cents_discounted_subtotal($line['price'], $qty, $discountPercent);
+		$discountCents = $qty > 0 ? pos_cents_line_discount($subtotalCents, $discountPercent) : 0;
+		$taxCents = pos_cents_line_tax($subtotalCents, $line['taxRate']);
 
-		$tax = pos_line_tax($subtotal, $line['taxRate']);
+		$out[] = ['subtotal' => $subtotalCents / 100.0, 'discount' => $discountCents / 100.0, 'tax' => $taxCents / 100.0];
 
-		$out[] = ['subtotal' => $subtotal, 'discount' => $discount, 'tax' => $tax];
-
-		// Integer cents: no float drift when summing many lines
-		$sumSubtotal += (int)round($subtotal * 100);
-		$sumDiscount += (int)round($discount * 100);
-		$sumTax += (int)round($tax * 100);
+		$sumSubtotal += $subtotalCents;
+		$sumDiscount += $discountCents;
+		$sumTax += $taxCents;
 	}
 
 	return [
@@ -234,8 +292,8 @@ function pos_tax_groups(array $lines): array
 		}
 
 		// Integer cents: no float drift when summing many lines
-		$groups[$key]['base'] += (int)round((float)$line['subtotal'] * 100);
-		$groups[$key]['valor'] += (int)round(pos_line_tax($line['subtotal'], $iva['tarifa']) * 100);
+		$groups[$key]['base'] += pos_fixed($line['subtotal'], 100);
+		$groups[$key]['valor'] += pos_cents_line_tax(pos_fixed($line['subtotal'], 100), $iva['tarifa']);
 	}
 
 	ksort($groups, SORT_NUMERIC);
