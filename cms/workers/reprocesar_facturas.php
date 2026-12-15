@@ -154,6 +154,18 @@ foreach ($manual !== null ? array($manualTipo) : array(SriDocument::INVOICE, Sri
 	}
 }
 
+/*=============================================
+Credit-note stock/cash effects an earlier run could not finish
+=============================================*/
+if ($manual === null) {
+	require_once facturaRutaCms() . "/controllers/creditnoteservice.controller.php";
+	$efectos = CreditNoteService::finishPendingEffects($dryRun);
+
+	if ($efectos["found"] > 0) {
+		salida(($dryRun ? "[dry-run] " : "") . "Efectos de notas de crédito pendientes: " . $efectos["found"] . ", completados: " . $efectos["finished"] . ".");
+	}
+}
+
 if ($manual !== null && !$encontrado) {
 	salida("No existe el comprobante " . $manual . ".");
 	exit(1);

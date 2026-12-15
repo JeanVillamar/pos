@@ -68,4 +68,20 @@ final class CreditNoteEffectsTest extends TestCase
         $this->assertNull(CreditStock::combine(10, null, 2));
         $this->assertNull(CreditStock::combine(10, 5, null));
     }
+
+    public function testPendingEffectsAreFinishedAccordingToTheNoteStatus(): void
+    {
+        // a rejected note gives its stock and cash back, any other one just refreshes the stock
+        $this->assertSame('reverse', CreditNoteService::pendingEffectsAction((object)['status_credit_note' => 'NO AUTORIZADO', 'last_error_credit_note' => '']));
+        $this->assertSame('reverse', CreditNoteService::pendingEffectsAction((object)['status_credit_note' => 'DEVUELTA', 'last_error_credit_note' => '35 ARCHIVO NO CUMPLE ESTRUCTURA XML']));
+        $this->assertSame('refresh', CreditNoteService::pendingEffectsAction((object)['status_credit_note' => 'AUTORIZADO', 'last_error_credit_note' => '']));
+        $this->assertSame('refresh', CreditNoteService::pendingEffectsAction((object)['status_credit_note' => 'PENDIENTE', 'last_error_credit_note' => null]));
+    }
+
+    public function testIncompleteCreationIsMarkedAsRejectedSoItNeverCounts(): void
+    {
+        $fields = CreditNoteService::incompleteCreationFields();
+
+        $this->assertTrue(CreditNote::isRejected($fields['status_credit_note'], $fields['last_error_credit_note']));
+    }
 }

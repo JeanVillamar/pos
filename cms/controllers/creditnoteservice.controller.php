@@ -38,6 +38,38 @@ class CreditNoteService
 		return "Nota de crédito " . $creditNoteNumber . " (factura " . $invoiceNumber . ")";
 	}
 
+	/*=============================================
+	Rejected notes give stock and cash back; any other one only needs its
+	stock cache refreshed
+	=============================================*/
+	public static function pendingEffectsAction($note): string
+	{
+		return CreditNote::isRejected($note->status_credit_note ?? "", $note->last_error_credit_note ?? "") ? "reverse" : "refresh";
+	}
+
+	/*=============================================
+	A note whose creation could not be undone completely is marked as rejected
+	(it never reached the SRI), so its leftover items stop counting against the
+	invoice and in the stock formula, and nothing is retried against it.
+	=============================================*/
+	public static function incompleteCreationFields(): array
+	{
+		return array(
+			"status_credit_note"     => "NO AUTORIZADO",
+			"last_error_credit_note" => "CREACION_INCOMPLETA: la creación falló y no se pudo deshacer por completo"
+		);
+	}
+
+	private static function setEffectsPending(int $idNote, bool $pending): bool
+	{
+		$response = ApiClient::put(
+			"credit_notes?id=" . $idNote . "&nameId=id_credit_note&token=no&except=id_credit_note",
+			array("effects_pending_credit_note" => $pending ? 1 : 0)
+		);
+
+		return $response->status === 200;
+	}
+
 	private static function result(int $status, bool $ok, string $message, array $data = array()): array
 	{
 		return array("status" => $status, "ok" => $ok, "message" => $message, "data" => $data);
@@ -442,14 +474,28 @@ class CreditNoteService
 			$link = ApiClient::put("credit_notes?id=" . $idNote . "&nameId=id_credit_note&token=no&except=id_credit_note", array("id_bill_credit_note" => $idBill));
 
 			if ($link->status !== 200) {
-				ApiClient::delete("bills?id=" . $idBill . "&nameId=id_bill&token=no&except=id_bill");
+				$billDeleted = ApiClient::delete("bills?id=" . $idBill . "&nameId=id_bill&token=no&except=id_bill");
+
+				if ($billDeleted->status !== 200) {
+					// The egreso stays without a note pointing at it: leave a trace for the cashier
+					error_log("credit note " . $idNote . ": egreso " . $idBill . " could not be deleted after a failed link; remove it manually from bills");
+				}
+
 				$undo();
 				return self::result(500, false, "No se pudo vincular el egreso de caja con la nota de crédito");
 			}
 		}
 
+		$stockDone = true;
+
 		foreach (array_unique(array_column($plan["lines"], "id_product")) as $idProduct) {
-			CreditStock::refresh($idProduct);
+			$stockDone = CreditStock::refresh($idProduct) && $stockDone;
+		}
+
+		// The note and the refund exist: an unfinished stock refresh is recorded and
+		// finished by the reprocessor (finishPendingEffects), never by re-creating the note
+		if (!$stockDone && !self::setEffectsPending($idNote, true)) {
+			error_log("credit note " . $idNote . ": stock refresh failed and could not be flagged; run the stock rebuild");
 		}
 
 		$emailCliente = (string)($client->results[0]->email_client ?? "");
@@ -465,17 +511,39 @@ class CreditNoteService
 		));
 	}
 
-	private static function deleteNote(int $idNote): void
+	/*=============================================
+	Compensation of a creation that failed halfway. Every lookup and deletion
+	is checked; if the cleanup cannot finish, the note is marked as rejected
+	(incompleteCreationFields) so what is left never counts.
+	=============================================*/
+	private static function deleteNote(int $idNote): bool
 	{
+		$clean = true;
 		$items = ApiClient::get("credit_items?linkTo=id_credit_note_credit_item&equalTo=" . $idNote . "&select=id_credit_item");
 
 		if ($items->status === 200) {
 			foreach ($items->results as $item) {
-				ApiClient::delete("credit_items?id=" . (int)$item->id_credit_item . "&nameId=id_credit_item&token=no&except=id_credit_item");
+				$delete = ApiClient::delete("credit_items?id=" . (int)$item->id_credit_item . "&nameId=id_credit_item&token=no&except=id_credit_item");
+				$clean = ($delete->status === 200) && $clean;
 			}
+		} elseif ($items->status !== 404) {
+			$clean = false;
 		}
 
-		ApiClient::delete("credit_notes?id=" . $idNote . "&nameId=id_credit_note&token=no&except=id_credit_note");
+		if ($clean) {
+			$delete = ApiClient::delete("credit_notes?id=" . $idNote . "&nameId=id_credit_note&token=no&except=id_credit_note");
+			$clean = ($delete->status === 200);
+		}
+
+		if (!$clean) {
+			error_log("credit note " . $idNote . ": creation rollback incomplete, note marked as rejected");
+			ApiClient::put(
+				"credit_notes?id=" . $idNote . "&nameId=id_credit_note&token=no&except=id_credit_note",
+				self::incompleteCreationFields()
+			);
+		}
+
+		return $clean;
 	}
 
 	/*=============================================
@@ -509,8 +577,64 @@ class CreditNoteService
 			foreach (array_unique(array_column($items->results, "id_product_credit_item")) as $idProduct) {
 				$ok = CreditStock::refresh($idProduct) && $ok;
 			}
+		} elseif ($items->status !== 404) {
+			// A failed lookup is not "no items": the stock still has to be refreshed
+			$ok = false;
+		}
+
+		// Unfinished work is recorded and retried (finishPendingEffects); a finished
+		// one clears an earlier flag
+		if (!$ok || (int)($note->effects_pending_credit_note ?? 0) === 1) {
+			self::setEffectsPending((int)$note->id_credit_note, !$ok);
 		}
 
 		return $ok;
+	}
+
+	/*=============================================
+	Finish the stock/cash effects that an earlier run could not complete
+	(effects_pending_credit_note = 1). Idempotent; returns how many notes
+	were finished. Called by the reprocessor on every pass.
+	=============================================*/
+	public static function finishPendingEffects(bool $dryRun = false): array
+	{
+		$pending = ApiClient::get("credit_notes?linkTo=effects_pending_credit_note&equalTo=1");
+
+		if ($pending->status !== 200) {
+			return array("found" => 0, "finished" => 0);
+		}
+
+		$finished = 0;
+
+		foreach ($pending->results as $note) {
+			if ($dryRun) {
+				continue;
+			}
+
+			if (self::pendingEffectsAction($note) === "reverse") {
+				$done = self::reverseEffects($note->access_key_credit_note);
+			} else {
+				$done = true;
+				$items = ApiClient::get("credit_items?linkTo=id_credit_note_credit_item&equalTo=" . (int)$note->id_credit_note . "&select=id_product_credit_item");
+
+				if ($items->status === 200) {
+					foreach (array_unique(array_column($items->results, "id_product_credit_item")) as $idProduct) {
+						$done = CreditStock::refresh($idProduct) && $done;
+					}
+				} elseif ($items->status !== 404) {
+					$done = false;
+				}
+
+				if ($done) {
+					self::setEffectsPending((int)$note->id_credit_note, false);
+				}
+			}
+
+			if ($done) {
+				$finished++;
+			}
+		}
+
+		return array("found" => count($pending->results), "finished" => $finished);
 	}
 }
