@@ -148,4 +148,14 @@ class SessionConfigTest extends TestCase
         $this->assertSame(2, preg_match_all('/if\(!self::rotateSession\(\)\)\{ return; \}\s*\$_SESSION\["admin"\] = /', $source));
         $this->assertSame(2, preg_match_all('/\$_SESSION\["admin"\] = /', $source));
     }
+
+    /* Broken session storage: no fatal error, and nobody gets to sign in */
+    public function testStartSurvivesWhenTheSessionCannotBeOpened(): void
+    {
+        $code = 'ob_start(); class BrokenStore extends SessionHandler { public function open($path, $name): bool { return false; } } '
+            . 'session_set_save_handler(new BrokenStore(), true); SessionConfig::start(); '
+            . 'echo "alive ", SessionConfig::regenerate() ? "rotated" : "refused";';
+
+        $this->assertSame('alive refused', $this->runIsolated($code));
+    }
 }

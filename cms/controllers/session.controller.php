@@ -65,7 +65,11 @@ class SessionConfig
         ini_set('session.use_strict_mode', '1');
         ini_set('session.use_only_cookies', '1');
 
-        session_start();
+        if (!session_start()) {
+            // Without a session every guard denies access and the login refuses to continue
+            error_log('The session could not be started: check session.save_path');
+            return;
+        }
 
         $reissue = self::needsReissue($_SESSION, session_id(), $_COOKIE[session_name()] ?? null, $https);
 
