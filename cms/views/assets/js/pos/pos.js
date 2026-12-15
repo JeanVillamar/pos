@@ -558,22 +558,16 @@ function changeQuantity(key) {
     processData: false,
     success: function (response) {
       if (response == "logout") {
-        fncSweetAlert(
-          "error",
-          "Token vencido, debe iniciar sesión nuevamente",
-          setTimeout(() => {
-            window.location = "/logout";
-          }, 1250)
-        );
-      } else if (response == "error qty" || response == "error totals" || response == "locked") {
+        fncSweetAlert("error", "Token vencido, debe iniciar sesión nuevamente", "");
+        setTimeout(() => {
+          window.location = "/logout";
+        }, 1250);
+      } else if (response == "error qty" || response == "error totals" || response == "locked" || response == "completed") {
         // The server kept the stored quantity: show it again instead of the optimistic value
-        fncSweetAlert(
-          "error",
-          "No se pudo actualizar la cantidad, se restaura la orden",
-          setTimeout(() => {
-            window.location.reload();
-          }, 1250)
-        );
+        fncSweetAlert("error", "No se pudo actualizar la cantidad, se restaura la orden", "");
+        setTimeout(() => {
+          window.location.reload();
+        }, 1250);
       } else {
         /*=============================================
 				Calculamos Productos
@@ -878,13 +872,17 @@ function updateOrder() {
       processData: false,
       success: function (response) {
         if (response == "logout") {
-          fncSweetAlert(
-            "error",
-            "Token vencido, debe iniciar sesión nuevamente",
-            setTimeout(() => {
-              window.location = "/logout";
-            }, 1250)
-          );
+          fncSweetAlert("error", "Token vencido, debe iniciar sesión nuevamente", "");
+          setTimeout(() => {
+            window.location = "/logout";
+          }, 1250);
+        } else if (response != "ok") {
+          // "locked" (another session holds the order) or "completed": the server kept the
+          // persisted client, so show it again instead of the unsaved selection
+          fncSweetAlert("error", "No se pudo cambiar el cliente de la orden, se restaura la orden", "");
+          setTimeout(() => {
+            window.location.reload();
+          }, 1250);
         }
       },
     });
@@ -959,6 +957,9 @@ $(document).on("click", ".payMethod", function () {
   $("#modalPayMethod").on("shown.bs.modal", function () {
     $("#idOrderPay").val($("#orderHeader").attr("idOrder"));
     $("#methodPay").val(method);
+    // What the cashier sees; the server only compares it with the stored values
+    $("#clientPay").val($("#clientList").val());
+    $("#totalPay").val($("#granTotal span").attr("granTotal"));
 
     /*=============================================
 		Ocultar todos los métodos

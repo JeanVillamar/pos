@@ -134,6 +134,8 @@ Modal para métodos de pago
 					<input type="hidden" id="idOrderPay" name="idOrderPay">
 					<input type="hidden" id="methodPay" name="methodPay">
 					<input type="hidden" id="transferPay" name="transferPay">
+					<input type="hidden" id="clientPay" name="clientPay">
+					<input type="hidden" id="totalPay" name="totalPay">
 					<!-- VENTANAS MODALES SEGUN EL METODO DE PAGO -->
 					<!--====================================================
           			Método de pago en efectivo

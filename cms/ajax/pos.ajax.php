@@ -13,6 +13,7 @@ require_once "../controllers/template.controller.php";
 require_once "../controllers/pos.helper.php";
 require_once "../controllers/ordertotals.controller.php";
 require_once "../controllers/orderlock.controller.php";
+require_once "../controllers/checkoutguard.controller.php";
 require_once "../controllers/saledeletion.controller.php";
 date_default_timezone_set('America/Guayaquil'); //importante zona horaria para Guayaquil por las cajas diarias
 
@@ -346,6 +347,14 @@ class PosController{
 
 	public $idOrder;
 	public $idClient;
+	// Read under the order lock: only a Pendiente order accepts edits
+	private function orderIsEditable($idOrder){
+
+		$order = CurlController::request("orders?linkTo=id_order&equalTo=".urlencode((string)$idOrder)."&select=id_order,status_order","GET",array());
+
+		return $order->status == 200 && CheckoutGuard::isEditable($order->results[0]->status_order ?? null);
+	}
+
 	public function updateOrder(){
 
 		// Money is never taken from the browser: totals are rebuilt from the order lines
@@ -361,6 +370,13 @@ class PosController{
 		}
 
 		try{
+
+			// A settled order is never repriced or re-assigned (its signed XML would no longer match)
+			if(!$this->orderIsEditable($this->idOrder)){
+
+				echo "completed";
+				return;
+			}
 
 			$totals = OrderTotals::recompute($this->idOrder, $this->token, array(
 				"id_client_order" => $this->idClient
@@ -665,6 +681,12 @@ class PosController{
 		}
 
 		$previousQty = (int)$fresh->results[0]->qty_sale;
+
+		if(!$this->orderIsEditable($idOrderSale)){
+
+			echo "completed";
+			return;
+		}
 
 		$url = "sales?id=".$this->idSaleUpdate."&nameId=id_sale&token=".$this->token."&table=admins&suffix=admin";
 		$method = "PUT";

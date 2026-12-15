@@ -6,6 +6,7 @@ require_once 'secuencialreuse.controller.php';
 require_once 'documentrecipient.controller.php';
 require_once 'orderlock.controller.php';
 require_once 'ordertotals.controller.php';
+require_once 'checkoutguard.controller.php';
 require_once 'sriworker.controller.php';
 // en /controllers/OrdenesController.php
 require_once __DIR__ . '/../GeneratePDFfromXML/FacturaXMLParser.php';
@@ -84,8 +85,22 @@ class OrdersController
 		// Never charge or invoice browser-supplied money: rebuild every line subtotal and the
 		// order totals from the products' authoritative data (under the OrderLock), then
 		// reload the order so the invoice XML and the payment use the corrected values.
-		if (OrderTotals::recompute($_POST["idOrderPay"], $_SESSION["admin"]->token_admin) === null) {
+		$totals = OrderTotals::recompute($_POST["idOrderPay"], $_SESSION["admin"]->token_admin);
+		if ($totals === null) {
 			$this->outputError("No se pudo verificar el total de la orden. Revise los productos e intente de nuevo.");
+			return;
+		}
+
+		// The cashier must have seen this client and this amount: a client update lost to a busy lock,
+		// or a price change since the screen loaded, stops here instead of charging something else
+		$mismatch = CheckoutGuard::mismatch(
+			$_POST["clientPay"] ?? null,
+			$_POST["totalPay"] ?? null,
+			$salesResults[0]->id_client_order ?? null,
+			(float)$totals["total"]
+		);
+		if ($mismatch !== null) {
+			$this->outputError($mismatch);
 			return;
 		}
 
