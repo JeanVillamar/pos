@@ -35,7 +35,7 @@ class PosController{
 
 			if($this->search == ""){
 
-				$url = "relations?rel=products,categories&type=product,category&linkTo=id_office_product,status_product&equalTo=".$this->idOffice.",1&orderBy=id_product&orderMode=DESC&startAt=".$this->startAt."&endAt=".$this->limit;
+				$url = "relations?rel=products,categories&type=product,category&linkTo=id_office_product,status_product&equalTo=".ApiUrl::intCsv($this->idOffice).",1&orderBy=id_product&orderMode=DESC&startAt=".ApiUrl::int($this->startAt)."&endAt=".ApiUrl::int($this->limit);
 				$method = "GET";
 				$fields = array();
 
@@ -49,7 +49,7 @@ class PosController{
 					Traer Total de productos
 					=============================================*/
 
-					$url = "relations?rel=products,categories&type=product,category&linkTo=id_office_product,status_product&equalTo=".$this->idOffice.",1";
+					$url = "relations?rel=products,categories&type=product,category&linkTo=id_office_product,status_product&equalTo=".ApiUrl::intCsv($this->idOffice).",1";
 
 					$totalPageProducts = ceil(CurlController::request($url,$method,$fields)->total/$this->limit);
 
@@ -73,7 +73,7 @@ class PosController{
 
 				foreach ($linkTo as $key => $value) {
 					
-					$url = "relations?rel=products,categories&type=product,category&linkTo=".$value.",id_office_product,status_product&search=".str_replace(" ", "_",$this->search).",".$this->idOffice.",1&orderBy=id_product&orderMode=DESC&startAt=".$this->startAt."&endAt=".$this->limit;
+					$url = "relations?rel=products,categories&type=product,category&linkTo=".ApiUrl::name($value).",id_office_product,status_product&search=".ApiUrl::value(str_replace(" ", "_", $this->search)).",".ApiUrl::intCsv($this->idOffice).",1&orderBy=id_product&orderMode=DESC&startAt=".ApiUrl::int($this->startAt)."&endAt=".ApiUrl::int($this->limit);
 
 					$method = "GET";
 					$fields = array();
@@ -88,7 +88,7 @@ class PosController{
 						Traer Total de productos
 						=============================================*/
 
-						$url = "relations?rel=products,categories&type=product,category&linkTo=".$value.",id_office_product,status_product&search=".str_replace(" ", "_",$this->search).",".$this->idOffice.",1";
+						$url = "relations?rel=products,categories&type=product,category&linkTo=".ApiUrl::name($value).",id_office_product,status_product&search=".ApiUrl::value(str_replace(" ", "_", $this->search)).",".ApiUrl::intCsv($this->idOffice).",1";
 
 						$totalPageProducts = ceil(CurlController::request($url,$method,$fields)->total/$this->limit);
 					
@@ -106,7 +106,7 @@ class PosController{
 
 		}else{
 
-			$url = "relations?rel=products,categories&type=product,category&linkTo=id_office_product,status_product,id_category_product&equalTo=".$this->idOffice.",1,".$this->category."&orderBy=id_product&orderMode=DESC&startAt=".$this->startAt."&endAt=".$this->limit;
+			$url = "relations?rel=products,categories&type=product,category&linkTo=id_office_product,status_product,id_category_product&equalTo=".ApiUrl::intCsv($this->idOffice).",1,".ApiUrl::int($this->category)."&orderBy=id_product&orderMode=DESC&startAt=".ApiUrl::int($this->startAt)."&endAt=".ApiUrl::int($this->limit);
 			$method = "GET";
 			$fields = array();
 
@@ -120,7 +120,7 @@ class PosController{
 				Traer Total de productos
 				=============================================*/
 
-				$url = "relations?rel=products,categories&type=product,category&linkTo=id_office_product,status_product,id_category_product&equalTo=".$this->idOffice.",1,".$this->category;
+				$url = "relations?rel=products,categories&type=product,category&linkTo=id_office_product,status_product,id_category_product&equalTo=".ApiUrl::intCsv($this->idOffice).",1,".ApiUrl::int($this->category);
 
 				$totalPageProducts = ceil(CurlController::request($url,$method,$fields)->total/$this->limit);
 
@@ -245,7 +245,7 @@ class PosController{
 		Validar primero que exista caja del día abierta
 		=============================================*/
 
-		$url = "cashs?linkTo=date_created_cash,status_cash,id_office_cash&equalTo=".date("Y-m-d").",1,".$this->idOffice."&select=status_cash";
+		$url = "cashs?linkTo=date_created_cash,status_cash,id_office_cash&equalTo=".date("Y-m-d").",1,".ApiUrl::intCsv($this->idOffice)."&select=status_cash";
 		$method = "GET";
 		$fields = array();
 
@@ -264,7 +264,7 @@ class PosController{
 
 			$yesterday = date("Y-m-d", strtotime(date("Y-m-d")."- 1 days"));
 			
-			$url = "cashs?linkTo=date_created_cash,status_cash,id_office_cash&equalTo=".$yesterday.",1,".$this->idOffice."&select=status_cash"; 
+			$url = "cashs?linkTo=date_created_cash,status_cash,id_office_cash&equalTo=".$yesterday.",1,".ApiUrl::intCsv($this->idOffice)."&select=status_cash"; 
 			$method = "GET";
 			$fields = array();
 
@@ -483,7 +483,7 @@ class PosController{
 		and end in a database error). Read under the order lock.
 		=============================================*/
 
-		$getOrder = CurlController::request("orders?linkTo=id_order&equalTo=".$idOrder."&select=id_order,status_order,id_office_order","GET",array());
+		$getOrder = CurlController::request("orders?linkTo=id_order&equalTo=".ApiUrl::int($idOrder)."&select=id_order,status_order,id_office_order","GET",array());
 
 		if($getOrder->status != 200 || !pos_order_accepts_sales($getOrder->results[0], $this->idOffice)){
 
@@ -516,7 +516,7 @@ class PosController{
 				Validar que el producto no exista en esa orden
 				=============================================*/
 
-				$url = "sales?linkTo=id_order_sale,id_product_sale&equalTo=".$this->idOrder.",".$this->idProduct."&select=id_sale";
+				$url = "sales?linkTo=id_order_sale,id_product_sale&equalTo=".ApiUrl::int($this->idOrder).",".ApiUrl::int($this->idProduct)."&select=id_sale";
 				$method = "GET";
 				$fields = array();
 
@@ -710,7 +710,7 @@ class PosController{
 			return;
 		}
 
-		$url = "sales?id=".$this->idSaleUpdate."&nameId=id_sale&token=".$this->token."&table=admins&suffix=admin";
+		$url = "sales?id=".ApiUrl::int($this->idSaleUpdate)."&nameId=id_sale&token=".$this->token."&table=admins&suffix=admin";
 		$method = "PUT";
 		$fields = http_build_query(array("qty_sale" => $qty));
 
@@ -787,7 +787,7 @@ class PosController{
 
 			function($id){
 
-				$res = CurlController::request("sales?linkTo=id_order_sale&equalTo=".$id."&select=id_sale,status_sale", "GET", array());
+				$res = CurlController::request("sales?linkTo=id_order_sale&equalTo=".ApiUrl::int($id)."&select=id_sale,status_sale", "GET", array());
 
 				if($res->status == 200){ return $res->results; }
 				if($res->status == 404){ return array(); }
@@ -839,7 +839,7 @@ class PosController{
   */
  public function deleteOrder(){
 
-     $url = "orders?linkTo=id_order,status_order&equalTo=".$this->idOrderDelete.",Completada";
+     $url = "orders?linkTo=id_order,status_order&equalTo=".ApiUrl::int($this->idOrderDelete).",Completada";
      $method = "GET";
      $fields = array();
 
@@ -851,7 +851,7 @@ class PosController{
 
      }else{
 
-         $url = "orders?id=".$this->idOrderDelete."&nameId=id_order&token=".$this->token."&table=admins&suffix=admin";
+         $url = "orders?id=".ApiUrl::int($this->idOrderDelete)."&nameId=id_order&token=".$this->token."&table=admins&suffix=admin";
          $method = "DELETE";
          $fields = array();
 
@@ -859,7 +859,7 @@ class PosController{
 
          if($deleteOrder->status == 200){
 
-             $url = "sales?linkTo=id_order_sale&equalTo=".$this->idOrderDelete;
+             $url = "sales?linkTo=id_order_sale&equalTo=".ApiUrl::int($this->idOrderDelete);
              $method = "GET";
              $fields = array();
 

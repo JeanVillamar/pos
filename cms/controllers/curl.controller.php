@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . "/../config/env.php";
+require_once __DIR__ . "/apiurl.helper.php";
 
 class CurlController
 {

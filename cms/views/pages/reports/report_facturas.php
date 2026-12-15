@@ -17,7 +17,7 @@ $dompdf = new Dompdf($options);
 Traer info de la orden
 ========================================|=====*/
 
-$url = "relations?rel=orders,clients,admins,offices&type=order,client,admin,office&linkTo=id_order&equalTo=".base64_decode($_GET["id_order"]);
+$url = "relations?rel=orders,clients,admins,offices&type=order,client,admin,office&linkTo=id_order&equalTo=".ApiUrl::int(base64_decode($_GET["id_order"]));
 $method = "GET";
 $fields = array();
 
@@ -32,7 +32,7 @@ if($getOrder->status == 200){
 	Agregarle los productos a la orden
 	=============================================*/
 
-	$url = "relations?rel=sales,products&type=sale,product&linkTo=id_order_sale&equalTo=".base64_decode($_GET["id_order"]);
+	$url = "relations?rel=sales,products&type=sale,product&linkTo=id_order_sale&equalTo=".ApiUrl::int(base64_decode($_GET["id_order"]));
 	$method = "GET";
 	$fields = array();
 

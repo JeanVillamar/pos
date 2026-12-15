@@ -19,7 +19,7 @@ class PagesController{
 
 			if(isset($_POST["id_page"])){
 
-				$url = "pages?id=".base64_decode($_POST["id_page"])."&nameId=id_page&token=".$_SESSION["admin"]->token_admin."&table=admins&suffix=admin";
+				$url = "pages?id=".ApiUrl::int(base64_decode($_POST["id_page"]))."&nameId=id_page&token=".$_SESSION["admin"]->token_admin."&table=admins&suffix=admin";
 				$method = "PUT";
 				$fields = "title_page=".trim($_POST["title_page"])."&url_page=".urlencode(strtolower(trim($_POST["url_page"])))."&icon_page=".trim($_POST["icon_page"])."&type_page=".$_POST["type_page"];
 			
@@ -48,7 +48,7 @@ class PagesController{
 				Validar que la Página no exista
 				=============================================*/
 
-				$url = "pages?linkTo=title_page,url_page&equalTo=".trim($_POST["title_page"]).",".trim($_POST["url_page"]);
+				$url = "pages?linkTo=title_page,url_page&equalTo=".ApiUrl::value(trim($_POST["title_page"])).",".ApiUrl::value(trim($_POST["url_page"]));
 				$method = "GET";
 				$fields = array();
 

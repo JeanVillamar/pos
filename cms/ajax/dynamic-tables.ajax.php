@@ -32,7 +32,7 @@ class DynamicTablesController{
 
     	foreach ($idItems as $key => $value) {
     		
-    		$url = $this->tableDelete."?id=".base64_decode($value)."&nameId=id_".$this->suffixDelete."&token=".$this->token."&table=admins&suffix=admin";
+    		$url = ApiUrl::name($this->tableDelete)."?id=".ApiUrl::int(base64_decode($value))."&nameId=id_".ApiUrl::name($this->suffixDelete)."&token=".$this->token."&table=admins&suffix=admin";
 			$method = "DELETE";
 			$fields = array();
 
@@ -72,7 +72,7 @@ class DynamicTablesController{
 	public function loadAjaxTable(){
 
 		$module = (json_decode($this->contentModule));
-		$startAt = ($this->page-1)*$this->limit;
+		$startAt = ((int)$this->page-1)*(int)$this->limit;
 		$table = array(); 
 		$totalPages = 0;
 		$totalData = 0;
@@ -118,11 +118,11 @@ class DynamicTablesController{
 
 				if($this->idOffice == 0 || !in_array("id_office_".$module->suffix_module, array_column($module->columns, "title_column"))){
 
-					$url = $module->title_module."?linkTo=".$value."&search=".str_replace(" ", "_", $this->search)."&orderBy=".$this->orderBy."&orderMode=".$this->orderMode."&startAt=".$startAt."&endAt=".$this->limit;
+					$url = ApiUrl::name($module->title_module)."?linkTo=".ApiUrl::name($value)."&search=".ApiUrl::value(str_replace(" ", "_", $this->search))."&".ApiUrl::sort($this->orderBy."-".$this->orderMode)."&startAt=".$startAt."&endAt=".ApiUrl::int($this->limit);
 
 				}else{
 
-					$url = $module->title_module."?linkTo=".$value.",id_office_".$module->suffix_module."&search=".str_replace(" ", "_", $this->search).",".$this->idOffice."&orderBy=".$this->orderBy."&orderMode=".$this->orderMode."&startAt=".$startAt."&endAt=".$this->limit;
+					$url = ApiUrl::name($module->title_module)."?linkTo=".ApiUrl::name($value).",id_office_".ApiUrl::name($module->suffix_module)."&search=".ApiUrl::value(str_replace(" ", "_", $this->search)).",".ApiUrl::intCsv($this->idOffice)."&".ApiUrl::sort($this->orderBy."-".$this->orderMode)."&startAt=".$startAt."&endAt=".ApiUrl::int($this->limit);
 
 				}
 
@@ -137,11 +137,11 @@ class DynamicTablesController{
 
 					if($this->idOffice == 0 || !in_array("id_office_".$module->suffix_module, array_column($module->columns, "title_column"))){
 				
-						$url = $module->title_module."?linkTo=".$value."&search=".str_replace(" ", "_", $this->search)."&select=id_".$module->suffix_module;
+						$url = ApiUrl::name($module->title_module)."?linkTo=".ApiUrl::name($value)."&search=".ApiUrl::value(str_replace(" ", "_", $this->search))."&select=id_".ApiUrl::name($module->suffix_module);
 
 					}else{
 
-						$url = $module->title_module."?linkTo=".$value.",id_office_".$module->suffix_module."&search=".str_replace(" ", "_", $this->search).",".$this->idOffice."&select=id_".$module->suffix_module;
+						$url = ApiUrl::name($module->title_module)."?linkTo=".ApiUrl::name($value).",id_office_".ApiUrl::name($module->suffix_module)."&search=".ApiUrl::value(str_replace(" ", "_", $this->search)).",".ApiUrl::intCsv($this->idOffice)."&select=id_".ApiUrl::name($module->suffix_module);
 
 					}
 
@@ -161,11 +161,11 @@ class DynamicTablesController{
 
 			if($this->idOffice == 0 || !in_array("id_office_".$module->suffix_module, array_column($module->columns, "title_column"))){
 
-				$url = $module->title_module."?linkTo=date_created_".$module->suffix_module."&between1=".$this->between1."&between2=".$this->between2."&orderBy=".$this->orderBy."&orderMode=".$this->orderMode."&startAt=".$startAt."&endAt=".$this->limit;	
+				$url = ApiUrl::name($module->title_module)."?linkTo=date_created_".ApiUrl::name($module->suffix_module)."&between1=".ApiUrl::value($this->between1)."&between2=".ApiUrl::value($this->between2)."&".ApiUrl::sort($this->orderBy."-".$this->orderMode)."&startAt=".$startAt."&endAt=".ApiUrl::int($this->limit);	
 
 			}else{
 
-				$url = $module->title_module."?linkTo=date_created_".$module->suffix_module."&between1=".$this->between1."&between2=".$this->between2."&orderBy=".$this->orderBy."&orderMode=".$this->orderMode."&startAt=".$startAt."&endAt=".$this->limit."&filterTo=id_office_".$module->suffix_module."&inTo=".$this->idOffice;	
+				$url = ApiUrl::name($module->title_module)."?linkTo=date_created_".ApiUrl::name($module->suffix_module)."&between1=".ApiUrl::value($this->between1)."&between2=".ApiUrl::value($this->between2)."&".ApiUrl::sort($this->orderBy."-".$this->orderMode)."&startAt=".$startAt."&endAt=".ApiUrl::int($this->limit)."&filterTo=id_office_".ApiUrl::name($module->suffix_module)."&inTo=".ApiUrl::intCsv($this->idOffice);	
 			}	
 
 			$method = "GET";
@@ -184,11 +184,11 @@ class DynamicTablesController{
 
 				if($this->idOffice == 0 || !in_array("id_office_".$module->suffix_module, array_column($module->columns, "title_column"))){
 			
-					$url = $module->title_module."?linkTo=date_created_".$module->suffix_module."&between1=".$this->between1."&between2=".$this->between2."&select=id_".$module->suffix_module;
+					$url = ApiUrl::name($module->title_module)."?linkTo=date_created_".ApiUrl::name($module->suffix_module)."&between1=".ApiUrl::value($this->between1)."&between2=".ApiUrl::value($this->between2)."&select=id_".ApiUrl::name($module->suffix_module);
 
 				}else{
 
-					$url = $module->title_module."?linkTo=date_created_".$module->suffix_module."&between1=".$this->between1."&between2=".$this->between2."&select=id_".$module->suffix_module."&filterTo=id_office_".$module->suffix_module."&inTo=".$this->idOffice;
+					$url = ApiUrl::name($module->title_module)."?linkTo=date_created_".ApiUrl::name($module->suffix_module)."&between1=".ApiUrl::value($this->between1)."&between2=".ApiUrl::value($this->between2)."&select=id_".ApiUrl::name($module->suffix_module)."&filterTo=id_office_".ApiUrl::name($module->suffix_module)."&inTo=".ApiUrl::intCsv($this->idOffice);
 				}
 
 				$totalData = CurlController::request($url,$method,$fields)->total;
@@ -351,14 +351,14 @@ class DynamicTablesController{
 
 									if($item->matrix_column != null && $value[$item->title_column] > 0){
 
-										$url = "relations?rel=modules,pages&type=module,page&linkTo=type_module,title_module&equalTo=tables,".$item->matrix_column."&select=url_page,suffix_module";
+										$url = "relations?rel=modules,pages&type=module,page&linkTo=type_module,title_module&equalTo=tables,".ApiUrl::value($item->matrix_column)."&select=url_page,suffix_module";
 										$method = "GET";
 										$array = array();
 
 										$urlPage = CurlController::request($url,$method,$fields)->results[0]->url_page;
 										$suffixModule = CurlController::request($url,$method,$fields)->results[0]->suffix_module;
 
-										$url = $item->matrix_column.'?linkTo=id_'.$suffixModule."&equalTo=".$value[$item->title_column];
+										$url = ApiUrl::name($item->matrix_column).'?linkTo=id_'.ApiUrl::name($suffixModule)."&equalTo=".ApiUrl::int($value[$item->title_column]);
 										$relation = CurlController::request($url,$method,$fields);
 										$arrayRelation  = (array)$relation->results[0];
 				
@@ -487,7 +487,7 @@ class DynamicTablesController{
     			$this->boolChange = 1;
     		}
 
-    		$url = $this->tableChange."?id=".base64_decode($value)."&nameId=id_".$this->suffixChange."&token=".$this->token."&table=admins&suffix=admin";
+    		$url = ApiUrl::name($this->tableChange)."?id=".ApiUrl::int(base64_decode($value))."&nameId=id_".ApiUrl::name($this->suffixChange)."&token=".$this->token."&table=admins&suffix=admin";
     		$method = "PUT";
     		$fields = $this->columnChange."=".$this->boolChange;
 
@@ -522,7 +522,7 @@ class DynamicTablesController{
 
 		foreach ($idItems as $key => $value) {
 
-    		$url = $this->tableSelect."?id=".base64_decode($value)."&nameId=id_".$this->suffixSelect."&token=".$this->token."&table=admins&suffix=admin";
+    		$url = ApiUrl::name($this->tableSelect)."?id=".ApiUrl::int(base64_decode($value))."&nameId=id_".ApiUrl::name($this->suffixSelect)."&token=".$this->token."&table=admins&suffix=admin";
     		$method = "PUT";
     		$fields = $this->columnSelect."=".$this->itemSelect;
 
@@ -553,7 +553,7 @@ class DynamicTablesController{
 
 	public function changeOrderItems(){
 
-		$url = $this->tableOrder."?id=".base64_decode($this->idItemOrder)."&nameId=id_".$this->suffixOrder."&token=".$this->token."&table=admins&suffix=admin";
+		$url = ApiUrl::name($this->tableOrder)."?id=".ApiUrl::int(base64_decode($this->idItemOrder))."&nameId=id_".ApiUrl::name($this->suffixOrder)."&token=".$this->token."&table=admins&suffix=admin";
 		$method = "PUT";
 		$fields = $this->columnOrder."=".$this->numOrder;
 

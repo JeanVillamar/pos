@@ -26,7 +26,7 @@ class ModulesController{
 
 			if(isset($_POST["id_module"])){
 
-				$url = "modules?id=".base64_decode($_POST["id_module"])."&nameId=id_module&token=".$_SESSION["admin"]->token_admin."&table=admins&suffix=admin";
+				$url = "modules?id=".ApiUrl::int(base64_decode($_POST["id_module"]))."&nameId=id_module&token=".$_SESSION["admin"]->token_admin."&table=admins&suffix=admin";
 				$method = "PUT";
 				$fields = "title_module=".strtolower(trim($_POST["title_module"]))."&suffix_module=".strtolower(trim($_POST["suffix_module"]))."&content_module=".$_POST["content_module"]."&width_module=".$_POST["width_module"]."&editable_module=".$_POST["editable_module"];
 
@@ -66,7 +66,7 @@ class ModulesController{
 
 									if($_POST["id_column_".$value] > 0){
 
-										$url = "columns?id=".$_POST["id_column_".$value]."&nameId=id_column&token=".$_SESSION["admin"]->token_admin."&table=admins&suffix=admin";
+										$url = "columns?id=".ApiUrl::int($_POST["id_column_".$value])."&nameId=id_column&token=".$_SESSION["admin"]->token_admin."&table=admins&suffix=admin";
 										$method = "PUT";
 										$data = "title_column=".str_replace(" ","_",$_POST["title_column_".$value])."&alias_column=".$_POST["alias_column_".$value]."&type_column=".$_POST["type_column_".$value]."&visible_column=".$_POST["visible_column_".$value];
 
@@ -163,7 +163,7 @@ class ModulesController{
 									Capturar el nombre de la columna 
 									=============================================*/
 
-									$url = "columns?linkTo=id_column&equalTo=".$value."&select=title_column";
+									$url = "columns?linkTo=id_column&equalTo=".ApiUrl::int($value)."&select=title_column";
 									$method = "GET";
 									$fields = array();
 
@@ -173,7 +173,7 @@ class ModulesController{
 									Eliminar de la tabla columnas
 									=============================================*/
 
-									$url = "columns?id=".$value."&nameId=id_column&token=".$_SESSION["admin"]->token_admin."&table=admins&suffix=admin";
+									$url = "columns?id=".ApiUrl::int($value)."&nameId=id_column&token=".$_SESSION["admin"]->token_admin."&table=admins&suffix=admin";
 									$method = "DELETE";
 									$fields = array();
 
@@ -254,7 +254,7 @@ class ModulesController{
 				Validar primero que el módulo no exista
 				=============================================*/
 
-				$url = "modules?linkTo=title_module,type_module&equalTo=".urlencode($_POST["title_module"]).",".$_POST["type_module"];				
+				$url = "modules?linkTo=title_module,type_module&equalTo=".ApiUrl::value($_POST["title_module"]).",".ApiUrl::value($_POST["type_module"]);				
 				$method = "GET";
 				$fields = array();
 

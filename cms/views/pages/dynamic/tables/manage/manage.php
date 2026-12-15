@@ -9,7 +9,7 @@ $data = null;
 if(!empty($routesArray[2])){
 	
 
-	$url = $module->title_module."?linkTo=id_".$module->suffix_module."&equalTo=".base64_decode($routesArray[2]);
+	$url = ApiUrl::name($module->title_module)."?linkTo=id_".ApiUrl::name($module->suffix_module)."&equalTo=".ApiUrl::int(base64_decode($routesArray[2]));
 	$method = "GET";
 	$fields = Array();
 

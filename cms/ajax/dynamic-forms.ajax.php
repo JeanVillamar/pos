@@ -21,7 +21,7 @@ class DynamicFormsController{
 
 	public function updateMatrixColumn(){
 
-		$url = "columns?id=".$this->id_column."&nameId=id_column&token=".$this->token."&table=admins&suffix=admin";
+		$url = "columns?id=".ApiUrl::int($this->id_column)."&nameId=id_column&token=".$this->token."&table=admins&suffix=admin";
 		$method = "PUT";
 		$fields = "matrix_column=".$this->matrix_column;
 
@@ -29,7 +29,7 @@ class DynamicFormsController{
 
 		if($updateMatrix->status == 200){
 
-			$url = "columns?linkTo=id_column&equalTo=".$this->id_column."&select=matrix_column";
+			$url = "columns?linkTo=id_column&equalTo=".ApiUrl::int($this->id_column)."&select=matrix_column";
 			$method = "GET";
 			$fields = array();
 
@@ -77,7 +77,7 @@ class DynamicFormsController{
 
 	public function getTable(){
 
-		$url = "columns?id=".$this->id_column."&nameId=id_column&token=".$this->token."&table=admins&suffix=admin";
+		$url = "columns?id=".ApiUrl::int($this->id_column)."&nameId=id_column&token=".$this->token."&table=admins&suffix=admin";
 		$method = "PUT";
 		$fields = "matrix_column=".$this->table;
 
@@ -85,7 +85,7 @@ class DynamicFormsController{
 
 		if($updateMatrix->status == 200){
 
-			$url = $this->table;
+			$url = ApiUrl::name($this->table);
 			$method = "GET";
 			$fields = array();
 
@@ -110,7 +110,7 @@ class DynamicFormsController{
 
 	public function updateMatrixPrompt(){
 
-		$url = "columns?id=".$this->id_prompt."&nameId=id_column&token=".$this->token."&table=admins&suffix=admin";
+		$url = "columns?id=".ApiUrl::int($this->id_prompt)."&nameId=id_column&token=".$this->token."&table=admins&suffix=admin";
 		$method = "PUT";
 		$fields = "matrix_column=".$this->matrix_prompt;
 

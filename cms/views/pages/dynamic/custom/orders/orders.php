@@ -2,7 +2,7 @@
 
 if(isset($_GET["order"])){
 
-	$url = "orders?linkTo=transaction_order&equalTo=".$_GET["order"];
+	$url = "orders?linkTo=transaction_order&equalTo=".ApiUrl::value($_GET["order"]);
 	$method = "GET";
 	$fields = array();
 

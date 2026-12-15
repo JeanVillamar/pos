@@ -92,7 +92,7 @@ Custom
 
       				<?php 
 
-      				$url = "relations?rel=clients,offices&type=client,office&linkTo=id_client&equalTo=".$key."&select=name_client,surname_client,email_client,phone_client,title_office";
+      				$url = "relations?rel=clients,offices&type=client,office&linkTo=id_client&equalTo=".ApiUrl::int($key)."&select=name_client,surname_client,email_client,phone_client,title_office";
       				$listClients = CurlController::request($url,$method,$fields)->results[0];	
   
       				?>

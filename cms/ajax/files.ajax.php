@@ -44,7 +44,7 @@ class FilesController{
 		Traer info del folder
 		=============================================*/
 
-		$url = "folders?linkTo=id_folder&equalTo=".$this->folder;
+		$url = "folders?linkTo=id_folder&equalTo=".ApiUrl::int($this->folder);
 		$method = "GET";
 		$fields = array();
 
@@ -255,7 +255,7 @@ class FilesController{
 		Traer todos los archivos vinculados al folder
 		=============================================*/
 
-		$url = "files?linkTo=id_folder_file&equalTo=".$this->idFolder."&select=size_file";
+		$url = "files?linkTo=id_folder_file&equalTo=".ApiUrl::int($this->idFolder)."&select=size_file";
 		$method = "GET";
 		$fields = array();
 
@@ -278,7 +278,7 @@ class FilesController{
 					Actualizar Folders
 					=============================================*/
 
-					$url = 	"folders?id=".$this->idFolder."&nameId=id_folder&token=".$this->token."&table=admins&suffix=admin";
+					$url = 	"folders?id=".ApiUrl::int($this->idFolder)."&nameId=id_folder&token=".$this->token."&table=admins&suffix=admin";
 					$method = "PUT";
 					$fields = "total_folder=".$totalSize;
 
@@ -311,7 +311,7 @@ class FilesController{
 		Traer la data del archivo
 		=============================================*/
 
-		$url = "files?linkTo=id_file&equalTo=".$this->idFileDelete;
+		$url = "files?linkTo=id_file&equalTo=".ApiUrl::int($this->idFileDelete);
 		$method = "GET";
 		$fields = array();
 
@@ -327,7 +327,7 @@ class FilesController{
 		Traer la data del folder
 		=============================================*/
 
-		$url = "folders?linkTo=id_folder&equalTo=".$this->idFolderDelete;
+		$url = "folders?linkTo=id_folder&equalTo=".ApiUrl::int($this->idFolderDelete);
 
 		$getFolder = CurlController::request($url, $method, $fields);
 
@@ -373,7 +373,7 @@ class FilesController{
 		Actualizar capacidad total del servidor
 		=============================================*/
 
-		$url = "folders?id=".$this->idFolderDelete."&nameId=id_folder&token=".$this->token."&table=admins&suffix=admin";
+		$url = "folders?id=".ApiUrl::int($this->idFolderDelete)."&nameId=id_folder&token=".$this->token."&table=admins&suffix=admin";
 		$method = "PUT";
 		$fields = "total_folder=".$getFolder->total_folder-$getFile->size_file;
 
@@ -383,7 +383,7 @@ class FilesController{
 		Eliminar registro de la base de datos
 		=============================================*/
 
-		$url = "files?id=".$this->idFileDelete."&nameId=id_file&token=".$this->token."&table=admins&suffix=admin";
+		$url = "files?id=".ApiUrl::int($this->idFileDelete)."&nameId=id_file&token=".$this->token."&table=admins&suffix=admin";
 		$method = "DELETE";
 		$fields = array();
 
@@ -406,9 +406,9 @@ class FilesController{
 	public function updateName(){
 
 
-		$url = "files?id=".$this->idFile."&nameId=id_file&token=".$this->token."&table=admins&suffix=admin";
+		$url = "files?id=".ApiUrl::int($this->idFile)."&nameId=id_file&token=".$this->token."&table=admins&suffix=admin";
 		$method = "PUT";
-		$fields = "name_file=".$this->name;
+		$fields = "name_file=".urlencode($this->name);
 
 		$update = CurlController::request($url,$method,$fields);
 
@@ -441,12 +441,12 @@ class FilesController{
 		
 				if(!empty($this->search)){
 
-					$url = "relations?rel=files,folders&type=file,folder&linkTo=name_file&search=".urlencode($this->search)."&orderBy=".explode("-",$this->sortBy)[0]."&orderMode=".explode("-",$this->sortBy)[1]."&startAt=".$this->startAt."&endAt=".$this->endAt;
+					$url = "relations?rel=files,folders&type=file,folder&linkTo=name_file&search=".urlencode($this->search)."&".ApiUrl::sort($this->sortBy)."&startAt=".ApiUrl::int($this->startAt)."&endAt=".ApiUrl::int($this->endAt);
 
 				
 				}else{
 
-					$url = "relations?rel=files,folders&type=file,folder&orderBy=".explode("-",$this->sortBy)[0]."&orderMode=".explode("-",$this->sortBy)[1]."&startAt=".$this->startAt."&endAt=".$this->endAt;
+					$url = "relations?rel=files,folders&type=file,folder&".ApiUrl::sort($this->sortBy)."&startAt=".ApiUrl::int($this->startAt)."&endAt=".ApiUrl::int($this->endAt);
 
 				}
 
@@ -454,12 +454,12 @@ class FilesController{
 
 				if(!empty($this->search)){
 
-					$url = "relations?rel=files,folders&type=file,folder&linkTo=name_file,type_file&search=".urlencode($this->search).",".urlencode($this->filterBy)."&orderBy=".explode("-",$this->sortBy)[0]."&orderMode=".explode("-",$this->sortBy)[1]."&startAt=".$this->startAt."&endAt=".$this->endAt;
+					$url = "relations?rel=files,folders&type=file,folder&linkTo=name_file,type_file&search=".urlencode($this->search).",".urlencode($this->filterBy)."&".ApiUrl::sort($this->sortBy)."&startAt=".ApiUrl::int($this->startAt)."&endAt=".ApiUrl::int($this->endAt);
 
 				
 				}else{
 
-					$url = "relations?rel=files,folders&type=file,folder&linkTo=type_file&equalTo=".urlencode($this->filterBy)."&orderBy=".explode("-",$this->sortBy)[0]."&orderMode=".explode("-",$this->sortBy)[1]."&startAt=".$this->startAt."&endAt=".$this->endAt;
+					$url = "relations?rel=files,folders&type=file,folder&linkTo=type_file&equalTo=".urlencode($this->filterBy)."&".ApiUrl::sort($this->sortBy)."&startAt=".ApiUrl::int($this->startAt)."&endAt=".ApiUrl::int($this->endAt);
 
 				}
 			}
@@ -483,12 +483,12 @@ class FilesController{
 		
 					if(!empty($this->search)){
 
-						$url = "relations?rel=files,folders&type=file,folder&linkTo=name_file,id_folder&search=".urlencode($this->search).",".$value."&orderBy=".explode("-",$this->sortBy)[0]."&orderMode=".explode("-",$this->sortBy)[1]."&startAt=".$this->startAt."&endAt=".$this->endAt;
+						$url = "relations?rel=files,folders&type=file,folder&linkTo=name_file,id_folder&search=".urlencode($this->search).",".ApiUrl::int($value)."&".ApiUrl::sort($this->sortBy)."&startAt=".ApiUrl::int($this->startAt)."&endAt=".ApiUrl::int($this->endAt);
 
 					
 					}else{
 
-						$url = "relations?rel=files,folders&type=file,folder&linkTo=id_folder&equalTo=".$value."&orderBy=".explode("-",$this->sortBy)[0]."&orderMode=".explode("-",$this->sortBy)[1]."&startAt=".$this->startAt."&endAt=".$this->endAt;
+						$url = "relations?rel=files,folders&type=file,folder&linkTo=id_folder&equalTo=".ApiUrl::int($value)."&".ApiUrl::sort($this->sortBy)."&startAt=".ApiUrl::int($this->startAt)."&endAt=".ApiUrl::int($this->endAt);
 
 					}
 
@@ -496,12 +496,12 @@ class FilesController{
 
 					if(!empty($this->search)){
 
-						$url = "relations?rel=files,folders&type=file,folder&linkTo=name_file,type_file,id_folder&search=".urlencode($this->search).",".urlencode($this->filterBy).",".$value."&orderBy=".explode("-",$this->sortBy)[0]."&orderMode=".explode("-",$this->sortBy)[1]."&startAt=".$this->startAt."&endAt=".$this->endAt;
+						$url = "relations?rel=files,folders&type=file,folder&linkTo=name_file,type_file,id_folder&search=".urlencode($this->search).",".urlencode($this->filterBy).",".ApiUrl::int($value)."&".ApiUrl::sort($this->sortBy)."&startAt=".ApiUrl::int($this->startAt)."&endAt=".ApiUrl::int($this->endAt);
 
 					
 					}else{
 
-						$url = "relations?rel=files,folders&type=file,folder&linkTo=type_file,id_folder&equalTo=".urlencode($this->filterBy).",".$value."&orderBy=".explode("-",$this->sortBy)[0]."&orderMode=".explode("-",$this->sortBy)[1]."&startAt=".$this->startAt."&endAt=".$this->endAt;
+						$url = "relations?rel=files,folders&type=file,folder&linkTo=type_file,id_folder&equalTo=".urlencode($this->filterBy).",".ApiUrl::int($value)."&".ApiUrl::sort($this->sortBy)."&startAt=".ApiUrl::int($this->startAt)."&endAt=".ApiUrl::int($this->endAt);
 
 					}
 				}

@@ -82,7 +82,7 @@ if($products->status == 200){
 
 							<?php 
 							// obtener el precio del producto segun la id del producto
-							$url = "purchases?linkTo=id_product_purchase&equalTo=".$value->id_product."&select=price_purchase";
+							$url = "purchases?linkTo=id_product_purchase&equalTo=".ApiUrl::int($value->id_product)."&select=price_purchase";
 
 							$price = CurlController::request($url,$method,$fields);
 

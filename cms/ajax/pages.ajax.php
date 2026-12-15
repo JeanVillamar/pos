@@ -22,7 +22,7 @@ class PagesAjax{
 
 	public function updatePageOrder(){
 
-		$url = "pages?id=".base64_decode($this->idPage)."&nameId=id_page&token=".$this->token."&table=admins&suffix=admin";
+		$url = "pages?id=".ApiUrl::int(base64_decode($this->idPage))."&nameId=id_page&token=".$this->token."&table=admins&suffix=admin";
 		$method = "PUT";
 		$fields = "order_page=".$this->index;
 
@@ -48,7 +48,7 @@ class PagesAjax{
 		Validar módulos vinculados a la página
 		=============================================*/
 
-		$url = "modules?linkTo=id_page_module&equalTo=".base64_decode($this->idPageDelete);
+		$url = "modules?linkTo=id_page_module&equalTo=".ApiUrl::int(base64_decode($this->idPageDelete));
 		$method = "GET";
 		$fields = array();
 
@@ -60,7 +60,7 @@ class PagesAjax{
 		
 		}else{
 
-			$url = "pages?id=".base64_decode($this->idPageDelete)."&nameId=id_page&token=".$this->token."&table=admins&suffix=admin";
+			$url = "pages?id=".ApiUrl::int(base64_decode($this->idPageDelete))."&nameId=id_page&token=".$this->token."&table=admins&suffix=admin";
 			$method = "DELETE";
 			$fields = array();
 
