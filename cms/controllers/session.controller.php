@@ -70,14 +70,20 @@ class SessionConfig
         $reissue = self::needsReissue($_SESSION, session_id(), $_COOKIE[session_name()] ?? null, $https);
 
         if ($reissue && !headers_sent()) {
-            $params = self::cookieParams($https);
-            unset($params['lifetime']);
-            setcookie(session_name(), session_id(), $params + ['expires' => 0]);
+            setcookie(session_name(), session_id(), self::reissueParams(session_get_cookie_params()));
         }
 
         if ($reissue || !isset($_SESSION[self::COOKIE_MARK])) {
             $_SESSION[self::COOKIE_MARK] = $https ? 'secure' : 'plain';
         }
+    }
+
+    /* setcookie() options from the live session parameters, session.cookie_domain included. */
+    public static function reissueParams(array $params): array
+    {
+        unset($params['lifetime']);
+
+        return $params + ['expires' => 0];
     }
 
     /*

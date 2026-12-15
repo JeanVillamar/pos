@@ -109,4 +109,16 @@ class SessionConfigTest extends TestCase
         $this->assertFalse(SessionConfig::needsReissue([], 'new', null, false));
         $this->assertFalse(SessionConfig::needsReissue([], 'new', 'rejected-by-strict-mode', false));
     }
+
+    /* Browsers replace a cookie only when name, domain and path match */
+    public function testReissuedCookieKeepsTheConfiguredDomain(): void
+    {
+        $params = SessionConfig::reissueParams(['lifetime' => 0, 'domain' => 'example.test'] + SessionConfig::cookieParams(true));
+
+        $this->assertSame('example.test', $params['domain']);
+        $this->assertSame(0, $params['expires']);
+        $this->assertArrayNotHasKey('lifetime', $params);
+        $this->assertTrue($params['secure'] && $params['httponly']);
+        $this->assertSame('Lax', $params['samesite']);
+    }
 }
