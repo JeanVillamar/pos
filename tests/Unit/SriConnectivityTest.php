@@ -147,6 +147,28 @@ class SriConnectivityTest extends TestCase
         }
     }
 
+    public function testTheClockIsReadInsideTheLock(): void
+    {
+        $marker = $this->cache . '.launch';
+        $reads = 0;
+        $clock = function () use (&$reads) { $reads++; return 1000 + $reads; };
+
+        try {
+            // a callable clock is sampled only after the lock is held
+            $this->assertTrue(SriConnectivity::claimLaunch($marker, $clock, 30));
+            $this->assertSame(1, $reads);
+            $this->assertSame('1001', trim(file_get_contents($marker)));
+            $this->assertFalse(SriConnectivity::claimLaunch($marker, $clock, 30));
+        } finally {
+            @unlink($marker);
+        }
+    }
+
+    public function testAClaimFailsWhenTheMarkerCannotBeWritten(): void
+    {
+        $this->assertFalse(SriConnectivity::claimLaunch('/nonexistent-dir-' . uniqid() . '/marker', 1000, 30));
+    }
+
     public function testTcpProbeFailsFastOnAClosedPort(): void
     {
         $start = microtime(true);

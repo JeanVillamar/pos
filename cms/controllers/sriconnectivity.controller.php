@@ -143,7 +143,7 @@ class SriConnectivity
 	 * Claims the right to start a background probe: at most one launch per cooldown, across
 	 * concurrent requests (the claim is taken under an exclusive lock, before any process starts).
 	 */
-	public static function claimLaunch(string $markerFile, int $now, int $cooldown = self::TTL / 2): bool
+	public static function claimLaunch(string $markerFile, $clock = "time", int $cooldown = self::TTL / 2): bool
 	{
 		$handle = @fopen($markerFile, "c+");
 
@@ -156,6 +156,8 @@ class SriConnectivity
 				return false;
 			}
 
+			// read the clock only while holding the lock, so claims are ordered by it
+			$now = is_callable($clock) ? (int)$clock() : (int)$clock;
 			$last = (int)trim((string)stream_get_contents($handle));
 
 			// a marker from the future (clock change) never blocks forever
@@ -163,12 +165,11 @@ class SriConnectivity
 				return false;
 			}
 
-			ftruncate($handle, 0);
-			rewind($handle);
-			fwrite($handle, (string)$now);
-			fflush($handle);
+			$stamp = (string)$now;
 
-			return true;
+			// the claim only counts once the marker is really written
+			return ftruncate($handle, 0) && rewind($handle)
+				&& fwrite($handle, $stamp) === strlen($stamp) && fflush($handle);
 		} finally {
 			flock($handle, LOCK_UN);
 			fclose($handle);

@@ -19,7 +19,7 @@ $config = file_exists($ruta) ? require $ruta : array();
 $state = SriConnectivity::read($config, SriConnectivity::cacheFile(), time());
 
 // one launch per cooldown, however many dashboards poll at once
-if (SriConnectivity::shouldLaunch($state) && SriConnectivity::claimLaunch(SriConnectivity::launchMarkerFile(), time())) {
+if (SriConnectivity::shouldLaunch($state) && SriConnectivity::claimLaunch(SriConnectivity::launchMarkerFile())) {
 	SriConnectivity::launchProbe();
 }
 
