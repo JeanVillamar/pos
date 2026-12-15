@@ -40,4 +40,9 @@ class SecretColumnsTest extends TestCase
 
         $this->assertSame(['id_admin', 'email_admin', 'password_admin'], $kept);
     }
+
+    public function testSecretListIgnoresTheCaseOfTheTableName(): void
+    {
+        $this->assertSame(SensitiveColumns::forTable('admins'), SensitiveColumns::forTable('Admins'));
+    }
 }

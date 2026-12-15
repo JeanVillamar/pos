@@ -22,7 +22,8 @@ class SensitiveColumns{
 
 	static public function forTable($table){
 
-		return self::MAP[$table] ?? array();
+		// Some MySQL setups match table names case-insensitively
+		return self::MAP[strtolower((string)$table)] ?? array();
 
 	}
 

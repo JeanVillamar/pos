@@ -32,6 +32,23 @@ class AdminsController{
 	}
 
 	/*=============================================
+	Add the office columns to the authenticated admin. The generic GET does
+	not return token_admin, so its record must never replace the login one.
+	=============================================*/
+
+	public static function withOffice($admin, $response){
+
+		if(!is_object($response) || ($response->status ?? null) != 200 || !is_object($response->results[0] ?? null)){
+
+			return $admin;
+
+		}
+
+		return (object)array_merge((array)$response->results[0], (array)$admin);
+
+	}
+
+	/*=============================================
 	Login de adminstradores
 	=============================================*/
 
@@ -90,8 +107,8 @@ class AdminsController{
 					$method = "GET";
 					$fields = array();
 
-					$login = CurlController::request($url,$method,$fields);
-					//la información de la oficina se va acoplar junto a los datos del admin no se borra lo anterior agregado
+					//la información de la oficina se acopla a los datos del login, que son los únicos que traen el token
+					$login->results[0] = self::withOffice($login->results[0], CurlController::request($url,$method,$fields));
 
 				}
 
