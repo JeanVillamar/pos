@@ -54,6 +54,31 @@ class CreditNoteService
 	=============================================*/
 	public static function load($idInvoice, $admin): array
 	{
+		$loaded = self::loadData($idInvoice);
+
+		if (empty($loaded["ok"])) {
+			return $loaded;
+		}
+
+		$officeAdmin = (int)($admin->id_office_admin ?? 0);
+
+		if ($officeAdmin <= 0) {
+			return self::result(403, false, "Seleccione una sucursal antes de emitir una nota de crédito");
+		}
+
+		if ((int)$loaded["ctx"]["order"]->id_office_order !== $officeAdmin) {
+			return self::result(403, false, "La factura pertenece a otra sucursal");
+		}
+
+		return $loaded;
+	}
+
+	/*=============================================
+	Same data without the per-admin office check (read only: used to show the
+	credit state of an invoice in the Facturación table)
+	=============================================*/
+	public static function loadData($idInvoice): array
+	{
 		$idInvoice = pos_valid_id($idInvoice);
 
 		if ($idInvoice === null) {
@@ -74,16 +99,6 @@ class CreditNoteService
 
 		if ($order === null) {
 			return self::result(404, false, "No se encontró la orden de la factura");
-		}
-
-		$officeAdmin = (int)($admin->id_office_admin ?? 0);
-
-		if ($officeAdmin <= 0) {
-			return self::result(403, false, "Seleccione una sucursal antes de emitir una nota de crédito");
-		}
-
-		if ((int)$order->id_office_order !== $officeAdmin) {
-			return self::result(403, false, "La factura pertenece a otra sucursal");
 		}
 
 		$salesResponse = ApiClient::get("sales?linkTo=id_order_sale&equalTo=" . (int)$order->id_order);
@@ -154,6 +169,33 @@ class CreditNoteService
 			"lines"    => $lines,
 			"prior"    => $prior,
 		));
+	}
+
+	/*=============================================
+	"", PARCIAL or TOTAL for an invoice (badge in Facturación)
+	=============================================*/
+	public static function creditState($idInvoice): string
+	{
+		$notes = ApiClient::get("credit_notes?linkTo=id_invoice_credit_note&equalTo=" . (int)$idInvoice . "&select=status_credit_note,last_error_credit_note");
+
+		if ($notes->status !== 200 || empty($notes->results)) {
+			return "";
+		}
+
+		$counts = false;
+		foreach ($notes->results as $note) {
+			if (!CreditNote::isRejected($note->status_credit_note, $note->last_error_credit_note)) {
+				$counts = true;
+			}
+		}
+
+		if (!$counts) {
+			return "";
+		}
+
+		$loaded = self::loadData($idInvoice);
+
+		return empty($loaded["ok"]) ? "" : CreditNote::creditState($loaded["ctx"]["lines"], $loaded["ctx"]["prior"]);
 	}
 
 	/*=============================================

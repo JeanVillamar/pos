@@ -466,6 +466,7 @@ if(!$adminTable || $adminTable->status == 404){
 	<script src="/views/assets/js/fms/fms.js"></script>
 	<script src="/views/assets/js/purchase/purchase.js"></script>
 	<script src="/views/assets/js/stock/stock.js"></script>
+	<script src="/views/assets/js/creditnotes/creditnotes.js"></script>
 		
 	<?php endif ?>
 

@@ -582,7 +582,7 @@ Cargamos el módulo tabla
 												<button type="button" class="btn btn-sm text-maroon rounded m-0 p-0 border-0 deleteItem" idItem="<?php echo base64_encode($value["id_" . $module->suffix_module]) ?>" table="<?php echo $module->title_module ?>" suffix="<?php echo $module->suffix_module ?>">
 													<i class="bi bi-trash"></i>
 												</button>
-												<?php require_once "controllers/invoicealert.controller.php"; echo InvoiceAlert::resendButton($module->title_module, $value, $_SESSION["admin"]->rol_admin); ?>
+												<?php require_once "controllers/invoicealert.controller.php"; require_once "controllers/creditnoteui.controller.php"; echo InvoiceAlert::resendButton($module->title_module, $value, $_SESSION["admin"]->rol_admin) . CreditNoteUi::invoiceRowExtras($module->title_module, $value, $_SESSION["admin"]->rol_admin); ?>
 											</td>
 										<?php else: ?>
 

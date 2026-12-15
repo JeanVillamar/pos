@@ -9,6 +9,7 @@ Only a logged-in admin may use this endpoint
 AjaxGuard::enforce(AjaxGuard::page("pos"));
 
 require_once "../controllers/curl.controller.php";
+require_once "../controllers/creditstock.controller.php";
 
 class StockAjax{
 
@@ -70,10 +71,11 @@ class StockAjax{
 	            }
 
 	            /*=============================================
-	            Calcular compras menos ventas
+	            Calcular compras menos ventas más lo devuelto con notas de crédito
+	            (las rechazadas por el SRI no cuentan)
 	            =============================================*/
 
-            	$arrayStock[$value->id_product] = ($totalPurchaseProduct - $totalSaleProduct);
+            	$arrayStock[$value->id_product] = CreditStock::stock($totalPurchaseProduct, $totalSaleProduct, CreditStock::creditedQuantity($value->id_product));
 
             	$countStockProducts++;
 
