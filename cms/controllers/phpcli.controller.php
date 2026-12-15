@@ -35,12 +35,21 @@ class PhpCli
 		return $exists($candidate) ? $candidate : "php";
 	}
 
+	/*=============================================
+	A candidate binary must exist and, outside Windows, be executable: a regular
+	file without the execute bit would mask a usable fallback
+	=============================================*/
+	public static function isRunnable(string $path, string $os): bool
+	{
+		return is_file($path) && ($os === "Windows" || is_executable($path));
+	}
+
 	public static function binary(): string
 	{
 		$file = __DIR__ . "/../config/facturacion.config.php";
 		$config = is_file($file) ? require $file : array();
 
-		return self::resolve(is_array($config) ? $config : array(), PHP_SAPI, PHP_BINARY, PHP_BINDIR, PHP_OS_FAMILY, "is_file");
+		return self::resolve(is_array($config) ? $config : array(), PHP_SAPI, PHP_BINARY, PHP_BINDIR, PHP_OS_FAMILY, fn($path) => self::isRunnable($path, PHP_OS_FAMILY));
 	}
 
 	/*=============================================

@@ -38,4 +38,26 @@ final class PhpCliTest extends TestCase
         $this->assertSame('NUL', PhpCli::nullDevice('Windows'));
         $this->assertSame('/dev/null', PhpCli::nullDevice('Linux'));
     }
+
+
+    public function testAFileWithoutExecutePermissionIsNotRunnable(): void
+    {
+        $dir = sys_get_temp_dir() . '/phpcli-' . uniqid();
+        mkdir($dir);
+        $plain = $dir . '/php-plain';
+        $exec = $dir . '/php-exec';
+        file_put_contents($plain, "#!/bin/sh\n");
+        file_put_contents($exec, "#!/bin/sh\n");
+        chmod($plain, 0644);
+        chmod($exec, 0755);
+
+        $this->assertFalse(PhpCli::isRunnable($plain, 'Linux'));
+        $this->assertTrue(PhpCli::isRunnable($exec, 'Linux'));
+        $this->assertFalse(PhpCli::isRunnable($dir . '/missing', 'Linux'));
+        $this->assertTrue(PhpCli::isRunnable($plain, 'Windows'));
+
+        unlink($plain);
+        unlink($exec);
+        rmdir($dir);
+    }
 }
