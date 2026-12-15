@@ -102,10 +102,10 @@ class SessionConfig
     }
 
     /* Issue a fresh session id after a privilege change (login), dropping the old one. */
-    public static function regenerate(): void
+    public static function regenerate(): bool
     {
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            session_regenerate_id(true);
-        }
+        return session_status() === PHP_SESSION_ACTIVE
+            && !headers_sent()
+            && session_regenerate_id(true);
     }
 }

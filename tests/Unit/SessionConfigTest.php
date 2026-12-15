@@ -121,4 +121,31 @@ class SessionConfigTest extends TestCase
         $this->assertTrue($params['secure'] && $params['httponly']);
         $this->assertSame('Lax', $params['samesite']);
     }
+
+    private function runIsolated(string $code): string
+    {
+        $path = realpath(__DIR__ . '/../../cms/controllers/session.controller.php');
+        $code = 'require ' . var_export($path, true) . '; ' . $code;
+
+        return (string)shell_exec(escapeshellarg(PHP_BINARY) . ' -d display_errors=0 -r ' . escapeshellarg($code) . ' 2>/dev/null');
+    }
+
+    public function testRegenerateReportsWhetherTheIdChanged(): void
+    {
+        $result = 'echo $ok === true ? "ok" : ($ok === false ? "failed" : "unknown"); echo $old === session_id() ? " same" : " new";';
+
+        $this->assertSame('ok new', $this->runIsolated('ob_start(); session_start(); $old = session_id(); $ok = SessionConfig::regenerate(); ' . $result));
+        $this->assertSame('failed same', $this->runIsolated('$old = session_id(); $ok = SessionConfig::regenerate(); ' . $result));
+        // Headers already sent: the browser would never get the new id
+        $this->assertSame('.failed same', $this->runIsolated('session_start(); $old = session_id(); echo "."; flush(); $ok = SessionConfig::regenerate(); ' . $result));
+    }
+
+    public function testLoginStoresTheAdminOnlyAfterASuccessfulRotation(): void
+    {
+        $source = file_get_contents(__DIR__ . '/../../cms/controllers/admins.controller.php');
+
+        $this->assertSame(2, substr_count($source, 'if(!self::rotateSession()){ return; }'));
+        $this->assertSame(2, preg_match_all('/if\(!self::rotateSession\(\)\)\{ return; \}\s*\$_SESSION\["admin"\] = /', $source));
+        $this->assertSame(2, preg_match_all('/\$_SESSION\["admin"\] = /', $source));
+    }
 }
