@@ -11,9 +11,9 @@ Refund method of a credit note and its effect on the caja close.
 =============================================*/
 final class CashRefundTest extends TestCase
 {
-    private function bill(float $cost, ?string $method, string $concept = 'Gasto'): object
+    private function bill(float $cost, ?string $method, string $concept = 'Gasto', int $id = 0): object
     {
-        $row = ['cost_bill' => $cost, 'concept_bill' => $concept];
+        $row = ['id_bill' => $id, 'cost_bill' => $cost, 'concept_bill' => $concept];
         if ($method !== null) {
             $row['method_bill'] = $method;
         }
@@ -62,21 +62,36 @@ final class CashRefundTest extends TestCase
         $this->assertSame(250.0, CashRefund::expectedCash(50, 200, $card));
     }
 
-    public function testRefundsAreListedByMethodFromTheCreditNoteConceptsOnly(): void
+    public function testRefundsAreListedByMethodFromLinkedCreditNoteExpensesOnly(): void
     {
         $bills = [
-            $this->bill(10, 'efectivo', 'Compra de bolsas'),
-            $this->bill(50, 'tarjeta', 'Nota de crédito 001-001-000000001 (factura 001-001-000000009)'),
-            $this->bill(70, 'transferencia', 'Nota de crédito 001-001-000000002 (factura 001-001-000000010)'),
-            $this->bill(5.5, 'efectivo', 'Nota de crédito 001-001-000000003 (factura 001-001-000000011)'),
-            $this->bill(4.5, null, 'Nota de crédito 001-001-000000004 (factura 001-001-000000012)'),
+            $this->bill(10, 'efectivo', 'Compra de bolsas', 1),
+            $this->bill(50, 'tarjeta', 'Nota de crédito 001-001-000000001 (factura 001-001-000000009)', 2),
+            $this->bill(70, 'transferencia', 'Nota de crédito 001-001-000000002 (factura 001-001-000000010)', 3),
+            $this->bill(5.5, 'efectivo', 'Nota de crédito 001-001-000000003 (factura 001-001-000000011)', 4),
+            $this->bill(4.5, null, 'Nota de crédito 001-001-000000004 (factura 001-001-000000012)', 5),
+            // a manual expense that only copies the label is not a refund
+            $this->bill(99, 'efectivo', 'Nota de crédito 001-001-000000099 (factura 001-001-000000099)', 6),
         ];
 
         $this->assertSame(
             ['efectivo' => 10.0, 'tarjeta' => 50.0, 'transferencia' => 70.0],
-            CashRefund::refundsByMethod($bills)
+            CashRefund::refundsByMethod($bills, [2, 3, 4, 5])
         );
-        $this->assertSame(['efectivo' => 0.0, 'tarjeta' => 0.0, 'transferencia' => 0.0], CashRefund::refundsByMethod([]));
+        $this->assertSame(['efectivo' => 0.0, 'tarjeta' => 0.0, 'transferencia' => 0.0], CashRefund::refundsByMethod($bills, []));
+        $this->assertSame(['efectivo' => 0.0, 'tarjeta' => 0.0, 'transferencia' => 0.0], CashRefund::refundsByMethod([], [1]));
+    }
+
+    public function testLinkedRefundIdsComeFromTheCreditNotes(): void
+    {
+        $notes = [
+            (object) ['id_bill_credit_note' => 7],
+            (object) ['id_bill_credit_note' => 0],
+            (object) ['id_bill_credit_note' => '9'],
+            (object) [],
+        ];
+
+        $this->assertSame([7, 9], CashRefund::linkedBillIds($notes));
     }
 
     public function testCashFloatingPointSumsAreRoundedToCents(): void
@@ -117,8 +132,8 @@ final class CashRefundTest extends TestCase
     public function testCajaReportListsEveryMethodAndFlagsTheNonCashOnes(): void
     {
         $html = CashRefund::reportHtml([
-            $this->bill(50, 'tarjeta', 'Nota de crédito 001-001-000000001 (factura 001-001-000000009)'),
-        ]);
+            $this->bill(50, 'tarjeta', 'Nota de crédito 001-001-000000001 (factura 001-001-000000009)', 11),
+        ], [11]);
 
         $this->assertStringContainsString('Devoluciones (notas de crédito)', $html);
         $this->assertStringContainsString('Tarjeta: $ 50.00 (no afecta el efectivo)', $html);

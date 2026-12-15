@@ -71,7 +71,12 @@ if(!empty($data) && $routesArray[0] == "caja"){
 
 			$data[$module->columns[$i]->title_column] = $data[$module->columns[$i]->title_column] * -1;
 
-			$refundReport = CashRefund::reportHtml($bills->results);
+			// refunds are identified by the credit-note link, not by the expense label
+			$notesUrl = "credit_notes?linkTo=id_office_credit_note&equalTo=".$_SESSION["admin"]->id_office_admin."&select=id_bill_credit_note";
+			$notes = CurlController::request($notesUrl,"GET",array());
+			$creditBillIds = ($notes->status == 200) ? CashRefund::linkedBillIds($notes->results) : array();
+
+			$refundReport = CashRefund::reportHtml($bills->results, $creditBillIds);
 		}
 
 		$readonly = "readonly";

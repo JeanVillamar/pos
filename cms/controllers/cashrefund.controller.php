@@ -71,13 +71,31 @@ class CashRefund
 		return round((float)$start + (float)$cashSales - self::cashExpenses($bills), 2);
 	}
 
-	// Credit-note refunds of the day by method (every method present, zero when none)
-	public static function refundsByMethod(array $bills): array
+	// Expense ids actually linked to a credit note (credit_notes.id_bill_credit_note)
+	public static function linkedBillIds(array $notes): array
+	{
+		$ids = array();
+
+		foreach ($notes as $note) {
+			$id = (int)($note->id_bill_credit_note ?? 0);
+
+			if ($id > 0) {
+				$ids[] = $id;
+			}
+		}
+
+		return $ids;
+	}
+
+	// Credit-note refunds of the day by method (every method present, zero when none).
+	// Origin comes from the credit-note link, never from the editable expense label.
+	public static function refundsByMethod(array $bills, array $creditBillIds): array
 	{
 		$byMethod = array_fill_keys(self::METHODS, 0.0);
+		$linked = array_flip(array_map("intval", $creditBillIds));
 
 		foreach ($bills as $bill) {
-			if (strpos((string)($bill->concept_bill ?? ""), self::CONCEPT_PREFIX) !== 0) {
+			if (!isset($linked[(int)($bill->id_bill ?? 0)])) {
 				continue;
 			}
 
@@ -92,9 +110,9 @@ class CashRefund
 	}
 
 	// Read-only block for the caja close: refunds by method and which ones moved cash
-	public static function reportHtml(array $bills): string
+	public static function reportHtml(array $bills, array $creditBillIds): string
 	{
-		$byMethod = self::refundsByMethod($bills);
+		$byMethod = self::refundsByMethod($bills, $creditBillIds);
 		$html = '<div class="small mt-1 text-muted"><strong>Devoluciones (notas de crédito)</strong>';
 
 		foreach ($byMethod as $method => $total) {
