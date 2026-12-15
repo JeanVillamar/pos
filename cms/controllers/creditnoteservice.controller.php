@@ -7,6 +7,8 @@ require_once __DIR__ . '/creditstock.controller.php';
 require_once __DIR__ . '/sriworker.controller.php';
 require_once __DIR__ . '/sridocument.controller.php';
 require_once __DIR__ . '/xml.controller.php';
+require_once __DIR__ . '/documentrecipient.controller.php';
+require_once __DIR__ . '/invoiceretry.controller.php';
 
 /*=============================================
 Issues electronic credit notes against AUTORIZADO invoices.
@@ -25,6 +27,30 @@ Everything runs under the per-order OrderLock, the same lock payment uses.
 =============================================*/
 class CreditNoteService
 {
+	// Status while items and cash link are being written (see InvoiceRetry::CREATING_STATUS)
+	const CREATING_STATUS = InvoiceRetry::CREATING_STATUS;
+
+	// A note still CREANDO after this long was abandoned by a crashed request
+	const STALE_CREATION_SECONDS = 900;
+
+	public static function isStaleCreation($note, int $now): bool
+	{
+		if (InvoiceRetry::normalizeStatus($note->status_credit_note ?? "") !== self::CREATING_STATUS) {
+			return false;
+		}
+
+		$queued = InvoiceRetry::parseUtc($note->queued_at_credit_note ?? null);
+
+		return $queued !== null && $now - $queued > self::STALE_CREATION_SECONDS;
+	}
+
+	// The stock-only pass may clear the pending flag only while the note is not rejected
+	// (a rejection that arrived meanwhile owns the flag until its reversal completes)
+	public static function mayClearAfterRefresh($note): bool
+	{
+		return $note !== null && !CreditNote::isRejected($note->status_credit_note ?? "", $note->last_error_credit_note ?? "");
+	}
+
 	/*=============================================
 	Only cash sales are refunded from the caja
 	=============================================*/
@@ -56,7 +82,9 @@ class CreditNoteService
 	{
 		return array(
 			"status_credit_note"     => "NO AUTORIZADO",
-			"last_error_credit_note" => "CREACION_INCOMPLETA: la creación falló y no se pudo deshacer por completo"
+			"last_error_credit_note" => "CREACION_INCOMPLETA: la creación falló y no se pudo deshacer por completo",
+			// same write: the reversal of whatever was left is discoverable by the sweep
+			"effects_pending_credit_note" => 1
 		);
 	}
 
@@ -415,7 +443,8 @@ class CreditNoteService
 			"id_admin_credit_note"     => (int)($admin->id_admin ?? 0),
 			"secuencial_credit_note"   => $numero,
 			"access_key_credit_note"   => $generado["claveAcceso"],
-			"status_credit_note"       => "PENDIENTE",
+			"status_credit_note"       => self::CREATING_STATUS,
+			"recipient_email_credit_note" => DocumentRecipient::normalize($client->results[0]->email_client ?? ""),
 			"motive_credit_note"       => $motive,
 			"subtotal_credit_note"     => $plan["totals"]["subtotal"],
 			"tax_credit_note"          => $plan["totals"]["tax"],
@@ -486,6 +515,14 @@ class CreditNoteService
 			}
 		}
 
+		// Items and cash link are complete: only now may the queue see the note
+		$ready = ApiClient::put("credit_notes?id=" . $idNote . "&nameId=id_credit_note&token=no&except=id_credit_note", array("status_credit_note" => "PENDIENTE"));
+
+		if ($ready->status !== 200) {
+			$undo();
+			return self::result(500, false, "No se pudo publicar la nota de crédito");
+		}
+
 		$stockDone = true;
 
 		foreach (array_unique(array_column($plan["lines"], "id_product")) as $idProduct) {
@@ -498,7 +535,7 @@ class CreditNoteService
 			error_log("credit note " . $idNote . ": stock refresh failed and could not be flagged; run the stock rebuild");
 		}
 
-		$emailCliente = (string)($client->results[0]->email_client ?? "");
+		$emailCliente = DocumentRecipient::normalize($client->results[0]->email_client ?? "");
 		$emailEmisor = (string)($office->email_office ?? "");
 
 		SriWorker::launch($archivoFirmado, $generado["claveAcceso"], $emailCliente, $emailEmisor);
@@ -565,7 +602,8 @@ class CreditNoteService
 			$delete = ApiClient::delete("bills?id=" . (int)$note->id_bill_credit_note . "&nameId=id_bill&token=no&except=id_bill");
 
 			if ($delete->status === 200 || $delete->status === 404) {
-				ApiClient::put("credit_notes?id=" . (int)$note->id_credit_note . "&nameId=id_credit_note&token=no&except=id_credit_note", array("id_bill_credit_note" => 0));
+				$cleared = ApiClient::put("credit_notes?id=" . (int)$note->id_credit_note . "&nameId=id_credit_note&token=no&except=id_credit_note", array("id_bill_credit_note" => 0));
+				$ok = ($cleared->status === 200) && $ok;
 			} else {
 				$ok = false;
 			}
@@ -585,7 +623,9 @@ class CreditNoteService
 		// Unfinished work is recorded and retried (finishPendingEffects); a finished
 		// one clears an earlier flag
 		if (!$ok || (int)($note->effects_pending_credit_note ?? 0) === 1) {
-			self::setEffectsPending((int)$note->id_credit_note, !$ok);
+			$written = self::setEffectsPending((int)$note->id_credit_note, !$ok);
+			// completion is only real once the flag is cleared
+			$ok = $ok && $written;
 		}
 
 		return $ok;
@@ -600,8 +640,13 @@ class CreditNoteService
 	{
 		$pending = ApiClient::get("credit_notes?linkTo=effects_pending_credit_note&equalTo=1");
 
+		if ($pending->status === 404) {
+			return array("found" => 0, "finished" => 0, "failed" => false);
+		}
+
 		if ($pending->status !== 200) {
-			return array("found" => 0, "finished" => 0);
+			// not "nothing to do": the caller must report that the sweep did not run
+			return array("found" => 0, "finished" => 0, "failed" => true);
 		}
 
 		$finished = 0;
@@ -626,7 +671,14 @@ class CreditNoteService
 				}
 
 				if ($done) {
-					self::setEffectsPending((int)$note->id_credit_note, false);
+					$fresh = self::first(ApiClient::get("credit_notes?linkTo=id_credit_note&equalTo=" . (int)$note->id_credit_note));
+
+					if (self::mayClearAfterRefresh($fresh)) {
+						$done = self::setEffectsPending((int)$note->id_credit_note, false);
+					} else {
+						// rejected meanwhile: leave the flag for the reversal pass
+						$done = false;
+					}
 				}
 			}
 
@@ -635,6 +687,72 @@ class CreditNoteService
 			}
 		}
 
-		return array("found" => count($pending->results), "finished" => $finished);
+		return array("found" => count($pending->results), "finished" => $finished, "failed" => false);
+	}
+
+	/*=============================================
+	Notes whose creation was interrupted (still CREANDO long after): they never
+	reached the SRI, so they are closed as rejected with their reversal pending
+	in the same write, then reversed. Taken under the order lock so a creation
+	still running is never touched.
+	=============================================*/
+	public static function abandonStaleCreations(bool $dryRun = false, ?int $now = null): array
+	{
+		$now = $now ?? time();
+		$list = ApiClient::get("credit_notes?linkTo=status_credit_note&equalTo=" . rawurlencode(self::CREATING_STATUS));
+
+		if ($list->status === 404) {
+			return array("found" => 0, "closed" => 0, "failed" => false);
+		}
+
+		if ($list->status !== 200) {
+			return array("found" => 0, "closed" => 0, "failed" => true);
+		}
+
+		$found = 0;
+		$closed = 0;
+
+		foreach ($list->results as $note) {
+			if (!self::isStaleCreation($note, $now)) {
+				continue;
+			}
+
+			$found++;
+
+			if ($dryRun) {
+				continue;
+			}
+
+			$lock = OrderLock::acquire((int)$note->id_order_credit_note, 1.0);
+
+			if ($lock === null) {
+				continue;
+			}
+
+			try {
+				$fresh = self::first(ApiClient::get("credit_notes?linkTo=id_credit_note&equalTo=" . (int)$note->id_credit_note));
+
+				if ($fresh === null || !self::isStaleCreation($fresh, $now)) {
+					continue;
+				}
+
+				$put = ApiClient::put(
+					"credit_notes?id=" . (int)$fresh->id_credit_note . "&nameId=id_credit_note&token=no&except=id_credit_note",
+					array(
+						"status_credit_note"          => "NO AUTORIZADO",
+						"last_error_credit_note"      => "CREACION_INCOMPLETA: la creación quedó sin terminar",
+						"effects_pending_credit_note" => 1
+					)
+				);
+
+				if ($put->status === 200 && self::reverseEffects($fresh->access_key_credit_note)) {
+					$closed++;
+				}
+			} finally {
+				OrderLock::release($lock);
+			}
+		}
+
+		return array("found" => $found, "closed" => $closed, "failed" => false);
 	}
 }

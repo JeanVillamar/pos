@@ -84,4 +84,38 @@ final class CreditNoteEffectsTest extends TestCase
 
         $this->assertTrue(CreditNote::isRejected($fields['status_credit_note'], $fields['last_error_credit_note']));
     }
+
+
+    public function testAnIncompleteCreationLeavesAPendingReversalInTheSameWrite(): void
+    {
+        $fields = CreditNoteService::incompleteCreationFields();
+
+        $this->assertSame(1, $fields['effects_pending_credit_note']);
+    }
+
+    public function testANoteStillBeingCreatedCountsButIsNotRejected(): void
+    {
+        // it reserves its quantities under the order lock, but is not a document the SRI knows
+        $this->assertFalse(CreditNote::isRejected(CreditNoteService::CREATING_STATUS, ''));
+    }
+
+    public function testOnlyOldCreatingNotesAreAbandoned(): void
+    {
+        $now = strtotime('2026-12-15 12:00:00 UTC');
+        $note = fn($status, $queued) => (object)['status_credit_note' => $status, 'queued_at_credit_note' => $queued];
+
+        $this->assertTrue(CreditNoteService::isStaleCreation($note('CREANDO', '2026-12-15 11:30:00'), $now));
+        $this->assertFalse(CreditNoteService::isStaleCreation($note('CREANDO', '2026-12-15 11:59:00'), $now));
+        $this->assertFalse(CreditNoteService::isStaleCreation($note('PENDIENTE', '2026-12-15 08:00:00'), $now));
+        // an unreadable timestamp is never treated as abandoned
+        $this->assertFalse(CreditNoteService::isStaleCreation($note('CREANDO', null), $now));
+    }
+
+    public function testRefreshNeverClearsAPendingReversalAddedMeanwhile(): void
+    {
+        // the stock-only pass may clear the flag only while the note is not rejected any more
+        $this->assertTrue(CreditNoteService::mayClearAfterRefresh((object)['status_credit_note' => 'PENDIENTE', 'last_error_credit_note' => '']));
+        $this->assertFalse(CreditNoteService::mayClearAfterRefresh((object)['status_credit_note' => 'NO AUTORIZADO', 'last_error_credit_note' => '']));
+        $this->assertFalse(CreditNoteService::mayClearAfterRefresh(null));
+    }
 }

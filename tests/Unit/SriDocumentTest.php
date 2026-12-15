@@ -111,4 +111,19 @@ final class SriDocumentTest extends TestCase
         $this->assertSame('authorize', InvoiceRetry::mode($row(['status_credit_note' => 'RECIBIDA'])));
         $this->assertSame('firmado_04-001002000000007.xml', InvoiceRetry::signedXmlFilename($row([])['access_key_invoice']));
     }
+
+
+    public function testRejectionFieldsRecordPendingReversalForCreditNotesOnly(): void
+    {
+        $fields = ['status_invoice' => 'NO AUTORIZADO', 'last_error_invoice' => 'x'];
+
+        // same UPDATE as the terminal status: the reversal can never be lost between two writes
+        $this->assertSame(
+            $fields + ['effects_pending_invoice' => 1],
+            SriDocument::rejectionFields($this->key('04'), $fields)
+        );
+        // invoices have no local effects to undo (and no such column)
+        $this->assertSame($fields, SriDocument::rejectionFields($this->key('01'), $fields));
+        $this->assertSame('effects_pending_credit_note', SriDocument::column('effects_pending_invoice', '04'));
+    }
 }

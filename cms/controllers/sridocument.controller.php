@@ -71,6 +71,21 @@ class SriDocument
 	}
 
 	/*=============================================
+	Fields to store with a definitive rejection. A credit note also gets
+	effects_pending in the SAME update, so its stock/cash reversal is durably
+	discoverable even if the worker stops before undoing it (the flag is cleared
+	once the reversal completes). Invoices have no local effects to undo.
+	=============================================*/
+	public static function rejectionFields($key, array $fields): array
+	{
+		if (self::typeOfKey($key) === self::CREDIT_NOTE) {
+			$fields["effects_pending_invoice"] = 1;
+		}
+
+		return $fields;
+	}
+
+	/*=============================================
 	A credit_notes row with the invoice column names (what InvoiceRetry and the
 	reprocessor read), plus doc_type. Invoice rows pass through unchanged.
 	=============================================*/

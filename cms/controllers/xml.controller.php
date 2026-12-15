@@ -271,12 +271,14 @@ class xmlController
             'telefonoEmisor' => $emisor['telefono'],
         ]);
 
-        if (!file_exists($rutaSalida)) {
-            mkdir($rutaSalida, 0777, true);
+        if (!is_dir($rutaSalida) && !@mkdir($rutaSalida, 0777, true) && !is_dir($rutaSalida)) {
+            throw new RuntimeException('No se pudo crear el directorio de XML sin firmar');
         }
 
         $archivo = SriDocument::unsignedFilename(SriDocument::CREDIT_NOTE, $estab, $ptoEmi, $ctx['secuencial']);
-        file_put_contents(rtrim($rutaSalida, '/') . '/' . $archivo, $xml);
+        if (@file_put_contents(rtrim($rutaSalida, '/') . '/' . $archivo, $xml) === false) {
+            throw new RuntimeException('No se pudo escribir el XML de la nota de crédito ' . $archivo);
+        }
 
         return array(
             'claveAcceso' => $claveAcceso,

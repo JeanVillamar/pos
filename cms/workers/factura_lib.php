@@ -17,6 +17,7 @@ require_once $rutaCmsLib . "/controllers/curl.controller.php";
 require_once $rutaCmsLib . "/controllers/sri.controller.php";
 require_once $rutaCmsLib . "/controllers/invoiceretry.controller.php";
 require_once $rutaCmsLib . "/controllers/sridocument.controller.php";
+require_once $rutaCmsLib . "/controllers/documentrecipient.controller.php";
 require_once $rutaCmsLib . "/GeneratePDFfromXML/facturapdf.php";
 
 // Exit codes shared by both CLIs
@@ -108,27 +109,44 @@ function facturaRechazada($claveAcceso)
 }
 
 /*=============================================
-Client and issuer emails of an order (for retries, where there is no session)
+Recipient and issuer emails of a document (for retries, where there is no session).
+The client email is the one stored with the document (recipient_email_*); a
+document created before that column falls back to the order's current client only
+while that client is still the buyer of the signed XML (see DocumentRecipient).
+$fila is the document row (invoices column names), $rutaFirmado its signed XML.
 =============================================*/
-function facturaCorreos($idOrder)
+function facturaCorreos($fila, $rutaFirmado = null)
 {
 	$cliente = "";
 	$emisor  = "";
+	$guardado = DocumentRecipient::normalize($fila["recipient_email_invoice"] ?? "");
 
-	$orden = CurlController::request("orders?linkTo=id_order&equalTo=" . (int)$idOrder . "&select=id_client_order,id_office_order", "GET", array());
+	$orden = CurlController::request("orders?linkTo=id_order&equalTo=" . (int)($fila["id_order_invoce"] ?? 0) . "&select=id_client_order,id_office_order", "GET", array());
 	if ($orden && $orden->status == 200 && !empty($orden->results)) {
 
 		$o = $orden->results[0];
 
-		$c = CurlController::request("clients?linkTo=id_client&equalTo=" . (int)$o->id_client_order . "&select=email_client", "GET", array());
-		if ($c && $c->status == 200 && !empty($c->results)) {
-			$cliente = (string)($c->results[0]->email_client ?? "");
+		if ($guardado !== "") {
+			$cliente = $guardado;
+		} else {
+			$c = CurlController::request("clients?linkTo=id_client&equalTo=" . (int)$o->id_client_order . "&select=email_client,dni_client", "GET", array());
+			if ($c && $c->status == 200 && !empty($c->results)) {
+				$xml = ($rutaFirmado && is_file($rutaFirmado)) ? @file_get_contents($rutaFirmado) : false;
+				$cliente = DocumentRecipient::resolve(
+					"",
+					$c->results[0]->email_client ?? "",
+					urldecode((string)($c->results[0]->dni_client ?? "")),
+					$xml === false ? null : DocumentRecipient::buyerIdFromXml($xml)
+				);
+			}
 		}
 
 		$f = CurlController::request("offices?linkTo=id_office&equalTo=" . (int)$o->id_office_order . "&select=email_office", "GET", array());
 		if ($f && $f->status == 200 && !empty($f->results)) {
 			$emisor = (string)($f->results[0]->email_office ?? "");
 		}
+	} elseif ($guardado !== "") {
+		$cliente = $guardado;
 	}
 
 	return array($cliente, $emisor);
@@ -143,6 +161,7 @@ function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $ema
 {
 	$rutaCms = facturaRutaCms();
 
+	// guardarXmlAutorizado throws when the XML cannot be written (an old file is never reused)
 	$rutaAutorizado = $sri->guardarXmlAutorizado($autorizacion, $rutaCms . "/xml/autorizados", $claveAcceso);
 	facturaLog($claveAcceso, "XML autorizado guardado en: " . $rutaAutorizado);
 
@@ -209,8 +228,15 @@ Returns a FACTURA_* code.
 function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor, $modo = "resend")
 {
 	// One process per key (worker at creation, cron, manual resend)
-	$lock = fopen(facturaRutaLogs() . "/" . $claveAcceso . ".lock", "c");
-	if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+	$lock = @fopen(facturaRutaLogs() . "/" . $claveAcceso . ".lock", "c");
+	if (!$lock) {
+		// Not contention: the lock file cannot be opened (usually another OS user created
+		// it, see PRODUCCION.md "Identidad del scheduler"). Say so instead of "busy".
+		facturaLog($claveAcceso, "ERROR: no se pudo abrir el archivo de bloqueo en xml/logs (permisos); el reproceso debe correr con el usuario del servidor web.");
+		return FACTURA_ERROR;
+	}
+	if (!flock($lock, LOCK_EX | LOCK_NB)) {
+		fclose($lock);
 		facturaLog($claveAcceso, "Otro proceso está trabajando esta clave, se omite.");
 		return FACTURA_OCUPADA;
 	}
@@ -224,13 +250,14 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 		$mensajes = array(
 			"missing"  => "No se pudo leer el registro del comprobante, se omite.",
 			"done"     => "El comprobante ya estaba AUTORIZADO, no se reenvía.",
-			"rejected" => "El comprobante ya estaba NO AUTORIZADO, no se reenvía."
+			"rejected" => "El comprobante ya estaba NO AUTORIZADO, no se reenvía.",
+			"creating" => "La nota de crédito aún se está creando, no se envía."
 		);
 		facturaLog($claveAcceso, $mensajes[$decision["action"]]);
 		flock($lock, LOCK_UN);
 		fclose($lock);
 
-		return array("missing" => FACTURA_ERROR, "done" => FACTURA_OK, "rejected" => FACTURA_NO_AUTORIZ)[$decision["action"]];
+		return array("missing" => FACTURA_ERROR, "done" => FACTURA_OK, "rejected" => FACTURA_NO_AUTORIZ, "creating" => FACTURA_OCUPADA)[$decision["action"]];
 	}
 
 	$modo = $decision["mode"];
@@ -273,13 +300,21 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 				if (InvoiceRetry::classifyMessages($recepcion["estado"], $recepcion["mensajes"]) != "registered") {
 
 					$error = count($recepcion["mensajes"]) ? implode("\n", $recepcion["mensajes"]) : (string)$recepcion["estado"];
-					$guardado = facturaActualizar($claveAcceso, array("status_invoice" => "DEVUELTA", "last_error_invoice" => $error));
+					$permanente = InvoiceRetry::classifyMessages($recepcion["estado"], $recepcion["mensajes"]) === "permanent";
+					$campos = array("status_invoice" => "DEVUELTA", "last_error_invoice" => $error);
 
-					// A content rejection is final (it is never retried): undo the side effects,
-					// but only once the DEVUELTA status is stored (otherwise the row still counts
-					// and the next retry meets the same rejection).
+					// A content rejection is final (it is never retried): a credit note stores its
+					// pending reversal in the SAME update as the rejection, so the stock/cash undo
+					// can always be found again if this process stops before finishing it.
 					// "No answer" (transient) stays in flight and is retried.
-					if ($guardado && InvoiceRetry::classifyMessages($recepcion["estado"], $recepcion["mensajes"]) === "permanent") {
+					$guardado = facturaActualizar($claveAcceso, $permanente ? SriDocument::rejectionFields($claveAcceso, $campos) : $campos);
+
+					if (!$guardado) {
+						facturaLog($claveAcceso, "ERROR: no se pudo guardar el rechazo del SRI; se reintentará.");
+						return FACTURA_ERROR;
+					}
+
+					if ($permanente) {
 						facturaRechazada($claveAcceso);
 					}
 					facturaLog($claveAcceso, "Proceso terminado: comprobante DEVUELTO por el SRI.");
@@ -301,13 +336,21 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 		}
 
 		if ($autorizacion["estado"] != "AUTORIZADO") {
-			$guardado = facturaActualizar($claveAcceso, array(
+			$definitivo = InvoiceRetry::normalizeStatus($autorizacion["estado"]) === "NO AUTORIZADO";
+			$campos = array(
 				"status_invoice"     => $autorizacion["estado"],
 				"last_error_invoice" => implode("\n", array_merge(array($autorizacion["estado"]), $autorizacion["mensajes"]))
-			));
+			);
+			$guardado = facturaActualizar($claveAcceso, $definitivo ? SriDocument::rejectionFields($claveAcceso, $campos) : $campos);
+
+			if (!$guardado) {
+				facturaLog($claveAcceso, "ERROR: no se pudo guardar el resultado de la autorización; se reintentará.");
+				return FACTURA_ERROR;
+			}
+
 			facturaLog($claveAcceso, "Proceso terminado: comprobante no autorizado.");
 
-			if ($guardado && InvoiceRetry::normalizeStatus($autorizacion["estado"]) === "NO AUTORIZADO") {
+			if ($definitivo) {
 				facturaRechazada($claveAcceso);
 			}
 			return FACTURA_NO_AUTORIZ;

@@ -3,6 +3,7 @@ require_once 'xml.controller.php';
 require_once 'apiclient.controller.php';
 require_once 'csrf.controller.php';
 require_once 'secuencialreuse.controller.php';
+require_once 'documentrecipient.controller.php';
 require_once 'orderlock.controller.php';
 require_once 'ordertotals.controller.php';
 require_once 'sriworker.controller.php';
@@ -196,7 +197,7 @@ class OrdersController
 	// Estados de las facturas ya registradas para la orden (vacío si no hay ninguna)
 	private function invoiceStatuses($idOrder)
 	{
-		$response = ApiClient::get("invoices?linkTo=id_order_invoce&equalTo=" . $idOrder . "&select=status_invoice");
+		$response = ApiClient::get("invoices?linkTo=id_order_invoce&equalTo=" . $idOrder . "&select=status_invoice,last_error_invoice");
 		if ($response->status === 404) {
 			return [];
 		}
@@ -205,7 +206,8 @@ class OrdersController
 			return ["UNKNOWN"];
 		}
 		return array_map(function ($row) {
-			return $row->status_invoice;
+			// a DEVUELTA still in flight (no SRI answer / key registered) is not reusable
+			return SecuencialReuse::statusForReuse($row->status_invoice, $row->last_error_invoice ?? "");
 		}, $response->results);
 	}
 
@@ -295,6 +297,8 @@ class OrdersController
 				"id_order_invoce"      => $_POST["idOrderPay"],
 				"access_key_invoice"   => $xmlGenerado['claveAcceso'],
 				"status_invoice"       => "PENDIENTE",
+				// retries deliver to the buyer this document was signed for
+				"recipient_email_invoice" => DocumentRecipient::normalize($clientsResponse->results[0]->email_client ?? ""),
 				"date_created_invoice" => date("Y-m-d")
 			];
 			$insertResponse = ApiClient::post(
@@ -312,7 +316,7 @@ class OrdersController
 			/*=============================================
 			Lanzar el worker en segundo plano
 			=============================================*/
-			$emailCliente = $clientsResponse->results[0]->email_client ?? "";
+			$emailCliente = DocumentRecipient::normalize($clientsResponse->results[0]->email_client ?? "");
 			$emailEmisor  = $_SESSION["admin"]->email_office ?? "";
 
 			$this->lanzarWorkerFactura(

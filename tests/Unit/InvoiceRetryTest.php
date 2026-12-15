@@ -265,4 +265,46 @@ final class InvoiceRetryTest extends TestCase
         $this->assertNotContains('AUTORIZADO', $statuses);
         $this->assertNotContains('NO AUTORIZADO', $statuses);
     }
+
+
+    /* ---------- creating state / eligibility before the limit ---------- */
+
+    public function testADocumentStillBeingCreatedIsNeverProcessedNorResent(): void
+    {
+        $row = $this->row('CREANDO');
+
+        $this->assertSame('creating', InvoiceRetry::decide($row, $this->at('2026-12-15 12:00:00'), $this->settings()));
+        // not even a manual run may submit a note whose items and cash link are incomplete
+        $this->assertSame('creating', InvoiceRetry::decide($row, $this->at('2026-12-15 12:00:00'), $this->settings(), true));
+        $this->assertFalse(InvoiceRetry::canResend('CREANDO'));
+        $this->assertSame('creating', InvoiceRetry::lockedDecision($row)['action']);
+        $this->assertNotContains('CREANDO', InvoiceRetry::candidateStatuses());
+    }
+
+    public function testCandidateQueriesNeverUseAWholeStatusWindowForDevuelta(): void
+    {
+        $queries = InvoiceRetry::candidateQueries('01');
+
+        // permanent DEVUELTA rows must not be able to fill the window and hide a transient one
+        $this->assertNotContains('linkTo=status_invoice&equalTo=DEVUELTA', $queries);
+        $this->assertContains('linkTo=status_invoice,last_error_invoice&equalTo=DEVUELTA,SIN_RESPUESTA', $queries);
+        $this->assertContains('linkTo=last_error_invoice,status_invoice&search=' . rawurlencode('CLAVE ACCESO REGISTRADA') . ',DEVUELTA', $queries);
+        $this->assertContains('linkTo=status_invoice&equalTo=PENDIENTE', $queries);
+        $this->assertContains('linkTo=status_invoice&equalTo=' . rawurlencode('EN PROCESO'), $queries);
+    }
+
+    public function testCandidateQueriesUseTheCreditNoteColumns(): void
+    {
+        $queries = InvoiceRetry::candidateQueries('04');
+
+        $this->assertContains('linkTo=status_credit_note,last_error_credit_note&equalTo=DEVUELTA,SIN_RESPUESTA', $queries);
+        $this->assertContains('linkTo=status_credit_note&equalTo=ERROR', $queries);
+    }
+
+    public function testTransientDevueltaMarkersCoverEveryRetryableClassification(): void
+    {
+        foreach (InvoiceRetry::transientMarkers() as $marker) {
+            $this->assertNotSame('permanent', InvoiceRetry::classifyStored($marker));
+        }
+    }
 }

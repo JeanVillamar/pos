@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/invoiceretry.controller.php';
+
 /*=============================================
 Reuse of a reserved invoice sequential across retries of the same order.
 
@@ -19,6 +21,22 @@ class SecuencialReuse
 		return str_pad((string)$estab, 3, "0", STR_PAD_LEFT)
 			. "-" . str_pad((string)$pto, 3, "0", STR_PAD_LEFT)
 			. "-" . str_pad((string)$secuencial, 9, "0", STR_PAD_LEFT);
+	}
+
+	/*=============================================
+	Status to hand to reusable() for an invoice row. A DEVUELTA with no SRI answer
+	(SIN_RESPUESTA) or with its key already registered is still in flight: the SRI
+	may hold that number, so only a content rejection counts as DEVUELTA.
+	=============================================*/
+	public static function statusForReuse($status, $lastError): string
+	{
+		$status = (string)$status;
+
+		if (InvoiceRetry::normalizeStatus($status) === "DEVUELTA" && InvoiceRetry::classifyStored($lastError) !== "permanent") {
+			return "DEVUELTA_EN_CURSO";
+		}
+
+		return $status;
 	}
 
 	/*=============================================

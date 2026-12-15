@@ -25,6 +25,14 @@ class InvoiceRetry
 
 	const RETRYABLE_STATUSES = array("PENDIENTE", "ERROR", "RECIBIDA", "EN PROCESO", "SIN_RESPUESTA");
 
+	// A credit note is stored with this status while its items and cash link are being
+	// written; it is published as PENDIENTE only once everything is in place. Nothing
+	// (cron, manual resend) may send a document in this state.
+	const CREATING_STATUS = "CREANDO";
+
+	// last_error_invoice values that make a DEVUELTA document retryable (see classifyStored)
+	const TRANSIENT_MARKERS = array("SIN_RESPUESTA", "CLAVE ACCESO REGISTRADA", "CLAVE ACCESO EN PROCESAMIENTO");
+
 	const DEFAULTS = array(
 		// wait after the 1st, 2nd, ... attempt; the last value repeats
 		"backoff_segundos" => array(60, 120, 300, 600, 1800, 3600),
@@ -45,6 +53,36 @@ class InvoiceRetry
 	public static function candidateStatuses(): array
 	{
 		return array_merge(self::RETRYABLE_STATUSES, array("DEVUELTA"));
+	}
+
+	public static function transientMarkers(): array
+	{
+		return self::TRANSIENT_MARKERS;
+	}
+
+	/*=============================================
+	API query fragments (without select/order/limit) that list only documents a
+	retry can act on. DEVUELTA is split by its last error: permanent rejections
+	are the bulk of that status and must not fill the per-query window.
+	$type is the SRI document type, so the credit_notes column names apply.
+	=============================================*/
+	public static function candidateQueries(string $type): array
+	{
+		$status = SriDocument::column("status_invoice", $type);
+		$error = SriDocument::column("last_error_invoice", $type);
+		$queries = array();
+
+		foreach (self::RETRYABLE_STATUSES as $name) {
+			$queries[] = "linkTo=" . $status . "&equalTo=" . rawurlencode($name);
+		}
+
+		$queries[] = "linkTo=" . $status . "," . $error . "&equalTo=DEVUELTA,SIN_RESPUESTA";
+
+		foreach (array_slice(self::TRANSIENT_MARKERS, 1) as $marker) {
+			$queries[] = "linkTo=" . $error . "," . $status . "&search=" . rawurlencode($marker) . ",DEVUELTA";
+		}
+
+		return $queries;
 	}
 
 	public static function settings($config): array
@@ -153,6 +191,10 @@ class InvoiceRetry
 			return "final";
 		}
 
+		if ($status === self::CREATING_STATUS) {
+			return "creating";
+		}
+
 		if ($force) {
 			return "due";
 		}
@@ -225,6 +267,10 @@ class InvoiceRetry
 			return array("action" => "rejected", "mode" => "resend");
 		}
 
+		if ($status === self::CREATING_STATUS) {
+			return array("action" => "creating", "mode" => "resend");
+		}
+
 		return array("action" => "go", "mode" => self::mode($row));
 	}
 
@@ -292,6 +338,6 @@ class InvoiceRetry
 	{
 		$status = self::normalizeStatus($status);
 
-		return $status !== "" && !in_array($status, self::FINAL_STATUSES, true);
+		return $status !== "" && $status !== self::CREATING_STATUS && !in_array($status, self::FINAL_STATUSES, true);
 	}
 }

@@ -49,8 +49,13 @@ Single instance: a manual run only competes per key
 =============================================*/
 $lockGlobal = null;
 if ($manual === null) {
-	$lockGlobal = fopen(facturaRutaLogs() . "/reprocesar.lock", "c");
-	if (!$lockGlobal || !flock($lockGlobal, LOCK_EX | LOCK_NB)) {
+	$lockGlobal = @fopen(facturaRutaLogs() . "/reprocesar.lock", "c");
+	if (!$lockGlobal) {
+		// Not contention: the lock file cannot be opened (another OS user owns it)
+		salida("ERROR: no se pudo abrir " . facturaRutaLogs() . "/reprocesar.lock; el reprocesador debe correr con el usuario del servidor web (ver PRODUCCION.md).");
+		exit(2);
+	}
+	if (!flock($lockGlobal, LOCK_EX | LOCK_NB)) {
 		salida("Ya hay un reprocesador en ejecución, se sale.");
 		exit(0);
 	}
@@ -61,11 +66,12 @@ $politica = InvoiceRetry::settings($config);
 $ahora = time();
 
 // Columns read per document, written with the invoices names and translated to each table
-$columnasBase = array("id_invoice", "id_order_invoce", "access_key_invoice", "status_invoice", "attempts_invoice", "last_attempt_invoice", "last_error_invoice", "queued_at_invoice");
+$columnasBase = array("id_invoice", "id_order_invoce", "access_key_invoice", "status_invoice", "attempts_invoice", "last_attempt_invoice", "last_error_invoice", "queued_at_invoice", "recipient_email_invoice");
 
-$resumen = array("due" => 0, "wait" => 0, "final" => 0, "permanent" => 0, "expired" => 0);
+$resumen = array("due" => 0, "wait" => 0, "final" => 0, "permanent" => 0, "expired" => 0, "creating" => 0);
 $ultimoExit = 0;
 $encontrado = false;
+$consultasFallidas = 0;
 
 foreach ($manual !== null ? array($manualTipo) : array(SriDocument::INVOICE, SriDocument::CREDIT_NOTE) as $tipo) {
 
@@ -76,15 +82,15 @@ foreach ($manual !== null ? array($manualTipo) : array(SriDocument::INVOICE, Sri
 	if ($manual !== null) {
 		$r = CurlController::request($meta["table"] . "?linkTo=" . $idColumna . "&equalTo=" . $manual . "&select=" . $columnas, "GET", array());
 	} else {
-		// Filter by non-final status BEFORE the limit: with one unfiltered "newest 500"
-		// query, finished documents could fill the window and hide older due ones.
-		// One query per status (case-insensitive match), merged oldest first.
+		// Eligibility is filtered BEFORE the limit (InvoiceRetry::candidateQueries): finished
+		// or permanently rejected rows can never fill the window and hide a due document.
+		// A failed query is reported, never read as "nothing to do".
 		$r = (object)array("status" => 404, "results" => array());
 		$porId = array();
 
-		foreach (InvoiceRetry::candidateStatuses() as $estado) {
+		foreach (InvoiceRetry::candidateQueries($tipo) as $consulta) {
 			$q = CurlController::request(
-				$meta["table"] . "?linkTo=" . SriDocument::column("status_invoice", $tipo) . "&equalTo=" . urlencode($estado)
+				$meta["table"] . "?" . $consulta
 				. "&orderBy=" . $idColumna . "&orderMode=DESC&startAt=0&endAt=500&select=" . $columnas,
 				"GET",
 				array()
@@ -94,6 +100,9 @@ foreach ($manual !== null ? array($manualTipo) : array(SriDocument::INVOICE, Sri
 				foreach ($q->results as $fila) {
 					$porId[(int)$fila->{$idColumna}] = $fila;
 				}
+			} elseif (!$q || $q->status != 404) {
+				$consultasFallidas++;
+				salida("ERROR: falló la consulta de " . $meta["table"] . " (" . $consulta . "): " . ($q ? $q->status : "sin respuesta"));
 			}
 		}
 
@@ -127,22 +136,28 @@ foreach ($manual !== null ? array($manualTipo) : array(SriDocument::INVOICE, Sri
 
 		$archivo = InvoiceRetry::signedXmlFilename($clave);
 		$rutaFirmado = $archivo ? facturaRutaCms() . "/xml/firmados/" . $archivo : null;
+		$modo = InvoiceRetry::mode($fila);
 
-		if (!$rutaFirmado || !is_file($rutaFirmado)) {
-			salida($etiqueta . ": no se encontró el XML firmado (" . ($archivo ?: "clave inválida") . ").");
-			facturaActualizar($clave, array("last_error_invoice" => "No se encontró el XML firmado " . $archivo));
+		// The signed XML is only needed to (re)send the reception; when the SRI already
+		// has the key only the authorization is queried. A missing file is a local
+		// problem: it is logged and never written to last_error (that column holds the
+		// SRI classification, and a local text would turn a retryable row permanent).
+		if ($modo !== "authorize" && (!$rutaFirmado || !is_file($rutaFirmado))) {
+			$mensajeLocal = $etiqueta . ": no se encontró el XML firmado (" . ($archivo ?: "clave inválida") . "); se conserva el estado y se reintentará.";
+			salida($mensajeLocal);
+			if (!$dryRun && $clave !== "") {
+				facturaLog($clave, $mensajeLocal);
+			}
 			$ultimoExit = 1;
 			continue;
 		}
-
-		$modo = InvoiceRetry::mode($fila);
 
 		if ($dryRun) {
 			salida("[dry-run] " . $etiqueta . " (" . $fila["status_invoice"] . ", intentos " . (int)$fila["attempts_invoice"] . ") -> " . $modo);
 			continue;
 		}
 
-		list($emailCliente, $emailEmisor) = facturaCorreos($fila["id_order_invoce"]);
+		list($emailCliente, $emailEmisor) = facturaCorreos($fila, $rutaFirmado);
 
 		salida($etiqueta . " (" . $fila["status_invoice"] . ", intentos " . (int)$fila["attempts_invoice"] . ") -> " . $modo);
 		$codigo = facturaProcesar($rutaFirmado, $clave, $emailCliente, $emailEmisor, $modo);
@@ -159,7 +174,21 @@ Credit-note stock/cash effects an earlier run could not finish
 =============================================*/
 if ($manual === null) {
 	require_once facturaRutaCms() . "/controllers/creditnoteservice.controller.php";
+	$abandonadas = CreditNoteService::abandonStaleCreations($dryRun);
+
+	if ($abandonadas["failed"]) {
+		$consultasFallidas++;
+		salida("ERROR: no se pudo consultar las notas de crédito en creación.");
+	} elseif ($abandonadas["found"] > 0) {
+		salida(($dryRun ? "[dry-run] " : "") . "Notas de crédito con la creación interrumpida: " . $abandonadas["found"] . ", cerradas: " . $abandonadas["closed"] . ".");
+	}
+
 	$efectos = CreditNoteService::finishPendingEffects($dryRun);
+
+	if (!empty($efectos["failed"])) {
+		$consultasFallidas++;
+		salida("ERROR: no se pudo consultar los efectos pendientes de notas de crédito.");
+	}
 
 	if ($efectos["found"] > 0) {
 		salida(($dryRun ? "[dry-run] " : "") . "Efectos de notas de crédito pendientes: " . $efectos["found"] . ", completados: " . $efectos["finished"] . ".");
@@ -172,9 +201,9 @@ if ($manual !== null && !$encontrado) {
 }
 
 if ($manual === null && !$encontrado) {
-	salida("Sin comprobantes para revisar.");
-	exit(0);
+	salida($consultasFallidas > 0 ? "Pasada incompleta: " . $consultasFallidas . " consulta(s) fallaron." : "Sin comprobantes para revisar.");
+	exit($consultasFallidas > 0 ? 2 : 0);
 }
 
 salida("Resumen: " . json_encode($resumen));
-exit($manual !== null ? $ultimoExit : 0);
+exit($manual !== null ? $ultimoExit : ($consultasFallidas > 0 ? 2 : 0));
