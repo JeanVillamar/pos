@@ -410,6 +410,8 @@ $(document).on("click", ".addProductPos", function () {
             "error",
             "La orden no está disponible. Genere una nueva orden e intente de nuevo"
           );
+        } else if (response == "locked") {
+          fncToastr("error", "La orden está siendo procesada, intente de nuevo en unos segundos");
         } else {
           /*=============================================
 	        		Pintar en el HTML el producto agregado

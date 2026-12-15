@@ -446,12 +446,6 @@ class PosController{
 
 	public function addProductPos(){
 
-		/*=============================================
-		The order must exist, be Pendiente and belong to the posted office
-		before any sale is created (an empty/foreign id used to reach the API
-		and end in a database error)
-		=============================================*/
-
 		$idOrder = pos_valid_id($this->idOrder);
 
 		if($idOrder === null){
@@ -460,6 +454,34 @@ class PosController{
 			return;
 
 		}
+
+		// Same per-order lock as checkout and updateOrder: a line cannot be added between
+		// checkout's recompute and its reload, nor to an order completed meanwhile
+		$lock = OrderLock::acquire($idOrder);
+
+		if($lock === null){
+
+			echo "locked";
+			return;
+		}
+
+		try{
+
+			$this->addProductPosLocked($idOrder);
+
+		}finally{
+
+			OrderLock::release($lock);
+		}
+	}
+
+	private function addProductPosLocked($idOrder){
+
+		/*=============================================
+		The order must exist, be Pendiente and belong to the posted office
+		before any sale is created (an empty/foreign id used to reach the API
+		and end in a database error). Read under the order lock.
+		=============================================*/
 
 		$getOrder = CurlController::request("orders?linkTo=id_order&equalTo=".$idOrder."&select=id_order,status_order,id_office_order","GET",array());
 
