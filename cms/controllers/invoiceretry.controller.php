@@ -230,12 +230,26 @@ class InvoiceRetry
 	RECIBIDA means "the SRI has it": retries only re-query the authorization and
 	finish the local steps; the marker keeps the cause visible.
 	=============================================*/
+	private const AUTHORIZED_MARKER = "AUTORIZADO_EN_SRI:";
+
 	public static function localFailureFields(string $message): array
 	{
 		return array(
 			"status_invoice"     => "RECIBIDA",
-			"last_error_invoice" => "AUTORIZADO_EN_SRI: falló un paso local, se reintenta la finalización: " . $message
+			"last_error_invoice" => self::AUTHORIZED_MARKER . " falló un paso local, se reintenta la finalización: " . $message
 		);
+	}
+
+	/*=============================================
+	Does the stored row already record that the SRI authorized the document
+	(set by localFailureFields)? A later attempt starts from this state so a
+	failed authorization query cannot erase it.
+	=============================================*/
+	public static function isAuthorizedBySri(?array $row): bool
+	{
+		return $row !== null
+			&& self::normalizeStatus($row["status_invoice"] ?? "") === "RECIBIDA"
+			&& strpos((string)($row["last_error_invoice"] ?? ""), self::AUTHORIZED_MARKER) === 0;
 	}
 
 	/*=============================================

@@ -278,7 +278,9 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 
 	facturaLog($claveAcceso, "Inicio de procesamiento (intento " . $intentos . ", modo " . $modo . "). XML: " . $rutaFirmado);
 
-	$autorizadoPorSri = false;
+	// Starts from the stored state: a retry after an earlier SRI authorization must keep
+	// the authorize-only recovery even if this attempt's authorization query fails
+	$autorizadoPorSri = InvoiceRetry::isAuthorizedBySri(is_array($registro) ? $registro : null);
 
 	try {
 

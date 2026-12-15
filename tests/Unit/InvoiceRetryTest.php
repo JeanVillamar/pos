@@ -318,4 +318,14 @@ final class InvoiceRetryTest extends TestCase
         $this->assertSame('due', InvoiceRetry::decide($row, $this->at('2026-12-15 12:00:00'), $this->settings(), false));
         $this->assertStringContainsString('permission denied', $fields['last_error_invoice']);
     }
+
+    public function testStoredAuthorizedMarkerIsRecognisedSoALaterQueryFailureCannotEraseIt(): void
+    {
+        $fields = InvoiceRetry::localFailureFields('disk full');
+
+        $this->assertTrue(InvoiceRetry::isAuthorizedBySri($this->row($fields['status_invoice'], ['last_error_invoice' => $fields['last_error_invoice']])));
+        $this->assertFalse(InvoiceRetry::isAuthorizedBySri($this->row('RECIBIDA', ['last_error_invoice' => ''])));
+        $this->assertFalse(InvoiceRetry::isAuthorizedBySri($this->row('ERROR', ['last_error_invoice' => $fields['last_error_invoice']])));
+        $this->assertFalse(InvoiceRetry::isAuthorizedBySri(null));
+    }
 }
