@@ -502,18 +502,27 @@ class GetModel{
 	query returns false (500); no match or no valid token returns null (404).
 	=============================================*/
 
-	// ChatGPT credentials of the admin that owns a valid (unexpired) token
-	static public function chatgptByToken($token){
+	// Admin row for a live token: false = failed query, null = unknown or expired token
+	static private function adminByToken($token, $select){
 
 		if(!is_string($token) || $token === ""){ return null; }
 
+		$rows = self::getDataFilter("admins", "token_exp_admin,".$select, "token_admin", $token, null, null, null, null);
+
+		if($rows === false){ return false; }
+
+		return (empty($rows) || time() >= (int)$rows[0]->token_exp_admin) ? null : $rows[0];
+
+	}
+
+	// ChatGPT credentials of the admin that owns a valid (unexpired) token
+	static public function chatgptByToken($token){
+
 		return self::trusted(function() use ($token){
 
-			if(Connection::tokenValidate($token, "admins", "admin") !== "ok"){ return null; }
+			$admin = self::adminByToken($token, "chatgpt_admin");
 
-			$rows = self::getDataFilter("admins", "chatgpt_admin", "token_admin", $token, null, null, null, null);
-
-			return $rows === false ? false : (empty($rows) ? null : $rows);
+			return is_object($admin) ? array((object)array("chatgpt_admin" => $admin->chatgpt_admin)) : $admin;
 
 		});
 
@@ -523,19 +532,15 @@ class GetModel{
 	static public function certificatePasswordByRuc($ruc, $token){
 
 		if(!is_string($ruc) || !preg_match('/^[0-9]{10,13}$/D', $ruc)){ return null; }
-		if(!is_string($token) || $token === ""){ return null; }
 
 		return self::trusted(function() use ($ruc, $token){
 
-			if(Connection::tokenValidate($token, "admins", "admin") !== "ok"){ return null; }
+			$admin = self::adminByToken($token, "id_office_admin");
 
-			$admin = self::getDataFilter("admins", "id_office_admin", "token_admin", $token, null, null, null, null);
-
-			if($admin === false){ return false; }
-			if(empty($admin)){ return null; }
+			if(!is_object($admin)){ return $admin; }
 
 			// Office 0 is a general admin; anyone else only reads the issuer of their own office
-			$office = (int)$admin[0]->id_office_admin;
+			$office = (int)$admin->id_office_admin;
 			$link = $office > 0 ? "ruc_information,id_office_information" : "ruc_information";
 			$value = $office > 0 ? $ruc.",".$office : $ruc;
 
@@ -546,6 +551,5 @@ class GetModel{
 		});
 
 	}
-
 
 }

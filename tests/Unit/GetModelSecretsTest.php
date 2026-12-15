@@ -214,7 +214,7 @@ class GetModelSecretsTest extends TestCase
 
         $this->withAdminToken('secrets-test-live', time() + 600, function () use ($ruc) {
             foreach (['password_certification_information', 'chatgpt_admin'] as $column) {
-                // Fail only the credential query, not the token validation before it
+                // Fail only the credential query
                 GetModel::$beforeExecute = function ($sql) use ($column) {
                     if (strpos($sql, $column) !== false) {
                         throw new PDOException('forced');
@@ -232,6 +232,23 @@ class GetModelSecretsTest extends TestCase
                 $this->assertFalse($result, $column);
             }
         });
+    }
+
+    public function testSecretLookupsReportAFailedTokenValidation(): void
+    {
+        GetModel::$beforeExecute = function () {
+            throw new PDOException('forced');
+        };
+
+        try {
+            $chatgpt = GetModel::chatgptByToken('any-token');
+            $certificate = GetModel::certificatePasswordByRuc('0999999999001', 'any-token');
+        } finally {
+            GetModel::$beforeExecute = null;
+        }
+
+        $this->assertFalse($chatgpt);
+        $this->assertFalse($certificate);
     }
 
     /* ---------- login/register responses ---------- */
