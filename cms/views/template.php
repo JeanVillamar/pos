@@ -280,6 +280,12 @@ if(!$adminTable || $adminTable->status == 404){
 				<?php require_once "controllers/invoicealert.controller.php"; echo InvoiceAlert::render($_SESSION["admin"]); ?>
 
 				<!--=============================================
+				ALERT: SRI unreachable (every role, filled by connectivity.js)
+				===============================================-->
+
+				<div id="sriConnectivity"></div>
+
+				<!--=============================================
 				MAIN PAGE
 				===============================================-->
 
@@ -468,6 +474,7 @@ if(!$adminTable || $adminTable->status == 404){
 	<?php endif ?>
 
 	<script src="/views/assets/js/forms/forms.js"></script>
+	<script src="/views/assets/js/connectivity/connectivity.js"></script>
 	
 	
 </body>
