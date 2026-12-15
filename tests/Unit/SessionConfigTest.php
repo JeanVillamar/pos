@@ -79,4 +79,13 @@ class SessionConfigTest extends TestCase
 
         $this->assertSame([], $offenders, 'These files call session_start() directly');
     }
+
+    /* Most AJAX endpoints start the session before curl.controller.php loads .env */
+    public function testSessionControllerLoadsTheEnvironmentItself(): void
+    {
+        $path = realpath(__DIR__ . '/../../cms/controllers/session.controller.php');
+        $code = 'require ' . var_export($path, true) . '; echo function_exists("loadEnv") ? "yes" : "no";';
+
+        $this->assertSame('yes', shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code)));
+    }
 }

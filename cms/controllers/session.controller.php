@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../config/env.php';
+
 /*=============================================
 Single place where the CMS starts its PHP session, so every entry point
 (template, AJAX guard, downloads) emits the same hardened cookie:
