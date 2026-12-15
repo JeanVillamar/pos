@@ -2,7 +2,10 @@
 
 <?php
 
+require_once __DIR__ . "/../../../../../../../controllers/cashrefund.controller.php";
+
 $readonly = "";
+$refundReport = "";
 //se imprime toda la información dinámica de la tabla
 // Array
 // (
@@ -63,12 +66,17 @@ if(!empty($data) && $routesArray[0] == "caja"){
 
 		if($bills->status == 200){
 
-			foreach ($bills->results as $key => $value) {
-				
-				$data[$module->columns[$i]->title_column] += $value->cost_bill;
-			}
+			// Only efectivo expenses leave the till; card/transfer refunds are listed below
+			$data[$module->columns[$i]->title_column] += CashRefund::cashExpenses($bills->results);
 
 			$data[$module->columns[$i]->title_column] = $data[$module->columns[$i]->title_column] * -1;
+
+			// refunds are identified by the credit-note link, not by the expense label
+			$notesUrl = "credit_notes?linkTo=id_office_credit_note&equalTo=".$_SESSION["admin"]->id_office_admin."&select=id_bill_credit_note";
+			$notes = CurlController::request($notesUrl,"GET",array());
+			$creditBillIds = CashRefund::creditBillIdsFrom($notes->status ?? 0, $notes->results ?? null);
+
+			$refundReport = CashRefund::reportHtml($bills->results, $creditBillIds);
 		}
 
 		$readonly = "readonly";
@@ -106,7 +114,7 @@ if(!empty($data) && $routesArray[0] == "caja"){
 
 	if($module->columns[$i]->title_column == "diff_cash"){
 
-		$totalBills = 0;
+		$billRows = array();
 
 		$url = "bills?linkTo=date_created_bill,id_office_bill&equalTo=".date("Y-m-d", strtotime($data["date_start_cash"])).",".$_SESSION["admin"]->id_office_admin;
 		$method = "GET";
@@ -116,11 +124,7 @@ if(!empty($data) && $routesArray[0] == "caja"){
 
 		if($bills->status == 200){
 
-			foreach ($bills->results as $key => $value) {
-				
-				$totalBills += $value->cost_bill;
-			}
-
+			$billRows = $bills->results;
 		}
 
 		$totalOrders  = 0;
@@ -140,7 +144,7 @@ if(!empty($data) && $routesArray[0] == "caja"){
 
 		}
 
-		$data[$module->columns[$i]->title_column] = $data["start_cash"] + $totalOrders - $totalBills;
+		$data[$module->columns[$i]->title_column] = CashRefund::expectedCash($data["start_cash"], $totalOrders, $billRows);
 
 		$readonly = "readonly";
 
@@ -172,6 +176,8 @@ if(!empty($data) && $routesArray[0] == "caja"){
 	name="<?php echo $module->columns[$i]->title_column ?>"
 	value="<?php if (!empty($data)): ?><?php echo urldecode($data[$module->columns[$i]->title_column]) ?><?php endif ?>"
 	<?php echo $readonly ?>>
+
+	<?php echo $refundReport ?>
 
 	<script>
 		

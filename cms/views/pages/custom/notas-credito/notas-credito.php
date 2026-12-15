@@ -71,6 +71,7 @@ $invoiceNumbers = array();
 									<th>Fecha</th>
 									<th>Motivo</th>
 									<th class="text-end">Total</th>
+									<th>Reembolso</th>
 									<th>Estado</th>
 									<th class="text-center">Acciones</th>
 								</tr>
@@ -78,7 +79,7 @@ $invoiceNumbers = array();
 							<tbody>
 
 								<?php if (empty($notes)): ?>
-									<tr><td colspan="8" class="text-center text-muted">Todavía no hay notas de crédito.</td></tr>
+									<tr><td colspan="9" class="text-center text-muted">Todavía no hay notas de crédito.</td></tr>
 								<?php endif ?>
 
 								<?php foreach ($notes as $note): ?>
@@ -107,6 +108,7 @@ $invoiceNumbers = array();
 										<td><?php echo pos_html($note->date_created_credit_note) ?></td>
 										<td><?php echo pos_html($note->motive_credit_note) ?></td>
 										<td class="text-end">$ <?php echo number_format((float)$note->total_credit_note, 2) ?></td>
+										<td><?php echo pos_html(ucfirst((string)($note->refund_method_credit_note ?? "")) ?: "—") ?></td>
 										<td>
 											<span class="badge <?php echo $badge ?>"><?php echo pos_html($status) ?></span>
 											<?php if ($status !== "AUTORIZADO" && !empty($note->last_error_credit_note)): ?>

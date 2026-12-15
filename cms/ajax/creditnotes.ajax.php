@@ -9,7 +9,8 @@ token (AjaxGuard answers 401/403 before anything else runs).
 
   action=lines    invoice lines with the remaining creditable quantity
   action=preview  server-side totals of a requested credit (nothing is written)
-  action=create   issue the credit note (idInvoice, motive, qty[idSale]=n)
+  action=create   issue the credit note (idInvoice, motive, qty[idSale]=n, refundMethod:
+                   efectivo|tarjeta|transferencia, empty = the invoice's own method)
   action=resend   run the SRI reprocessor for one credit note (idCreditNote)
 
 Money shown by the browser is never read: the server recomputes everything.
@@ -90,7 +91,7 @@ if($action === "preview"){
 
 if($action === "create"){
 
-	respondResult(CreditNoteService::create($_POST["idInvoice"] ?? "", $_POST["motive"] ?? "", requestedQuantities(), $admin));
+	respondResult(CreditNoteService::create($_POST["idInvoice"] ?? "", $_POST["motive"] ?? "", requestedQuantities(), $admin, $_POST["refundMethod"] ?? ""));
 }
 
 if($action === "resend"){

@@ -36,8 +36,11 @@ totals shown come from the server (action=preview); the browser never sends mone
 			'<table class="table table-sm align-middle"><thead><tr><th>Producto</th><th class="text-end">Facturado</th><th class="text-end">Disponible</th><th style="width:120px">Devolver</th></tr></thead><tbody id="ncLines"></tbody></table>' +
 			'<div class="mb-3"><label for="ncMotive" class="form-label">Motivo (obligatorio)</label>' +
 			'<input type="text" class="form-control" id="ncMotive" maxlength="300" placeholder="Ej.: Devolución de producto"></div>' +
+			'<div class="mb-3"><label for="ncRefundMethod" class="form-label">Método de reembolso</label>' +
+			'<select class="form-select" id="ncRefundMethod"><option value="efectivo">Efectivo</option><option value="tarjeta">Tarjeta</option><option value="transferencia">Transferencia</option></select>' +
+			'<div class="form-text">Todo reembolso se registra en la caja del día; solo el efectivo reduce el efectivo esperado del cierre.</div></div>' +
 			'<div class="text-end small"><div>Subtotal: <strong id="ncSubtotal">$ 0.00</strong></div><div>IVA: <strong id="ncTax">$ 0.00</strong></div><div class="fs-6">Total a devolver: <strong id="ncTotal">$ 0.00</strong></div>' +
-			'<div class="text-muted">Valores calculados por el servidor. El reembolso en efectivo se registra como egreso de la caja del día.</div></div>' +
+			'<div class="text-muted">Valores calculados por el servidor.</div></div>' +
 			'</div>' +
 			'<div class="modal-footer"><button type="button" class="btn btn-light rounded" data-bs-dismiss="modal">Cancelar</button>' +
 			'<button type="button" class="btn btn-primary rounded" id="ncConfirm">Emitir nota de crédito</button></div>' +
@@ -119,6 +122,7 @@ totals shown come from the server (action=preview); the browser never sends mone
 			lines = r.data.lines;
 			$("#ncInvoiceNumber").text(r.data.invoice);
 			$("#ncMotive").val("");
+			$("#ncRefundMethod").val(r.data.refund_method || "efectivo");
 
 			var html = "";
 			$.each(lines, function (i, l) {
@@ -164,7 +168,7 @@ totals shown come from the server (action=preview); the browser never sends mone
 
 			fncSweetAlert("loading", "Firmando la nota de crédito...", "");
 
-			post(payload({ action: "create", motive: motive }), function (r) {
+			post(payload({ action: "create", motive: motive, refundMethod: $("#ncRefundMethod").val() }), function (r) {
 				fncSweetAlert("close", "", "");
 				$("#creditNoteModal").modal("hide");
 				fncSweetAlert("success", r.message, window.location.pathname);

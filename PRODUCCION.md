@@ -128,6 +128,7 @@ Propuesta por etapas:
 4. Programar el reprocesador con el usuario del servidor web (punto 17).
 5. Reversión: no volver a una versión anterior del binario una vez existan notas de crédito (numeración y stock). Antes de revertir, detener la emisión y dejar que el reprocesador termine las notas pendientes y sus efectos (`effects_pending_credit_note = 1`).
 6. Si un código antiguo reconstruyó el stock (compras − ventas), volver a correr la reconstrucción con créditos desde Productos.
+7. Medio de reembolso (`migrations/2026-12-18-refund-method.sql`): aplicar la migración y desplegar el CMS completo a la vez (pantalla de notas de crédito, endpoint y cierre de caja). Un CMS anterior ignora el medio elegido y suma los reembolsos con tarjeta o transferencia como gasto en efectivo, lo que descuadra el cierre: una vez registrados reembolsos que no son en efectivo, solo se puede revertir a una versión que conserve el cálculo por medio (`CashRefund`). Cerrar las cajas no basta: las filas de `bills` siguen ahí y un superadmin puede reabrir o editar un cierre, que el código anterior recalcula con todos los gastos.
 
 ## Pendientes tras PR #4
 
@@ -140,3 +141,5 @@ Hallazgos de revisión aplazados a propósito (no bloquean el PR):
 - Coordinación con el cierre de caja (ventas en curso durante el cierre).
 - Seguimiento del estado de entrega (correo/PDF) después de la autorización del SRI.
 - Pruebas del POS en navegador (hoy solo se prueba posmoney.js vía node).
+- (PR #5) Rechazo definitivo del SRI de una nota de crédito cuando la caja de ese día ya se cerró: el reembolso se borra del registro pero el cierre guardado lo sigue contando. Falta definir cómo se ajusta un cierre ya guardado (asiento de corrección en la caja abierta o reapertura auditada).
+- (PR #5) Egreso de reembolso cuyo insert vence por tiempo pero se completa después de que la nota ya se borró: queda un gasto huérfano sin nota que lo reencuentre. Hay que guardar un registro de recuperación antes de insertar (o insertar el gasto con una clave idempotente ligada a la nota) para que el reprocesador lo detecte y lo revierta.
