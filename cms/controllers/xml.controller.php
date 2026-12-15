@@ -505,9 +505,10 @@ class xmlController
 
         $info = $response->results[0];
 
-        // The generic GET never returns the (encrypted) .p12 password: it has its own narrow route
+        // The generic GET never returns the (encrypted) .p12 password: it has its own narrow
+        // route, which also needs the token of the signed-in user
         $secreto = CurlController::request(
-            "informations?secret=certificate&ruc=" . urlencode($ruc),
+            "informations?secret=certificate&ruc=" . urlencode($ruc) . "&token=" . urlencode($_SESSION["admin"]->token_admin ?? ""),
             "GET",
             array()
         );

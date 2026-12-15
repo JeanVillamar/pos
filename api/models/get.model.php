@@ -498,7 +498,8 @@ class GetModel{
 	/*=============================================
 	Narrow, explicit secret lookups. These are the only routes that hand a
 	secret to an HTTP caller: each returns one column for one subject and
-	the first one also requires a live session token.
+	requires a live session token, not just the shared API key. A failed
+	query returns false (500); no match or no valid token returns null (404).
 	=============================================*/
 
 	// ChatGPT credentials of the admin that owns a valid (unexpired) token
@@ -512,22 +513,25 @@ class GetModel{
 
 			$rows = self::getDataFilter("admins", "chatgpt_admin", "token_admin", $token, null, null, null, null);
 
-			return empty($rows) ? null : $rows;
+			return $rows === false ? false : (empty($rows) ? null : $rows);
 
 		});
 
 	}
 
 	// Encrypted .p12 password used by the SRI signer, for one RUC
-	static public function certificatePasswordByRuc($ruc){
+	static public function certificatePasswordByRuc($ruc, $token){
 
-		if(!is_string($ruc) || !preg_match('/^[0-9]{10,13}$/', $ruc)){ return null; }
+		if(!is_string($ruc) || !preg_match('/^[0-9]{10,13}$/D', $ruc)){ return null; }
+		if(!is_string($token) || $token === ""){ return null; }
 
-		return self::trusted(function() use ($ruc){
+		return self::trusted(function() use ($ruc, $token){
+
+			if(Connection::tokenValidate($token, "admins", "admin") !== "ok"){ return null; }
 
 			$rows = self::getDataFilter("informations", "id_information,password_certification_information", "ruc_information", $ruc, null, null, null, null);
 
-			return empty($rows) ? null : $rows;
+			return $rows === false ? false : (empty($rows) ? null : $rows);
 
 		});
 

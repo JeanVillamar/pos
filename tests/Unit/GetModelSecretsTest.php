@@ -154,17 +154,69 @@ class GetModelSecretsTest extends TestCase
         $this->assertNull(GetModel::chatgptByToken(''));
     }
 
-    public function testCertificatePasswordLookupIsLimitedToOneColumnForARuc(): void
+    private const TOKEN_EMAIL = 'secrets-test-900002@example.com';
+
+    /* Run $callback with a throwaway admin that owns $token until $expires. */
+    private function withAdminToken(string $token, int $expires, callable $callback): void
+    {
+        $db = Connection::connect();
+        $delete = $db->prepare('DELETE FROM admins WHERE email_admin = ?');
+        $delete->execute([self::TOKEN_EMAIL]);
+
+        try {
+            $db->prepare("INSERT INTO admins (email_admin, rol_admin, status_admin, id_office_admin, token_admin, token_exp_admin) VALUES (?, 'editor', 1, 0, ?, ?)")
+                ->execute([self::TOKEN_EMAIL, $token, $expires]);
+            $callback();
+        } finally {
+            $delete->execute([self::TOKEN_EMAIL]);
+        }
+    }
+
+    public function testCertificatePasswordNeedsALiveSessionToken(): void
     {
         $ruc = GetModel::getData('informations', 'ruc_information', null, null, null, null)[0]->ruc_information;
 
-        $rows = GetModel::certificatePasswordByRuc($ruc);
+        $this->withAdminToken('secrets-test-live', time() + 600, function () use ($ruc) {
+            $rows = GetModel::certificatePasswordByRuc($ruc, 'secrets-test-live');
 
-        $this->assertNotEmpty($rows);
-        $this->assertSame(['id_information', 'password_certification_information'], array_keys((array) $rows[0]));
+            $this->assertNotEmpty($rows);
+            $this->assertSame(['id_information', 'password_certification_information'], array_keys((array) $rows[0]));
 
-        $this->assertNull(GetModel::certificatePasswordByRuc("1' OR '1'='1"));
-        $this->assertNull(GetModel::certificatePasswordByRuc(''));
+            $this->assertNull(GetModel::certificatePasswordByRuc($ruc, ''));
+            $this->assertNull(GetModel::certificatePasswordByRuc($ruc, 'not-a-token'));
+            $this->assertNull(GetModel::certificatePasswordByRuc("1' OR '1'='1", 'secrets-test-live'));
+            $this->assertNull(GetModel::certificatePasswordByRuc('', 'secrets-test-live'));
+        });
+
+        $this->withAdminToken('secrets-test-expired', time() - 600, function () use ($ruc) {
+            $this->assertNull(GetModel::certificatePasswordByRuc($ruc, 'secrets-test-expired'));
+        });
+    }
+
+    public function testSecretLookupsReportDatabaseFailures(): void
+    {
+        $ruc = GetModel::getData('informations', 'ruc_information', null, null, null, null)[0]->ruc_information;
+
+        $this->withAdminToken('secrets-test-live', time() + 600, function () use ($ruc) {
+            foreach (['password_certification_information', 'chatgpt_admin'] as $column) {
+                // Fail only the credential query, not the token validation before it
+                GetModel::$beforeExecute = function ($sql) use ($column) {
+                    if (strpos($sql, $column) !== false) {
+                        throw new PDOException('forced');
+                    }
+                };
+
+                try {
+                    $result = $column === 'chatgpt_admin'
+                        ? GetModel::chatgptByToken('secrets-test-live')
+                        : GetModel::certificatePasswordByRuc($ruc, 'secrets-test-live');
+                } finally {
+                    GetModel::$beforeExecute = null;
+                }
+
+                $this->assertFalse($result, $column);
+            }
+        });
     }
 
     /* ---------- login/register responses ---------- */
