@@ -1,0 +1,82 @@
+<?php
+
+use PHPUnit\Framework\TestCase;
+
+/*=============================================
+Session cookie hardening. Every session in cms/ must start through
+SessionConfig::start() so no entry point can emit a weaker cookie.
+=============================================*/
+class SessionConfigTest extends TestCase
+{
+    public function testPlainHttpRequestIsNotHttps(): void
+    {
+        $this->assertFalse(SessionConfig::isHttps([], false));
+        $this->assertFalse(SessionConfig::isHttps(['HTTPS' => 'off'], false));
+        $this->assertFalse(SessionConfig::isHttps(['HTTPS' => ''], false));
+        $this->assertFalse(SessionConfig::isHttps(['SERVER_PORT' => '8000'], false));
+    }
+
+    public function testDirectTlsIsDetected(): void
+    {
+        $this->assertTrue(SessionConfig::isHttps(['HTTPS' => 'on'], false));
+        $this->assertTrue(SessionConfig::isHttps(['HTTPS' => '1'], false));
+        $this->assertTrue(SessionConfig::isHttps(['SERVER_PORT' => '443'], false));
+    }
+
+    public function testForwardedProtoIsIgnoredUnlessProxyIsTrusted(): void
+    {
+        $server = ['HTTP_X_FORWARDED_PROTO' => 'https'];
+
+        $this->assertFalse(SessionConfig::isHttps($server, false));
+        $this->assertTrue(SessionConfig::isHttps($server, true));
+        $this->assertTrue(SessionConfig::isHttps(['HTTP_X_FORWARDED_PROTO' => 'HTTPS'], true));
+        $this->assertFalse(SessionConfig::isHttps(['HTTP_X_FORWARDED_PROTO' => 'http'], true));
+    }
+
+    public function testCookieParamsAreAlwaysHttpOnlyAndLax(): void
+    {
+        foreach ([false, true] as $https) {
+            $params = SessionConfig::cookieParams($https);
+
+            $this->assertTrue($params['httponly']);
+            $this->assertSame('Lax', $params['samesite']);
+            $this->assertSame('/', $params['path']);
+            $this->assertSame(0, $params['lifetime']);
+            $this->assertSame($https, $params['secure']);
+        }
+    }
+
+    public function testTrustProxyComesFromExplicitConfigOnly(): void
+    {
+        $this->assertFalse(SessionConfig::trustProxy(null));
+        $this->assertFalse(SessionConfig::trustProxy(''));
+        $this->assertFalse(SessionConfig::trustProxy('0'));
+        $this->assertTrue(SessionConfig::trustProxy('1'));
+        $this->assertTrue(SessionConfig::trustProxy('true'));
+    }
+
+    public function testNoEntryPointStartsASessionOutsideTheHelper(): void
+    {
+        $root = realpath(__DIR__ . '/../../cms');
+        $offenders = [];
+
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            $path = $file->getPathname();
+
+            if ($file->getExtension() !== 'php' || strpos($path, '/vendor/') !== false || strpos($path, '/GeneratePDFfromXML/') !== false) {
+                continue;
+            }
+
+            if (basename($path) === 'session.controller.php') {
+                continue;
+            }
+
+            if (preg_match('/\bsession_start\s*\(/', file_get_contents($path))) {
+                $offenders[] = substr($path, strlen($root) + 1);
+            }
+        }
+
+        $this->assertSame([], $offenders, 'These files call session_start() directly');
+    }
+}

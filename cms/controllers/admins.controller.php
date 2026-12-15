@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/csrf.controller.php';
 require_once __DIR__ . '/password.helper.php';
+require_once __DIR__ . '/session.controller.php';
 
 class AdminsController{
 
@@ -73,6 +74,7 @@ class AdminsController{
 				Crear variable de Sesión
 				=============================================*/
 
+				SessionConfig::regenerate();
 				$_SESSION["admin"] = $login->results[0];
 
 				echo '<script>
@@ -194,6 +196,7 @@ class AdminsController{
 				Crear variable de Sesión
 				=============================================*/
 
+				SessionConfig::regenerate();
 				$_SESSION["admin"] = $admin->results[0];
 
 				echo '<script>

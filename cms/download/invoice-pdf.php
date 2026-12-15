@@ -7,10 +7,9 @@ exactly /xml/PDF/<49 digits>.pdf; the key is validated again here.
 =============================================*/
 
 require_once __DIR__ . "/../controllers/httpguard.controller.php";
+require_once __DIR__ . "/../controllers/session.controller.php";
 
-if(session_status() === PHP_SESSION_NONE){
-	session_start();
-}
+SessionConfig::start();
 
 $key = (string)($_GET["key"] ?? "");
 

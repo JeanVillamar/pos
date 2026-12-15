@@ -42,7 +42,7 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
 > Pendientes detectados al corregir B1/B2: `idOffice`/vendedor llegan desde la petición (un editor puede operar otra sucursal), los formularios de página (`cms/controllers/*`) no validan rol, y no se verifica que la orden/venta pertenezca al usuario.
 
 
-9. **Cookie de sesión sin `HttpOnly`/`Secure`/`SameSite`** y sin `session_regenerate_id` al iniciar sesión (`template.php:8`, `admins.controller.php`).
+9. ✅ **Resuelto (2026-12-15).** **Cookie de sesión sin `HttpOnly`/`Secure`/`SameSite`** y sin `session_regenerate_id` al iniciar sesión. Toda sesión del CMS arranca por `SessionConfig::start()` (`cms/controllers/session.controller.php`; `template.php`, `AjaxGuard::enforce` y la descarga de PDF): `HttpOnly`, `SameSite=Lax` y `Secure` cuando la petición llega por HTTPS. Detrás de un proxy que termina TLS, `Secure` solo se activa con `POS_TRUST_PROXY_HTTPS=1` en `.env` (honra `X-Forwarded-Proto`; sin esa variable la cabecera se ignora porque el cliente la puede falsificar). El login y el código de seguridad llaman `SessionConfig::regenerate()` (`session_regenerate_id(true)`). Un test falla si algún archivo de `cms/` vuelve a llamar `session_start()` directo.
 10. **XSS almacenado en el gestor de archivos** (`files.ajax.php` imprime `name_file`/`link_file` sin escapar). Probable en otras vistas dinámicas.
 11. **La API devuelve columnas sensibles** (`select=*` sobre `admins` incluye `password_admin`, `token_admin`). Exponer la API solo en `127.0.0.1`.
 12. **URLs fijas:** `127.0.0.1:8001` y `http://localhost/pos/printer/` en `curl.controller.php`; pasarlas a `.env`. Además `ticketPrint()` (sin llamadas, código muerto) apunta a un túnel ngrok de desarrollo: eliminarla.
