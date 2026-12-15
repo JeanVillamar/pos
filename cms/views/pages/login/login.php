@@ -6,7 +6,7 @@ $securityCode = null;
 
 if(isset($_GET["scode"])){
 
-	$url = "admins?linkTo=email_admin&equalTo=".base64_decode($_GET["scode"]);
+	$url = "admins?linkTo=email_admin&equalTo=".ApiUrl::value(base64_decode($_GET["scode"]));
   $method = "GET";
   $fields = array();
 

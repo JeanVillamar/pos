@@ -66,7 +66,7 @@ class OrdersController
 	{
 		// Obtener las ventas relacionadas a la orden
 		$salesResponse = ApiClient::get(
-			"relations?rel=sales,orders&type=sale,order&linkTo=id_order_sale&equalTo=" . $_POST["idOrderPay"] . "&select=*"
+			"relations?rel=sales,orders&type=sale,order&linkTo=id_order_sale&equalTo=" . ApiUrl::int($_POST["idOrderPay"]) . "&select=*"
 		);
 
 		if ($salesResponse->status !== 200) {
@@ -105,7 +105,7 @@ class OrdersController
 		}
 
 		$salesResponse = ApiClient::get(
-			"relations?rel=sales,orders&type=sale,order&linkTo=id_order_sale&equalTo=" . $_POST["idOrderPay"] . "&select=*"
+			"relations?rel=sales,orders&type=sale,order&linkTo=id_order_sale&equalTo=" . ApiUrl::int($_POST["idOrderPay"]) . "&select=*"
 		);
 
 		if ($salesResponse->status !== 200) {
@@ -212,7 +212,7 @@ class OrdersController
 	// Estados de las facturas ya registradas para la orden (vacío si no hay ninguna)
 	private function invoiceStatuses($idOrder)
 	{
-		$response = ApiClient::get("invoices?linkTo=id_order_invoce&equalTo=" . $idOrder . "&select=status_invoice,last_error_invoice");
+		$response = ApiClient::get("invoices?linkTo=id_order_invoce&equalTo=" . ApiUrl::int($idOrder) . "&select=status_invoice,last_error_invoice");
 		if ($response->status === 404) {
 			return [];
 		}

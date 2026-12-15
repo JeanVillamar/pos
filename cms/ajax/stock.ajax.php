@@ -21,7 +21,7 @@ class StockAjax{
 	    /*=============================================
 	    Traer los productos de la sucursal
 	    =============================================*/
-	    $url = "products?linkTo=id_office_product&equalTo=".$this->id_office_admin."&select=id_product";
+	    $url = "products?linkTo=id_office_product&equalTo=".ApiUrl::int($this->id_office_admin)."&select=id_product";
 	    $productsStock = CurlController::request($url,"GET",array());
 
     	if($productsStock->status != 200){

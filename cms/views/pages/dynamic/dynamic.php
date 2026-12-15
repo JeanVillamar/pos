@@ -29,7 +29,7 @@ Abrir la página correspondiente del Dashboard
 //para saber si en la url viene alguna ruta es decir si la url http://cms.pos.com/admins entonces traería los modulos relacionados a la pagina admin
 if (!empty($routesArray[0])){//Si routesArray[0] tiene un valor, se obtiene la relación de módulos según la URL (url_page).
 
-    $url = "relations?rel=modules,pages&type=module,page&linkTo=url_page&equalTo=".$routesArray[0];
+    $url = "relations?rel=modules,pages&type=module,page&linkTo=url_page&equalTo=".ApiUrl::value(rawurldecode($routesArray[0]));
     if($routesArray[0] == "pos" || $routesArray[0] == "productos"){
         $updateStock = true;
     }

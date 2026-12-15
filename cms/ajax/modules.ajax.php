@@ -26,7 +26,7 @@ class ModulesAjax{
 		Validar columnas vinculadas al módulo
 		=============================================*/
 
-		$url = "columns?linkTo=id_module_column&equalTo=".base64_decode($this->idModuleDelete);
+		$url = "columns?linkTo=id_module_column&equalTo=".ApiUrl::int(base64_decode($this->idModuleDelete));
 		$method = "GET";
 		$fields = array();
 
@@ -42,7 +42,7 @@ class ModulesAjax{
 			Traer la info del módulo para saber si es tabla
 			=============================================*/
 
-			$url = "modules?linkTo=id_module&equalTo=".base64_decode($this->idModuleDelete)."&select=type_module,title_module";
+			$url = "modules?linkTo=id_module&equalTo=".ApiUrl::int(base64_decode($this->idModuleDelete))."&select=type_module,title_module";
 			$method = "GET";
 			$fields = array();
 
@@ -68,7 +68,7 @@ class ModulesAjax{
 			Eliminar el módulo
 			=============================================*/
 
-			$url = "modules?id=".base64_decode($this->idModuleDelete)."&nameId=id_module&token=".$this->token."&table=admins&suffix=admin";
+			$url = "modules?id=".ApiUrl::int(base64_decode($this->idModuleDelete))."&nameId=id_module&token=".$this->token."&table=admins&suffix=admin";
 			$method = "DELETE";
 			$fields = array();
 

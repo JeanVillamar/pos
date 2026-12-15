@@ -45,7 +45,7 @@ class DynamicController{
 				Actualizar datos
 				=============================================*/
 
-				$url = $module->title_module."?id=".base64_decode($_POST["idItem"])."&nameId=id_".$module->suffix_module."&token=".$_SESSION["admin"]->token_admin."&table=admins&suffix=admin";
+				$url = ApiUrl::name($module->title_module)."?id=".ApiUrl::int(base64_decode($_POST["idItem"]))."&nameId=id_".ApiUrl::name($module->suffix_module)."&token=".$_SESSION["admin"]->token_admin."&table=admins&suffix=admin";
 				$method = "PUT";
 				$fields = "";
 				$count = 0;
@@ -115,7 +115,7 @@ class DynamicController{
 				Crear datos
 				=============================================*/
 
-				$url = $module->title_module."?token=".$_SESSION["admin"]->token_admin."&table=admins&suffix=admin";
+				$url = ApiUrl::name($module->title_module)."?token=".$_SESSION["admin"]->token_admin."&table=admins&suffix=admin";
 
 				$method = "POST";
 				$fields = array();

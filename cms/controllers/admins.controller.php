@@ -245,7 +245,7 @@ class AdminsController{
 			Validar admin
 			=============================================*/
 
-			$url = "admins?linkTo=scode_admin&equalTo=".$_POST["scode_admin"];
+			$url = "admins?linkTo=scode_admin&equalTo=".ApiUrl::value($_POST["scode_admin"]);
 			$method = "GET";
 			$fields = array();
 
@@ -309,7 +309,7 @@ class AdminsController{
 			Validar admin
 			=============================================*/
 
-			$url = "admins?linkTo=id_admin&equalTo=".base64_decode($_POST["id_admin"])."&select=id_admin,rol_admin";
+			$url = "admins?linkTo=id_admin&equalTo=".ApiUrl::int(base64_decode($_POST["id_admin"]))."&select=id_admin,rol_admin";
 			$method = "GET";
 			$fields = array();
 
@@ -347,11 +347,11 @@ class AdminsController{
 
 				if($admin->results[0]->rol_admin == "superadmin"){
 
-					$fields = "email_admin=".$_POST["email_admin"].$passwordField."&title_admin=".$_POST["title_admin"]."&symbol_admin=".$_POST["symbol_admin"]."&font_admin=".urlencode($_POST["font_admin"])."&color_admin=".$_POST["color_admin"]."&back_admin=".$_POST["back_admin"];
+					$fields = "email_admin=".urlencode($_POST["email_admin"]).$passwordField."&title_admin=".$_POST["title_admin"]."&symbol_admin=".$_POST["symbol_admin"]."&font_admin=".urlencode($_POST["font_admin"])."&color_admin=".$_POST["color_admin"]."&back_admin=".$_POST["back_admin"];
 
 				}else{
 
-					$fields = "email_admin=".$_POST["email_admin"].$passwordField;
+					$fields = "email_admin=".urlencode($_POST["email_admin"]).$passwordField;
 				}
 
 				$updateAdmin = CurlController::request($url,$method,$fields);
@@ -414,7 +414,7 @@ class AdminsController{
 			Preguntamos primero si el usuario está registrado
 			=============================================*/	
 
-			$url = "admins?linkTo=email_admin&equalTo=".$_POST["resetPassword"]."&select=id_admin";
+			$url = "admins?linkTo=email_admin&equalTo=".ApiUrl::value($_POST["resetPassword"])."&select=id_admin";
 			$method = "GET";
 			$fields = array();
 

@@ -311,7 +311,7 @@ if(!$adminTable || $adminTable->status == 404){
 
 							<?php 
 
-								$url = "pages?linkTo=url_page&equalTo=".$routesArray[0];
+								$url = "pages?linkTo=url_page&equalTo=".ApiUrl::value(rawurldecode($routesArray[0]));
 								$method = "GET";
 								$fields = array();
 

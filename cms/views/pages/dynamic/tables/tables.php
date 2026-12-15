@@ -504,14 +504,14 @@ Cargamos el módulo tabla
 
 														if ($item->matrix_column != null && $value[$item->title_column] > 0) {
 
-															$url = "relations?rel=modules,pages&type=module,page&linkTo=type_module,title_module&equalTo=tables," . $item->matrix_column . "&select=url_page,suffix_module";
+															$url = "relations?rel=modules,pages&type=module,page&linkTo=type_module,title_module&equalTo=tables," . ApiUrl::value($item->matrix_column) . "&select=url_page,suffix_module";
 															$method = "GET";
 															$array = array();
 
 															$urlPage = CurlController::request($url, $method, $fields)->results[0]->url_page;
 															$suffixModule = CurlController::request($url, $method, $fields)->results[0]->suffix_module;
 
-															$url = $item->matrix_column . '?linkTo=id_' . $suffixModule . "&equalTo=" . $value[$item->title_column];
+															$url = ApiUrl::name($item->matrix_column) . '?linkTo=id_' . ApiUrl::name($suffixModule) . "&equalTo=" . ApiUrl::int($value[$item->title_column]);
 															$relation = CurlController::request($url, $method, $fields);
 															$arrayRelation  = (array)$relation->results[0];
 

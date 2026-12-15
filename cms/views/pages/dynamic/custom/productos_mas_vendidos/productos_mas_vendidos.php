@@ -93,7 +93,7 @@ Custom
 
       				<?php 
 
-      				$url = "relations?rel=products,categories&type=product,category&linkTo=id_product&equalTo=".$key."&select=sku_product,img_product,title_product,title_category";
+      				$url = "relations?rel=products,categories&type=product,category&linkTo=id_product&equalTo=".ApiUrl::int($key)."&select=sku_product,img_product,title_product,title_category";
       				$listProducts = CurlController::request($url,$method,$fields)->results[0];	
   
       				?>
