@@ -295,7 +295,7 @@ class OrdersController
 			if (!$xmlGenerado) {
 				throw new Exception("No se pudo generar el XML de comprobante");
 			}
-			$archivoFirmado = $xmlController->firmarXML($xmlGenerado['numeroFactura'], $xmlGenerado['ruc']);
+			$archivoFirmado = $xmlController->firmarXML($xmlGenerado['numeroFactura'], $xmlGenerado['ruc'], $officesResponse->results[0]->id_office);
 
 			// El XML ya está firmado: recién ahora se completan las ventas
 			foreach ($salesResponse->results as $sale) {

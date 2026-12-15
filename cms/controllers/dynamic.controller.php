@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/secret.controller.php';
 require_once __DIR__ . '/password.helper.php';
+require_once __DIR__ . '/secretcolumns.helper.php';
 
 class DynamicController{
 
@@ -21,6 +22,9 @@ class DynamicController{
 			</script>';
 
 			$module = json_decode($_POST["module"]);
+
+			// Secret columns (session token, recovery code...) are never read or written here
+			$module->columns = SecretColumns::formColumns($module->columns);
 
 			foreach ($module->columns as $column) {
 

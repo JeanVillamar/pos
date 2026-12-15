@@ -17,7 +17,16 @@ class AdminsController{
 
 		error_log("Login stopped: the session id could not be regenerated");
 
-		echo '<div class="alert alert-danger mt-3 rounded">No se pudo iniciar la sesión de forma segura, intenta de nuevo.</div>
+		self::loginError("No se pudo iniciar la sesión de forma segura, intenta de nuevo.");
+
+		return false;
+
+	}
+
+	/* Close the loading dialog and show why the login stopped ($message is fixed text) */
+	private static function loginError($message){
+
+		echo '<div class="alert alert-danger mt-3 rounded">'.$message.'</div>
 
 		<script>
 
@@ -27,7 +36,22 @@ class AdminsController{
 
 		</script>';
 
-		return false;
+	}
+
+	/*=============================================
+	Add the office columns to the authenticated admin. The generic GET does
+	not return token_admin, so its record must never replace the login one.
+	null when the office could not be read: without id_local_office the
+	session would number invoices with no establishment.
+	=============================================*/
+
+	public static function withOffice($admin, $response){
+
+		$office = is_object($response) && ($response->status ?? null) == 200 ? ($response->results[0] ?? null) : null;
+
+		if(!is_object($office) || empty($office->id_local_office)){ return null; }
+
+		return (object)array_merge((array)$office, (array)$admin);
 
 	}
 
@@ -90,8 +114,20 @@ class AdminsController{
 					$method = "GET";
 					$fields = array();
 
-					$login = CurlController::request($url,$method,$fields);
-					//la información de la oficina se va acoplar junto a los datos del admin no se borra lo anterior agregado
+					//la información de la oficina se acopla a los datos del login, que son los únicos que traen el token
+					$admin = self::withOffice($login->results[0], CurlController::request($url,$method,$fields));
+
+					if($admin === null){
+
+						error_log("Login stopped: the office of admin ".$login->results[0]->id_admin." could not be read");
+
+						self::loginError("No se pudo cargar la información de tu sucursal, intenta de nuevo.");
+
+						return;
+
+					}
+
+					$login->results[0] = $admin;
 
 				}
 
@@ -273,7 +309,7 @@ class AdminsController{
 			Validar admin
 			=============================================*/
 
-			$url = "admins?linkTo=id_admin&equalTo=".base64_decode($_POST["id_admin"])."&select=id_admin,password_admin,rol_admin";
+			$url = "admins?linkTo=id_admin&equalTo=".base64_decode($_POST["id_admin"])."&select=id_admin,rol_admin";
 			$method = "GET";
 			$fields = array();
 
@@ -285,6 +321,10 @@ class AdminsController{
 				Si hay cambio de contraseña
 				=============================================*/
 
+				// Blank means "keep the current password": the hash is not readable through
+				// the API any more, so the field is simply not sent.
+				$passwordField = "";
+
 				if(!empty($_POST["password_admin"])){
 
 					if(!pos_password_is_hashable($_POST["password_admin"])){
@@ -294,11 +334,8 @@ class AdminsController{
 					}
 
 					$crypt = password_hash($_POST["password_admin"], PASSWORD_DEFAULT);
+					$passwordField = "&password_admin=".urlencode($crypt);
 
-				}else{
-
-					$crypt = $admin->results[0]->password_admin;
-					
 				}
 
 				/*=============================================
@@ -310,11 +347,11 @@ class AdminsController{
 
 				if($admin->results[0]->rol_admin == "superadmin"){
 
-					$fields = "email_admin=".$_POST["email_admin"]."&password_admin=".urlencode($crypt)."&title_admin=".$_POST["title_admin"]."&symbol_admin=".$_POST["symbol_admin"]."&font_admin=".urlencode($_POST["font_admin"])."&color_admin=".$_POST["color_admin"]."&back_admin=".$_POST["back_admin"];
+					$fields = "email_admin=".$_POST["email_admin"].$passwordField."&title_admin=".$_POST["title_admin"]."&symbol_admin=".$_POST["symbol_admin"]."&font_admin=".urlencode($_POST["font_admin"])."&color_admin=".$_POST["color_admin"]."&back_admin=".$_POST["back_admin"];
 
 				}else{
 
-					$fields = "email_admin=".$_POST["email_admin"]."&password_admin=".urlencode($crypt);
+					$fields = "email_admin=".$_POST["email_admin"].$passwordField;
 				}
 
 				$updateAdmin = CurlController::request($url,$method,$fields);

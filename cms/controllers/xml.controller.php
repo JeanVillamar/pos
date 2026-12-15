@@ -424,7 +424,7 @@ class xmlController
         ];
     }
 
-    public function firmarXML($archivoXML, $certificadoSinP12)
+    public function firmarXML($archivoXML, $certificadoSinP12, $idOffice)
     {
         $rutaBase     = realpath(__DIR__ . '/../');
         $config       = $this->cargarConfig();
@@ -433,7 +433,7 @@ class xmlController
         $archivoFinal = "firmado_{$archivoXML}";
 
         // Certificado y contraseña obligatorios desde la tabla informations.
-        $certData = $this->obtenerCertificadoDesdeInformacion($certificadoSinP12, $rutaBase);
+        $certData = $this->obtenerCertificadoDesdeInformacion($certificadoSinP12, $idOffice, $rutaBase);
         $cert     = $certData['archivo'] ?? null;
         $password = $certData['password'] ?? null;
 
@@ -491,19 +491,32 @@ class xmlController
         throw new Exception("❌ Error al firmar el XML. Revisa firmado_log.txt");
     }
 
-    private function obtenerCertificadoDesdeInformacion($ruc, $rutaBase)
+    /*
+     * Offices may share a RUC: only the row of the office that issues the
+     * document is valid, and it carries both the .p12 file and its password.
+     */
+    public static function certificadoDeSucursal($response, $idOffice)
     {
-        $response = CurlController::request(
-            "informations?select=*&linkTo=ruc_information&equalTo=" . urlencode($ruc),
+        $fila = is_object($response) && ($response->status ?? null) == 200 ? ($response->results[0] ?? null) : null;
+
+        return is_object($fila) && (int)($fila->id_office_information ?? 0) === (int)$idOffice ? $fila : null;
+    }
+
+    private function obtenerCertificadoDesdeInformacion($ruc, $idOffice, $rutaBase)
+    {
+        // The generic GET never returns the (encrypted) .p12 password: it has its own narrow
+        // route, which also needs the token of the signed-in user
+        $info = self::certificadoDeSucursal(CurlController::request(
+            "informations?secret=certificate&ruc=" . urlencode($ruc) . "&office=" . (int)$idOffice . "&token=" . urlencode($_SESSION["admin"]->token_admin ?? ""),
             "GET",
             array()
-        );
+        ), $idOffice);
 
-        if (!$response || !isset($response->status) || $response->status != 200 || empty($response->results[0])) {
-            throw new Exception("No existe un registro en informations para el RUC $ruc.");
+        if ($info === null) {
+            throw new Exception("No se pudo leer el certificado de la sucursal para el RUC $ruc. Vuelve a iniciar sesión; si el problema sigue, revisa sus datos de facturación.");
         }
 
-        $info = $response->results[0];
+        // The .p12 column has another name in some installations
         $certificado = $this->primerValor($info, array(
             "certification_information",
             "certificate_information",

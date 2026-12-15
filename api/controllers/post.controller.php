@@ -93,7 +93,11 @@ class PostController{
 				Validar que el usuario exista en BD
 				=============================================*/
 
-				$response = GetModel::getDataFilter($table, "*", "email_".$suffix, $data["email_".$suffix], null,null,null,null);
+				$response = GetModel::trusted(function() use ($table, $suffix, $data){
+
+			return GetModel::getDataFilter($table, "*", "email_".$suffix, $data["email_".$suffix], null,null,null,null);
+
+		});
 				
 				if(!empty($response)){		
 
@@ -152,7 +156,11 @@ class PostController{
 		Validar que el usuario exista en BD
 		=============================================*/
 
-		$response = GetModel::getDataFilter($table, "*", "email_".$suffix, $data["email_".$suffix], null,null,null,null);
+		$response = GetModel::trusted(function() use ($table, $suffix, $data){
+
+			return GetModel::getDataFilter($table, "*", "email_".$suffix, $data["email_".$suffix], null,null,null,null);
+
+		});
 		
 		if(!empty($response)){	
 
@@ -324,6 +332,13 @@ class PostController{
 			if(isset($response[0]->{"password_".$suffix})){
 
 				unset($response[0]->{"password_".$suffix});
+
+			}
+
+			// Recovery code and ChatGPT key never travel in a login/register response
+			foreach (array("scode_", "chatgpt_") as $prefix) {
+
+				unset($response[0]->{$prefix.$suffix});
 
 			}
 

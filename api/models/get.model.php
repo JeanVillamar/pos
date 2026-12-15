@@ -1,6 +1,7 @@
 <?php
 
 require_once "connection.php";
+require_once "sensitivecolumns.php";
 
 /*=============================================
 Every value that comes from the request is bound with PDO placeholders.
@@ -20,6 +21,69 @@ class GetModel{
 
 	// Test seam: optional callable($sql, $params) invoked right before execute()
 	static public $beforeExecute = null;
+
+	// Roles that issue (and therefore sign) invoices; cashiers are editors
+	const INVOICING_ROLES = array("superadmin", "admin", "editor");
+
+	// Roles of the page builder, where the ChatGPT key is used (AjaxGuard::BUILDER)
+	const BUILDER_ROLES = array("superadmin", "admin");
+
+	// Secret columns (SensitiveColumns) are hidden unless an internal caller opts in.
+	static private $trusted = false;
+
+	/*=============================================
+	Run $callback with secret columns visible (token validation, login).
+	The scope is always restored, even when the callback throws.
+	=============================================*/
+
+	static public function trusted($callback){
+
+		$previous = self::$trusted;
+		self::$trusted = true;
+
+		try{
+
+			return $callback();
+
+		}finally{
+
+			self::$trusted = $previous;
+
+		}
+
+	}
+
+	/*=============================================
+	Columns a request may read, filter by or sort by
+	=============================================*/
+
+	static private function visibleColumns($table){
+
+		$columns = self::tableColumns($table);
+
+		if($columns === null || self::$trusted){
+
+			return $columns;
+
+		}
+
+		return array_values(array_diff($columns, SensitiveColumns::forTable($table)));
+
+	}
+
+	static private function hasHiddenColumns($tables){
+
+		if(self::$trusted){ return false; }
+
+		foreach (array_keys($tables) as $table) {
+
+			if(!empty(SensitiveColumns::forTable($table))){ return true; }
+
+		}
+
+		return false;
+
+	}
 
 	static private function tableColumns($table){
 
@@ -60,6 +124,7 @@ class GetModel{
 		}
 
 		$safe = array();
+		$expand = $allowStar && self::hasHiddenColumns($tables);
 
 		foreach (explode(",", $list) as $item) {
 
@@ -67,11 +132,32 @@ class GetModel{
 
 				if(!$allowStar){ return null; }
 
+				// "*" would also return the hidden columns: list the visible ones instead
+				if($expand){
+
+					foreach ($tables as $table => $columns) {
+
+						foreach ($columns as $column) { $safe[] = $table.".".$column; }
+
+					}
+
+					continue;
+
+				}
+
 			}else if(preg_match('/^(\w+)\.(\w+|\*)$/', $item, $m)){
 
 				if(!isset($tables[$m[1]]) || ($m[2] === "*" ? !$allowStar : !in_array($m[2], $tables[$m[1]], true))){
 
 					return null;
+
+				}
+
+				if($m[2] === "*" && $expand){
+
+					foreach ($tables[$m[1]] as $column) { $safe[] = $m[1].".".$column; }
+
+					continue;
 
 				}
 
@@ -121,7 +207,7 @@ class GetModel{
 
 		foreach ($relArray as $table) {
 
-			$columns = self::tableColumns($table);
+			$columns = self::visibleColumns($table);
 
 			if($columns === null){ return null; }
 
@@ -316,7 +402,7 @@ class GetModel{
 
 	static private function single($table, $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo = null, $values = null, $mode = "none", $between1 = null, $between2 = null, $filterTo = null, $inTo = null){
 
-		$columns = self::tableColumns($table);
+		$columns = self::visibleColumns($table);
 
 		if($columns === null){ return null; }
 
@@ -414,5 +500,65 @@ class GetModel{
 
 	}
 
+
+	/*=============================================
+	Narrow, explicit secret lookups. These are the only routes that hand a
+	secret to an HTTP caller: each returns one column for one subject and
+	requires a live session token, not just the shared API key. A failed
+	query returns false (500); no match or no valid token returns null (404).
+	=============================================*/
+
+	// Active admin with one of $roles for a live token: false = failed query, null = not allowed
+	static private function adminByToken($token, $select, $roles){
+
+		if(!is_string($token) || $token === ""){ return null; }
+
+		$rows = self::getDataFilter("admins", "token_exp_admin,status_admin,rol_admin,".$select, "token_admin", $token, null, null, null, null);
+
+		if($rows === false){ return false; }
+
+		if(empty($rows) || time() >= (int)$rows[0]->token_exp_admin){ return null; }
+
+		return ((int)$rows[0]->status_admin === 1 && in_array($rows[0]->rol_admin, $roles, true)) ? $rows[0] : null;
+
+	}
+
+	// ChatGPT credentials of the admin that owns a valid (unexpired) token
+	static public function chatgptByToken($token){
+
+		return self::trusted(function() use ($token){
+
+			$admin = self::adminByToken($token, "id_admin,chatgpt_admin", self::BUILDER_ROLES);
+
+			return is_object($admin) ? array((object)array("id_admin" => (int)$admin->id_admin, "chatgpt_admin" => $admin->chatgpt_admin)) : $admin;
+
+		});
+
+	}
+
+	// Issuer row (.p12 file and encrypted password included) of the office that issues the
+	// document. Whole row: the .p12 column does not have the same name in every installation
+	static public function certificateByOffice($ruc, $office, $token){
+
+		if(!is_string($ruc) || !preg_match('/^[0-9]{10,13}$/D', $ruc)){ return null; }
+
+		if(!is_scalar($office) || !preg_match('/^[1-9][0-9]{0,9}$/D', (string)$office)){ return null; }
+
+		return self::trusted(function() use ($ruc, $office, $token){
+
+			$admin = self::adminByToken($token, "id_office_admin", self::INVOICING_ROLES);
+
+			if(!is_object($admin)){ return $admin; }
+
+			// Office 0 is a general admin; anyone else only signs for their own office
+			if($admin->id_office_admin === null || !in_array((int)$admin->id_office_admin, array(0, (int)$office), true)){ return null; }
+
+			$rows = self::getDataFilter("informations", "*", "ruc_information,id_office_information", $ruc.",".$office, null, null, null, null);
+
+			return $rows === false ? false : (empty($rows) ? null : $rows);
+
+		});
+
+	}
 
 }

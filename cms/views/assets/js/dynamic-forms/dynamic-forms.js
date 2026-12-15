@@ -280,6 +280,14 @@ $(document).on("change",".changeChatGPT",function(){
 			fncMatPreloader("off");
 			fncSweetAlert("close", ".", "");
 
+			//el prompt se guardó, pero no hubo respuesta: conservar el contenido
+			if(matrix_prompt != "" && response.trim() == ""){
+
+				fncToastr("error", "El prompt se guardó, pero no se pudo generar el contenido");
+
+				return;
+			}
+
 			$("#"+title_prompt).summernote('code', response);
 			
 		}

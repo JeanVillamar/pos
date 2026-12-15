@@ -14,6 +14,18 @@ $inTo = $_GET["inTo"] ?? null;
 $response = new GetController();
 
 /*=============================================
+Narrow secret lookups (only these two, see GetController::getSecret)
+=============================================*/
+
+if(isset($_GET["secret"])){
+
+	$response -> getSecret($table, $_GET);
+
+	return;
+
+}
+
+/*=============================================
 Peticiones GET con filtro
 =============================================*/
 

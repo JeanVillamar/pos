@@ -10,6 +10,7 @@ AjaxGuard::enforce(AjaxGuard::BUILDER);
 
 require_once "../controllers/curl.controller.php";
 require_once "../controllers/escape.helper.php";
+require_once "../controllers/secretcolumns.helper.php";
 
 class DynamicFormsController{
 
@@ -121,19 +122,19 @@ class DynamicFormsController{
 			Traer info del administrador
 			=============================================*/
 
-			$url = "admins?linkTo=token_admin&equalTo=".$this->token."&select=chatgpt_admin";
+			// The generic GET never returns secrets: the ChatGPT key has its own narrow route
+			$url = "admins?secret=chatgpt&token=".rawurlencode($this->token);
 			$method = "GET";
 			$fields = array();
 
 			$admin = CurlController::request($url,$method,$fields);
 
-			if($admin->status == 200){
+			$key = SecretColumns::chatgptKey($admin, $_SESSION["admin"]->id_admin ?? 0);
 
-				$content = $this->matrix_prompt;
-				$token = json_decode($admin->results[0]->chatgpt_admin)->token;	
-				$org = json_decode($admin->results[0]->chatgpt_admin)->org;		
+			// Without a key the answer is empty: the form keeps its text and warns
+			if($key !== null){
 
-				$chatGPT = CurlController::chatGPT($content,$token,$org);
+				$chatGPT = CurlController::chatGPT($this->matrix_prompt,$key->token,$key->org ?? "");
 				
 				echo $chatGPT;
 			}
