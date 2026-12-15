@@ -2,8 +2,33 @@
 
 require_once __DIR__ . '/csrf.controller.php';
 require_once __DIR__ . '/password.helper.php';
+require_once __DIR__ . '/session.controller.php';
 
 class AdminsController{
+
+	/*=============================================
+	New session id before storing the admin. When it fails the login must
+	stop: the old id could be known to someone else (session fixation).
+	=============================================*/
+
+	private static function rotateSession(){
+
+		if(SessionConfig::regenerate()){ return true; }
+
+		error_log("Login stopped: the session id could not be regenerated");
+
+		echo '<div class="alert alert-danger mt-3 rounded">No se pudo iniciar la sesión de forma segura, intenta de nuevo.</div>
+
+		<script>
+
+			fncMatPreloader("off");
+			fncFormatInputs();
+
+		</script>';
+
+		return false;
+
+	}
 
 	/*=============================================
 	Login de adminstradores
@@ -73,6 +98,7 @@ class AdminsController{
 				Crear variable de Sesión
 				=============================================*/
 
+				if(!self::rotateSession()){ return; }
 				$_SESSION["admin"] = $login->results[0];
 
 				echo '<script>
@@ -194,6 +220,7 @@ class AdminsController{
 				Crear variable de Sesión
 				=============================================*/
 
+				if(!self::rotateSession()){ return; }
 				$_SESSION["admin"] = $admin->results[0];
 
 				echo '<script>

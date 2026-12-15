@@ -5,7 +5,8 @@ Iniciar variables de sesión
 =============================================*/
 
 ob_start();
-session_start();
+require_once __DIR__ . '/../controllers/session.controller.php';
+SessionConfig::start();
 require_once __DIR__ . '/../controllers/csrf.controller.php';
 date_default_timezone_set('America/Guayaquil');
 /*=============================================

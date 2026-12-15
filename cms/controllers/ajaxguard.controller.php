@@ -10,6 +10,7 @@ only part that touches the session and the HTTP response.
 =============================================*/
 
 require_once __DIR__ . "/csrf.controller.php";
+require_once __DIR__ . "/session.controller.php";
 
 class AjaxGuard{
 
@@ -244,10 +245,7 @@ class AjaxGuard{
 
 	public static function enforce($policy = self::ANY){
 
-		if(session_status() === PHP_SESSION_NONE){
-
-			session_start();
-		}
+		SessionConfig::start();
 
 		$status = self::decide($_SESSION["admin"] ?? null, $policy);
 
