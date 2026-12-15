@@ -41,12 +41,12 @@ if($clients->status == 200){
 							<option value="<?php echo $value->id_client ?>" 
 								<?php if ($order->id_client_order == $value->id_client): ?> selected 
 								<?php endif ?>>
-								<?php echo urldecode($value->name_client)." ".urldecode($value->surname_client)." ".urldecode($value->dni_client) ?>
+								<?php echo pos_html(urldecode($value->name_client)." ".urldecode($value->surname_client)." ".urldecode($value->dni_client)) ?>
 							</option>
 
 						<?php else: ?>
 
-							<option value="<?php echo $value->id_client ?>"><?php echo urldecode($value->name_client)." ".urldecode($value->surname_client)." ".urldecode($value->dni_client) ?></option>
+							<option value="<?php echo $value->id_client ?>"><?php echo pos_html(urldecode($value->name_client)." ".urldecode($value->surname_client)." ".urldecode($value->dni_client)) ?></option>
 
 						<?php endif ?>			
 						
@@ -71,7 +71,7 @@ if($clients->status == 200){
 				<input type="text" readonly class="form-control rounded-start bg-light" 
 				id="seller"
 				idAdmin="<?php echo $_SESSION["admin"]->id_admin ?>" 
-				value="<?php echo urldecode($_SESSION["admin"]->name_admin) ?>">
+				value="<?php echo pos_html(urldecode($_SESSION["admin"]->name_admin)) ?>">
 				<span class="input-group-text rounded-end bg-light"><i class="fas fa-user-tie"></i></span>
 			</div>
 

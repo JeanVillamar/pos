@@ -13,11 +13,11 @@
 
 	<select
 		class="form-select rounded mb-3 select2 changeRelations"
-		idColumn="<?php echo $module->columns[$i]->id_column ?>">
+		idColumn="<?php echo pos_html($module->columns[$i]->id_column) ?>">
 
 		<?php if ($module->columns[$i]->matrix_column != null): ?>
 
-			<option value="<?php echo $module->columns[$i]->matrix_column ?>"><?php echo $module->columns[$i]->matrix_column ?></option>
+			<option value="<?php echo pos_html($module->columns[$i]->matrix_column) ?>"><?php echo pos_html($module->columns[$i]->matrix_column) ?></option>
 
 		<?php else: ?>
 
@@ -28,7 +28,7 @@
 
 		<?php foreach ($tables as $index => $item): ?>
 
-			<option value="<?php echo $item ?>" <?php if (!empty($data) && $module->columns[$i]->matrix_column == $item): ?> selected <?php endif ?>><?php echo $item ?></option>
+			<option value="<?php echo pos_html($item) ?>" <?php if (!empty($data) && $module->columns[$i]->matrix_column == $item): ?> selected <?php endif ?>><?php echo pos_html($item) ?></option>
 
 		<?php endforeach ?>
 
@@ -39,8 +39,8 @@
 
 	<select
 		class="form-select rounded select2 selectRelations"
-		name="<?php echo $module->columns[$i]->title_column ?>"
-		id="<?php echo $module->columns[$i]->title_column ?>">
+		name="<?php echo pos_html($module->columns[$i]->title_column) ?>"
+		id="<?php echo pos_html($module->columns[$i]->title_column) ?>">
 
 		<?php if ($module->columns[$i]->matrix_column != null): ?>
 
@@ -110,9 +110,9 @@
 					$secondKey = array_keys($itemArray)[1];
 					?>
 
-					<option value="<?php echo $itemArray[$firstKey] ?>"
+					<option value="<?php echo pos_html($itemArray[$firstKey]) ?>"
 						<?php if (!empty($data) && $itemArray[$firstKey] == $data[$module->columns[$i]->title_column]): ?> selected <?php endif ?>>
-						<?php echo $itemArray[$firstKey] ?> - <?php echo urldecode($itemArray[$secondKey]) ?>
+						<?php echo pos_html($itemArray[$firstKey]) ?> - <?php echo pos_html(urldecode($itemArray[$secondKey])) ?>
 					</option>
 
 				<?php endforeach ?>

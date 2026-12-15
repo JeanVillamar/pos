@@ -3,8 +3,8 @@
  	<input 
 	type="password" 
 	class="form-control rounded"
-	id="<?php echo $module->columns[$i]->title_column ?>"
-	name="<?php echo $module->columns[$i]->title_column ?>"
+	id="<?php echo pos_html($module->columns[$i]->title_column) ?>"
+	name="<?php echo pos_html($module->columns[$i]->title_column) ?>"
 	placeholder="******"
 	>
  	

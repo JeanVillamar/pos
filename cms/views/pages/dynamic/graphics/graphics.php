@@ -195,7 +195,7 @@ if($response->status == 200){
 
 		<div class="position-absolute border rounded bg-white" style="top:0px; right:12px; z-index:100">
 			
-			<button type="button" class="btn btn-sm text-muted rounded m-0 px-1 py-0 border-0 myModule" item='<?php echo json_encode($module) ?>' idPage="<?php echo $page->results[0]->id_page ?>">
+			<button type="button" class="btn btn-sm text-muted rounded m-0 px-1 py-0 border-0 myModule" item="<?php echo pos_json_attr($module) ?>" idPage="<?php echo $page->results[0]->id_page ?>">
 				<i class="bi bi-pencil-square"></i>
 			</button>
 
@@ -212,11 +212,11 @@ if($response->status == 200){
 	<div class="card rounded">
 		
 		<div class="card-header bg-white rounded-top h4 font-weight-bold text-capitalize py-3">
-			<?php echo $module->title_module ?>
+			<?php echo pos_html($module->title_module) ?>
 		</div>
 
 		<div class="card-body p-4" style="height: 400px; position: relative;">
-			<canvas id="chart-<?php echo str_replace(" ","_",$module->title_module) ?>"></canvas>
+			<canvas id="chart-<?php echo (int)$module->id_module ?>"></canvas>
 		</div>
 
 	</div>
@@ -225,12 +225,12 @@ if($response->status == 200){
 
 <script>
 	
-if($("#chart-<?php echo str_replace(" ","_",$module->title_module) ?>").length > 0){
+if($("#chart-<?php echo (int)$module->id_module ?>").length > 0){
 
-	var graphicChart = $("#chart-<?php echo str_replace(" ","_",$module->title_module) ?>");
+	var graphicChart = $("#chart-<?php echo (int)$module->id_module ?>");
 	var tagsChart = new Chart(graphicChart, {
 
-		type: "<?php echo $content->type ?>",
+		type: <?php echo pos_json_script($content->type) ?>,
 		data: {
 			labels:[
 
@@ -238,7 +238,7 @@ if($("#chart-<?php echo str_replace(" ","_",$module->title_module) ?>").length >
 
 					foreach ($xAxis as $index => $item){
 
-						echo "'".urldecode($item)."',";
+						echo pos_json_script(urldecode($item)).",";
 
 					}
 
@@ -247,15 +247,15 @@ if($("#chart-<?php echo str_replace(" ","_",$module->title_module) ?>").length >
 				],
 			datasets:[
 				{
-					backgroundColor: 'rgba(<?php echo $content->color ?>,.55)',
-					borderColor: 'rgb(<?php echo $content->color ?>)',
+					backgroundColor: 'rgba(<?php echo pos_css_value($content->color) ?>,.55)',
+					borderColor: 'rgb(<?php echo pos_css_value($content->color) ?>)',
 					data: [
 
 						<?php 
 
 							foreach ($xAxis as $index => $item){
 
-								echo "'".$yAxis[$item]."',";
+								echo pos_json_script($yAxis[$item]).",";
 
 							}
 

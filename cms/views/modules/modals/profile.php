@@ -7,7 +7,7 @@
 
         <!-- Modal Header -->
         <div class="modal-header">
-          <h4 class="modal-title text-capitalize">Perfil <?php echo $_SESSION["admin"]->rol_admin ?></h4>
+          <h4 class="modal-title text-capitalize">Perfil <?php echo pos_html($_SESSION["admin"]->rol_admin) ?></h4>
           <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
 
@@ -25,7 +25,7 @@
             class="form-control rounded"
             id="email_admin"
             name="email_admin"
-            value="<?php echo $_SESSION["admin"]->email_admin ?>"
+            value="<?php echo pos_html($_SESSION["admin"]->email_admin) ?>"
             required
             >
 
@@ -62,7 +62,7 @@
               class="form-control rounded"
               id="title_admin"
               name="title_admin"
-              value="<?php echo $admin->title_admin ?>"
+              value="<?php echo pos_html($admin->title_admin) ?>"
               required
               >
 
@@ -111,7 +111,7 @@
               class="form-control form-control-color rounded"
               id="color_admin"
               name="color_admin"
-              value="<?php echo $admin->color_admin ?>"
+              value="<?php echo pos_html($admin->color_admin) ?>"
               title="Escoge Color"
               >
 
@@ -126,7 +126,7 @@
               class="form-control rounded"
               id="back_admin"
               name="back_admin"
-              value="<?php echo $admin->back_admin ?>"
+              value="<?php echo pos_html($admin->back_admin) ?>"
               >
 
             </div>

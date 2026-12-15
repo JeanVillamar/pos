@@ -2,8 +2,8 @@
 
 <select 
 class="form-select rounded"
-name="<?php echo $module->columns[$i]->title_column ?>" 
-id="<?php echo $module->columns[$i]->title_column ?>">
+name="<?php echo pos_html($module->columns[$i]->title_column) ?>" 
+id="<?php echo pos_html($module->columns[$i]->title_column) ?>">
 
 	<option value="1" 
 	<?php if (!empty($data) && $data[$module->columns[$i]->title_column] == 1 ): ?>

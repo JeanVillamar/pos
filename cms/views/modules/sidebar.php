@@ -22,7 +22,7 @@ if($pages->status == 200){
 
 	<div class="sidebar-heading bg-white text-dark my-2">
 		<?php echo $admin->symbol_admin ?>
-		<span class="menu-text"><?php echo $admin->title_admin ?></span>
+		<span class="menu-text"><?php echo pos_html($admin->title_admin) ?></span>
 	</div>
 
 	<hr class="mt-0 borderDashboard">
@@ -40,16 +40,16 @@ if($pages->status == 200){
 
 					<?php if ($value->type_page == "external_link" || $value->type_page == "internal_link"): ?>
 
-						<a class="bg-transparent text-dark" href="<?php echo urldecode($value->url_page) ?>" <?php if ($value->type_page == "external_link"): ?>  target="_blank" <?php endif ?>>
+						<a class="bg-transparent text-dark" href="<?php echo pos_url(urldecode($value->url_page)) ?>" <?php if ($value->type_page == "external_link"): ?>  target="_blank" <?php endif ?>>
 
 					<?php else: ?>
 
-						<a class="bg-transparent text-dark" href="/<?php echo $value->url_page ?>">
+						<a class="bg-transparent text-dark" href="/<?php echo pos_html($value->url_page) ?>">
 						
 					<?php endif ?>
 	
-				 		<i class="<?php echo $value->icon_page ?> textColor"></i> 
-				 		<span class="menu-text"><?php echo $value->title_page ?></span>
+				 		<i class="<?php echo pos_html($value->icon_page) ?> textColor"></i> 
+				 		<span class="menu-text"><?php echo pos_html($value->title_page) ?></span>
 
 				 	</a>
 
@@ -61,7 +61,7 @@ if($pages->status == 200){
 				 				<i class="bi bi-arrows-move m-1"></i>	
 				 			</span>
 
-				 			<button type="button" class="btn btn-sm text-muted rounded m-0 p-0 border-0 myPage" page='<?php echo json_encode($value) ?>'>
+				 			<button type="button" class="btn btn-sm text-muted rounded m-0 p-0 border-0 myPage" page="<?php echo pos_json_attr($value) ?>">
 				 				<i class="bi bi-pencil-square m-1"></i>
 				 			</button>
 

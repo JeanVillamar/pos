@@ -73,11 +73,11 @@ if (!empty($order)) {
 
 						<td>
 							<div>
-								<img src="<?php echo urldecode($value->img_product) ?>" class="me-auto rounded mt-2 float-start" style="width:60px !important; height:60px !important">
+								<img src="<?php echo pos_url(urldecode($value->img_product)) ?>" class="me-auto rounded mt-2 float-start" style="width:60px !important; height:60px !important">
 
 								<div class="ms-2 float-start">
 
-									<span class="badge badge-default backColor rounded" style="font-size:10px"><?php echo urldecode($value->sku_product) ?></span>
+									<span class="badge badge-default backColor rounded" style="font-size:10px"><?php echo pos_html(urldecode($value->sku_product)) ?></span>
 
 									<?php if ($value->discount_product > 0):
 
@@ -87,7 +87,7 @@ if (!empty($order)) {
 
 										<span class="badge badge-default bg-red rounded ms-1" style="font-size:10px"><?php echo $value->discount_product ?>%</span>
 
-										<h6 class="font-weight-bold  mb-0 text-muted"><strong><?php echo urldecode($value->title_product) ?></strong></h6>
+										<h6 class="font-weight-bold  mb-0 text-muted"><strong><?php echo pos_html(urldecode($value->title_product)) ?></strong></h6>
 										<small>$ <?php echo number_format($price_purchase, 2) ?> <span class="ms-1 text-red" style="font-size:12px"><s>$ <?php echo  number_format($original_price, 2) ?></s></span></small>
 
 									<?php else:
@@ -96,7 +96,7 @@ if (!empty($order)) {
 									?>
 										<!-- Caja de texto para que ingrese el valor en caso de querer modificarlo -->
 										<h6 class="font-weight-bold mb-0 text-muted">
-											<strong><?php echo urldecode($value->title_product) ?></strong>
+											<strong><?php echo pos_html(urldecode($value->title_product)) ?></strong>
 										</h6>
 										<small>$ <?php echo  number_format($price_purchase, 2) ?></small>
 										<input type="text"

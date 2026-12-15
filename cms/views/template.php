@@ -6,6 +6,7 @@ Iniciar variables de sesión
 
 ob_start();
 require_once __DIR__ . '/../controllers/session.controller.php';
+require_once __DIR__ . '/../controllers/escape.helper.php';
 SessionConfig::start();
 require_once __DIR__ . '/../controllers/csrf.controller.php';
 date_default_timezone_set('America/Guayaquil');
@@ -67,7 +68,7 @@ if(!$adminTable || $adminTable->status == 404){
 		Título del Dashboard
 		===============================================-->
 
-		<title><?php echo $admin->title_admin ?></title>
+		<title><?php echo pos_html($admin->title_admin) ?></title>
 
 		<!--=============================================
 		Típografía del dashboard
@@ -92,7 +93,7 @@ if(!$adminTable || $adminTable->status == 404){
 			<?php if ($admin->font_admin != null):?>
 
 				body{
-					font-family: <?php echo str_replace("+"," ",explode("=",explode(":",explode("?",$admin->font_admin)[1])[0])[1]) ?>, sans-serif !important;	
+					font-family: <?php echo pos_css_value(str_replace("+"," ",explode("=",explode(":",explode("?",$admin->font_admin)[1])[0])[1])) ?>, sans-serif !important;	
 				}
 
 			<?php endif ?>
@@ -102,29 +103,29 @@ if(!$adminTable || $adminTable->status == 404){
 			=============================================*/
 
 			.backColor{
-				background: <?php echo $admin->color_admin ?> !important;
+				background: <?php echo pos_css_value($admin->color_admin) ?> !important;
 				color: #FFF !important;
 				border: 0 !important;
 			}
 
 			.form-check-input:checked{
-				background-color: <?php echo $admin->color_admin ?> !important;
-			    border-color: <?php echo $admin->color_admin ?> !important;
+				background-color: <?php echo pos_css_value($admin->color_admin) ?> !important;
+			    border-color: <?php echo pos_css_value($admin->color_admin) ?> !important;
 			}
 
 			.textColor{
-				color: <?php echo $admin->color_admin ?> !important;
+				color: <?php echo pos_css_value($admin->color_admin) ?> !important;
 			}
 
 			.page-item.active .page-link {
 				z-index: 3;
 				color: #fff !important;
-				background-color: <?php echo $admin->color_admin ?> !important;
-				border-color: <?php echo $admin->color_admin ?> !important;
+				background-color: <?php echo pos_css_value($admin->color_admin) ?> !important;
+				border-color: <?php echo pos_css_value($admin->color_admin) ?> !important;
 			}
 
 			.page-link {
-				color: <?php echo $admin->color_admin ?> !important;		
+				color: <?php echo pos_css_value($admin->color_admin) ?> !important;		
 			}
 
 		</style>

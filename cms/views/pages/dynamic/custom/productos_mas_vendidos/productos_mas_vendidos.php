@@ -60,7 +60,7 @@ Custom
 
 		<div class="position-absolute border rounded" style="top:0px; right:12px; z-index:100">
 			
-			<button type="button" class="btn btn-sm text-muted rounded m-0 px-1 py-0 border-0 myModule" item='<?php echo json_encode($module) ?>' idPage="<?php echo $page->results[0]->id_page ?>">
+			<button type="button" class="btn btn-sm text-muted rounded m-0 px-1 py-0 border-0 myModule" item="<?php echo pos_json_attr($module) ?>" idPage="<?php echo $page->results[0]->id_page ?>">
 				<i class="bi bi-pencil-square"></i>
 			</button>
 
@@ -104,31 +104,31 @@ Custom
       						
       						<div class="flex-fill w-100 text-center">
       							
-      							<img src="<?php echo urldecode($listProducts->img_product) ?>" class="img-fluid" style="width:50px">
+      							<img src="<?php echo pos_url(urldecode($listProducts->img_product)) ?>" class="img-fluid" style="width:50px">
 
       						</div>
 
       						<div class="flex-fill w-100 text-center">
       							
-      							<span class="badge badge-default backColor rounded small mt-2"><?php echo urldecode($listProducts->sku_product) ?></span>
+      							<span class="badge badge-default backColor rounded small mt-2"><?php echo pos_html(urldecode($listProducts->sku_product)) ?></span>
 
       						</div>
 
       						<div class="flex-fill w-100 text-center">
       							
-      							<p class="mt-2"><?php echo urldecode($listProducts->title_product) ?></p>
+      							<p class="mt-2"><?php echo pos_html(urldecode($listProducts->title_product)) ?></p>
       							
       						</div>
 
       						<div class="flex-fill w-100 text-center">
       							
-      							<p class="mt-2"><?php echo urldecode($listProducts->title_category) ?></p>
+      							<p class="mt-2"><?php echo pos_html(urldecode($listProducts->title_category)) ?></p>
       							
       						</div>
 
       						<div class="flex-fill w-100 text-center">
       							
-      							<span class="badge badge-default bg-orange rounded small mt-2"><?php echo $value ?></span>
+      							<span class="badge badge-default bg-orange rounded small mt-2"><?php echo pos_html($value) ?></span>
 
       						</div>
 

@@ -9,7 +9,7 @@ Custom
 
 		<div class="position-absolute border rounded bg-white" style="top:0px; right:12px; z-index:100">
 			
-			<button type="button" class="btn btn-sm text-muted rounded m-0 px-1 py-0 border-0 myModule" item='<?php echo json_encode($module) ?>' idPage="<?php echo $page->results[0]->id_page ?>">
+			<button type="button" class="btn btn-sm text-muted rounded m-0 px-1 py-0 border-0 myModule" item="<?php echo pos_json_attr($module) ?>" idPage="<?php echo $page->results[0]->id_page ?>">
 				<i class="bi bi-pencil-square"></i>
 			</button>
 
@@ -31,7 +31,7 @@ Custom
   	<?php if (!empty($order)): ?>
 
 	<div class="card-header backColor rounded-top" id="orderHeader" mode="on" idOrder="<?php echo $order->id_order ?>">
-  		<h6 class="card-title mt-2 float-start">Orden # <?php echo $order->transaction_order ?></h6>
+  		<h6 class="card-title mt-2 float-start">Orden # <?php echo pos_html($order->transaction_order) ?></h6>
   	</div>
 
   	<?php else: ?>

@@ -37,6 +37,18 @@ function pos_url($value): string
     return htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+/**
+ * Same rules as pos_url(), for url('...') inside a style attribute. The browser
+ * decodes entities before parsing CSS, so delimiters are percent-encoded instead.
+ */
+function pos_css_url($value): string
+{
+    $url = htmlspecialchars_decode(pos_url($value), ENT_QUOTES);
+    $url = preg_replace_callback('/[\'"();\\\\\x00-\x20\x7f]/', static fn ($m) => rawurlencode($m[0]), $url);
+
+    return pos_html($url);
+}
+
 /** JSON for an HTML attribute of any quote style; the browser decodes it back. */
 function pos_json_attr($value): string
 {

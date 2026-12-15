@@ -46,12 +46,12 @@ if($products->status == 200){
 					
 					<div class="position-absolute small bg-white p-1 shadow-sm rounded" style="top:4px; right:4px; font-size:10px"><?php echo $value->sku_product ?></div>
 
-					<img src="<?php echo urldecode($value->img_product) ?>" class="card-img-top px-5 py-3 mx-auto" style="width:200px !important">
+					<img src="<?php echo pos_url(urldecode($value->img_product)) ?>" class="card-img-top px-5 py-3 mx-auto" style="width:200px !important">
 
 					<div class="card-body">
 						
-						<h6 class="font-weight-bold text-gray samll"><?php echo urldecode($value->title_category) ?></h6>
-						<h6 class="card-title pb-2 font-weight-bold"><?php echo urldecode($value->title_product) ?></h6>
+						<h6 class="font-weight-bold text-gray samll"><?php echo pos_html(urldecode($value->title_category)) ?></h6>
+						<h6 class="card-title pb-2 font-weight-bold"><?php echo pos_html(urldecode($value->title_product)) ?></h6>
 
 						<div class="d-flex justify-content-between">
 

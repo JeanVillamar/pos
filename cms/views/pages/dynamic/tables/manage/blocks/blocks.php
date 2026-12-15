@@ -2,11 +2,11 @@
 	
 	<div class="card-body">
 
-		<label for="<?php echo $module->columns[$i]->title_column ?>" class="form-label float-start text-capitalize">
-			<?php echo $module->columns[$i]->alias_column ?>:
+		<label for="<?php echo pos_html($module->columns[$i]->title_column) ?>" class="form-label float-start text-capitalize">
+			<?php echo pos_html($module->columns[$i]->alias_column) ?>:
 		</label>
 		<span class="float-end badge badge-default border small rounded text-muted">
-			<?php echo $module->columns[$i]->type_column ?>
+			<?php echo pos_html($module->columns[$i]->type_column) ?>
 		</span>
 		<div class="clearfix"></div>
 

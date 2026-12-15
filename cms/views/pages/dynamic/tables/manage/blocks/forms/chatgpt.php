@@ -6,15 +6,15 @@
 
 		<textarea 
 		class="form-control rounded-end changeChatGPT"
-		idPrompt="<?php echo $module->columns[$i]->id_column ?>"
-		titlePrompt="<?php echo $module->columns[$i]->title_column ?>"
-		><?php echo $module->columns[$i]->matrix_column ?></textarea>
+		idPrompt="<?php echo pos_html($module->columns[$i]->id_column) ?>"
+		titlePrompt="<?php echo pos_html($module->columns[$i]->title_column) ?>"
+		><?php echo pos_html($module->columns[$i]->matrix_column) ?></textarea>
 
 	</div>
 
 	<textarea 
 	class="form-control rounded summernote"
-	id="<?php echo $module->columns[$i]->title_column ?>" 
-	name="<?php echo $module->columns[$i]->title_column ?>"><?php if (!empty($data)): ?><?php echo urldecode($data[$module->columns[$i]->title_column]) ?><?php endif ?></textarea>
+	id="<?php echo pos_html($module->columns[$i]->title_column) ?>" 
+	name="<?php echo pos_html($module->columns[$i]->title_column) ?>"><?php if (!empty($data)): ?><?php echo pos_html(urldecode($data[$module->columns[$i]->title_column])) ?><?php endif ?></textarea>
 
 <?php endif ?>

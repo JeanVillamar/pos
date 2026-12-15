@@ -47,7 +47,7 @@ if($offices->status == 200){
 
 									<?php foreach ($offices as $key => $value): ?>
 										<!-- El valor tiene el formato id_office_title_office (ejemplo: "3_Sucursal Centro"). para asi ser enviado al navbar y poder etraer el nombre de la sucursal -->
-										<option value="<?php echo $value->id_office ?>_<?php echo urldecode($value->title_office) ?>"><?php echo urldecode($value->title_office) ?></option>
+										<option value="<?php echo $value->id_office ?>_<?php echo pos_html(urldecode($value->title_office)) ?>"><?php echo pos_html(urldecode($value->title_office)) ?></option>
 										
 									<?php endforeach ?>
 									
