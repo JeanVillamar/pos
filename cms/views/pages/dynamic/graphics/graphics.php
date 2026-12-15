@@ -216,7 +216,7 @@ if($response->status == 200){
 		</div>
 
 		<div class="card-body p-4" style="height: 400px; position: relative;">
-			<canvas id="chart-<?php echo preg_replace('/[^A-Za-z0-9_-]/',"_",$module->title_module) ?>"></canvas>
+			<canvas id="chart-<?php echo (int)$module->id_module ?>"></canvas>
 		</div>
 
 	</div>
@@ -225,9 +225,9 @@ if($response->status == 200){
 
 <script>
 	
-if($("#chart-<?php echo preg_replace('/[^A-Za-z0-9_-]/',"_",$module->title_module) ?>").length > 0){
+if($("#chart-<?php echo (int)$module->id_module ?>").length > 0){
 
-	var graphicChart = $("#chart-<?php echo preg_replace('/[^A-Za-z0-9_-]/',"_",$module->title_module) ?>");
+	var graphicChart = $("#chart-<?php echo (int)$module->id_module ?>");
 	var tagsChart = new Chart(graphicChart, {
 
 		type: <?php echo pos_json_script($content->type) ?>,

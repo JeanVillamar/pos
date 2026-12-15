@@ -22,7 +22,7 @@
 										type="text"
 										class="form-control rounded <?php echo pos_html($key) ?>_propertyJson <?php echo pos_html($module->columns[$i]->title_column) ?>"
 										value="<?php echo pos_html($index) ?>"
-										onchange="changeItemJson('<?php echo pos_html($module->columns[$i]->title_column) ?>')" 
+										onchange="changeItemJson(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>)" 
 										>
 
 										<label>Propiedad</label>
@@ -39,12 +39,12 @@
 										type="text"
 										class="form-control rounded position-relative <?php echo pos_html($key) ?>_valueJson <?php echo pos_html($module->columns[$i]->title_column) ?>"
 										value="<?php echo htmlspecialchars($item) ?>" 
-										onchange="changeItemJson('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
+										onchange="changeItemJson(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>)"
 										>
 
 										<label>Valor</label>
 
-										<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeJson('<?php echo pos_html($module->columns[$i]->title_column) ?>', '_<?php echo array_search($index,array_keys(json_decode(json_encode($value),true))) ?>',event)">
+										<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeJson(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>, '_<?php echo array_search($index,array_keys(json_decode(json_encode($value),true))) ?>',event)">
 											<i class="bi bi-x"></i>
 										</button>
 
@@ -61,7 +61,7 @@
 					<button type="button" class="btn btn-sm btn-default backColor rounded addJson float-start">
 						<small>Add Item</small>
 					</button>
-					<button type="button" class="btn btn-sm btn-default border rounded  float-end" onclick="removeJsonGroup('<?php echo pos_html($module->columns[$i]->title_column) ?>','<?php echo pos_html($key) ?>_',event)">
+					<button type="button" class="btn btn-sm btn-default border rounded  float-end" onclick="removeJsonGroup(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>,<?php echo pos_json_attr($key.'_') ?>,event)">
 						<small>Remove Group</small>
 					</button>
 					<div class="clearfix"></div>
@@ -85,7 +85,7 @@
 								<input 
 								type="text"
 								class="form-control rounded  0_propertyJson <?php echo pos_html($module->columns[$i]->title_column) ?>"
-								onchange="changeItemJson('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
+								onchange="changeItemJson(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>)"
 								>
 
 								<label>Propiedad</label>
@@ -101,12 +101,12 @@
 								<input 
 								type="text"
 								class="form-control rounded position-relative 0_valueJson <?php echo pos_html($module->columns[$i]->title_column) ?>"
-								onchange="changeItemJson('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
+								onchange="changeItemJson(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>)"
 								>
 
 								<label>Valor</label>
 
-								<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeJson('<?php echo pos_html($module->columns[$i]->title_column) ?>', '_0',event)">
+								<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeJson(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>, '_0',event)">
 									<i class="bi bi-x"></i>
 								</button>
 
@@ -122,7 +122,7 @@
 				<button type="button" class="btn btn-sm btn-default backColor rounded addJson float-start">
 					<small>Add Item</small>
 				</button>
-				<button type="button" class="btn btn-sm btn-default border rounded  float-end" onclick="removeJsonGroup('<?php echo pos_html($module->columns[$i]->title_column) ?>','0_',event)">
+				<button type="button" class="btn btn-sm btn-default border rounded  float-end" onclick="removeJsonGroup(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>,'0_',event)">
 					<small>Remove Group</small>
 				</button>
 				<div class="clearfix"></div>
@@ -146,7 +146,7 @@
 							<input 
 							type="text"
 							class="form-control rounded 0_propertyJson <?php echo pos_html($module->columns[$i]->title_column) ?>"
-							onchange="changeItemJson('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
+							onchange="changeItemJson(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>)"
 							>
 
 							<label>Propiedad</label>
@@ -162,11 +162,11 @@
 							<input 
 							type="text"
 							class="form-control rounded position-relative 0_valueJson <?php echo pos_html($module->columns[$i]->title_column) ?>"
-							onchange="changeItemJson('<?php echo pos_html($module->columns[$i]->title_column) ?>')">
+							onchange="changeItemJson(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>)">
 
 							<label>Valor</label>
 
-							<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeJson('<?php echo pos_html($module->columns[$i]->title_column) ?>', '_0',event)">
+							<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeJson(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>, '_0',event)">
 								<i class="bi bi-x"></i>
 							</button>
 
@@ -182,7 +182,7 @@
 			<button type="button" class="btn btn-sm btn-default backColor rounded addJson float-start">
 				<small>Add Item</small>
 			</button>
-			<button type="button" class="btn btn-sm btn-default border rounded float-end" onclick="removeJsonGroup('<?php echo pos_html($module->columns[$i]->title_column) ?>','0_',event)">
+			<button type="button" class="btn btn-sm btn-default border rounded float-end" onclick="removeJsonGroup(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>,'0_',event)">
 				<small>Remove Group</small>
 			</button>
 			<div class="clearfix"></div>

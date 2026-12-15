@@ -17,7 +17,7 @@
 								<input 
 								type="text"
 								class="form-control rounded propertyObject <?php echo pos_html($module->columns[$i]->title_column) ?>"
-								onchange="changeItemObject('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
+								onchange="changeItemObject(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>)"
 								value="<?php echo pos_html($key) ?>"
 								>
 
@@ -34,13 +34,13 @@
 								<input 
 								type="text"
 								class="form-control rounded position-relative valueObject <?php echo pos_html($module->columns[$i]->title_column) ?>"
-								onchange="changeItemObject('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
+								onchange="changeItemObject(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>)"
 								value="<?php echo htmlspecialchars($value) ?>"
 								>
 
 								<label>Valor</label>
 
-								<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeObject('<?php echo pos_html($module->columns[$i]->title_column) ?>','_<?php echo pos_html($key) ?>',event)">
+								<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeObject(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>,<?php echo pos_json_attr('_'.$key) ?>,event)">
 									<i class="bi bi-x"></i>
 								</button>
 
@@ -62,7 +62,7 @@
 							<input 
 							type="text"
 							class="form-control rounded propertyObject <?php echo pos_html($module->columns[$i]->title_column) ?>"
-							onchange="changeItemObject('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
+							onchange="changeItemObject(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>)"
 							>
 
 							<label>Propiedad</label>
@@ -78,12 +78,12 @@
 							<input 
 							type="text"
 							class="form-control rounded position-relative valueObject <?php echo pos_html($module->columns[$i]->title_column) ?>"
-							onchange="changeItemObject('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
+							onchange="changeItemObject(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>)"
 							>
 
 							<label>Valor</label>
 
-							<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeObject('<?php echo pos_html($module->columns[$i]->title_column) ?>','_0',event)">
+							<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeObject(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>,'_0',event)">
 								<i class="bi bi-x"></i>
 							</button>
 
@@ -106,7 +106,7 @@
 						<input 
 						type="text"
 						class="form-control rounded propertyObject <?php echo pos_html($module->columns[$i]->title_column) ?>"
-						onchange="changeItemObject('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
+						onchange="changeItemObject(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>)"
 						>
 
 						<label>Propiedad</label>
@@ -122,12 +122,12 @@
 						<input 
 						type="text"
 						class="form-control rounded position-relative valueObject <?php echo pos_html($module->columns[$i]->title_column) ?>"
-						onchange="changeItemObject('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
+						onchange="changeItemObject(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>)"
 						>
 
 						<label>Valor</label>
 
-						<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeObject('<?php echo pos_html($module->columns[$i]->title_column) ?>','_0',event)">
+						<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeObject(<?php echo pos_json_attr($module->columns[$i]->title_column) ?>,'_0',event)">
 							<i class="bi bi-x"></i>
 						</button>
 
