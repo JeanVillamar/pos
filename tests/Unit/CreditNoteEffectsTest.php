@@ -149,4 +149,29 @@ final class CreditNoteEffectsTest extends TestCase
         $this->assertFalse(CreditNoteService::isPublished((object)['status_credit_note' => 'CREANDO']));
         $this->assertFalse(CreditNoteService::isPublished(null));
     }
+
+    public function testClearingThePendingFlagRunsOnlyUnderTheSamePerKeyLockAsTheWorker(): void
+    {
+        $dir = sys_get_temp_dir() . '/cnlock_' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        $key = str_repeat('1', 49);
+
+        // free: the callback runs and its result is returned
+        $this->assertSame('ran', CreditNoteService::withKeyLock($key, fn() => 'ran', $dir));
+
+        // held by a worker (facturaProcesar locks "<key>.lock" in the same directory): skipped
+        $worker = fopen($dir . '/' . $key . '.lock', 'c');
+        $this->assertTrue(flock($worker, LOCK_EX | LOCK_NB));
+        $called = false;
+        $this->assertNull(CreditNoteService::withKeyLock($key, function () use (&$called) { $called = true; return 'ran'; }, $dir));
+        $this->assertFalse($called);
+        flock($worker, LOCK_UN);
+        fclose($worker);
+
+        // released again once the worker is done
+        $this->assertSame('ran', CreditNoteService::withKeyLock($key, fn() => 'ran', $dir));
+
+        array_map('unlink', glob($dir . '/*'));
+        rmdir($dir);
+    }
 }

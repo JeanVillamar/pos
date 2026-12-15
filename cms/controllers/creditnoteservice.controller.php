@@ -52,6 +52,39 @@ class CreditNoteService
 	}
 
 	/*=============================================
+	Runs $fn while holding the per-access-key lock that facturaProcesar() (the SRI
+	worker) holds while it records a rejection and reverses its effects. Returns null
+	without running $fn when that lock is busy or cannot be opened, so the caller
+	leaves its work for the next pass instead of racing a rejection.
+	=============================================*/
+	public static function withKeyLock(string $accessKey, callable $fn, ?string $dir = null)
+	{
+		$dir = $dir ?? dirname(__DIR__) . "/xml/logs";
+
+		if (!is_dir($dir) && !@mkdir($dir, 0777, true) && !is_dir($dir)) {
+			return null;
+		}
+
+		$lock = @fopen($dir . "/" . $accessKey . ".lock", "c");
+
+		if (!$lock) {
+			return null;
+		}
+
+		if (!flock($lock, LOCK_EX | LOCK_NB)) {
+			fclose($lock);
+			return null;
+		}
+
+		try {
+			return $fn();
+		} finally {
+			flock($lock, LOCK_UN);
+			fclose($lock);
+		}
+	}
+
+	/*=============================================
 	Only cash sales are refunded from the caja
 	=============================================*/
 	public static function refundsCash($paymentMethod): bool
@@ -781,23 +814,16 @@ class CreditNoteService
 				}
 
 				if ($done) {
-					$fresh = self::first(ApiClient::get("credit_notes?linkTo=id_credit_note&equalTo=" . (int)$note->id_credit_note));
+					// Same per-key lock as the rejection processing: re-read and clear are one step
+					// no rejection can interleave with. Busy lock: the flag stays for the next pass.
+					$cleared = self::withKeyLock((string)$note->access_key_credit_note, function () use ($note) {
+						$fresh = self::first(ApiClient::get("credit_notes?linkTo=id_credit_note&equalTo=" . (int)$note->id_credit_note));
 
-					if (self::mayClearAfterRefresh($fresh)) {
-						$done = self::setEffectsPending((int)$note->id_credit_note, false);
-
-						// A rejection can land between the reread and the clear (the API has no
-						// compare-and-set): look again and give the flag back if so
-						$after = self::first(ApiClient::get("credit_notes?linkTo=id_credit_note&equalTo=" . (int)$note->id_credit_note));
-
-						if ($done && !self::mayClearAfterRefresh($after)) {
-							self::setEffectsPending((int)$note->id_credit_note, true);
-							$done = false;
-						}
-					} else {
 						// rejected meanwhile: leave the flag for the reversal pass
-						$done = false;
-					}
+						return self::mayClearAfterRefresh($fresh) && self::setEffectsPending((int)$note->id_credit_note, false);
+					});
+
+					$done = $cleared === true;
 				}
 			}
 
