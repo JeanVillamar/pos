@@ -94,6 +94,19 @@ final class CashRefundTest extends TestCase
         $this->assertSame([7, 9], CashRefund::linkedBillIds($notes));
     }
 
+    public function testFailedCreditNoteLookupIsNotReportedAsZeroRefunds(): void
+    {
+        // 200 with rows: their links; 404: genuinely no credit notes; anything else: unknown
+        $this->assertSame([3], CashRefund::creditBillIdsFrom(200, [(object) ['id_bill_credit_note' => 3]]));
+        $this->assertSame([], CashRefund::creditBillIdsFrom(404, null));
+        $this->assertNull(CashRefund::creditBillIdsFrom(500, null));
+        $this->assertNull(CashRefund::creditBillIdsFrom(0, null));
+
+        $html = CashRefund::reportHtml([$this->bill(50, 'tarjeta', 'Nota de crédito X', 11)], null);
+        $this->assertStringContainsString('no disponible', $html);
+        $this->assertStringNotContainsString('$ 0.00', $html);
+    }
+
     public function testCashFloatingPointSumsAreRoundedToCents(): void
     {
         $bills = [$this->bill(0.1, 'efectivo'), $this->bill(0.2, 'efectivo')];

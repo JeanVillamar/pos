@@ -87,6 +87,17 @@ class CashRefund
 		return $ids;
 	}
 
+	// Linked expense ids from a credit_notes lookup: 404 means no notes, any other
+	// non-200 (including a transport error, status 0) means the links are unknown (null)
+	public static function creditBillIdsFrom($status, $results): ?array
+	{
+		if ((int)$status === 200) {
+			return self::linkedBillIds(is_array($results) ? $results : array());
+		}
+
+		return (int)$status === 404 ? array() : null;
+	}
+
 	// Credit-note refunds of the day by method (every method present, zero when none).
 	// Origin comes from the credit-note link, never from the editable expense label.
 	public static function refundsByMethod(array $bills, array $creditBillIds): array
@@ -110,10 +121,16 @@ class CashRefund
 	}
 
 	// Read-only block for the caja close: refunds by method and which ones moved cash
-	public static function reportHtml(array $bills, array $creditBillIds): string
+	public static function reportHtml(array $bills, ?array $creditBillIds): string
 	{
-		$byMethod = self::refundsByMethod($bills, $creditBillIds);
 		$html = '<div class="small mt-1 text-muted"><strong>Devoluciones (notas de crédito)</strong>';
+
+		if ($creditBillIds === null) {
+			// never show zero totals when the credit-note links could not be read
+			return $html . '<div>Detalle no disponible: no se pudieron leer las notas de crédito.</div></div>';
+		}
+
+		$byMethod = self::refundsByMethod($bills, $creditBillIds);
 
 		foreach ($byMethod as $method => $total) {
 			$html .= '<div>' . htmlspecialchars(ucfirst($method), ENT_QUOTES, "UTF-8") . ': $ ' . number_format($total, 2, ".", "")

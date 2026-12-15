@@ -128,7 +128,7 @@ Propuesta por etapas:
 4. Programar el reprocesador con el usuario del servidor web (punto 17).
 5. Reversión: no volver a una versión anterior del binario una vez existan notas de crédito (numeración y stock). Antes de revertir, detener la emisión y dejar que el reprocesador termine las notas pendientes y sus efectos (`effects_pending_credit_note = 1`).
 6. Si un código antiguo reconstruyó el stock (compras − ventas), volver a correr la reconstrucción con créditos desde Productos.
-7. Medio de reembolso (`migrations/2026-12-18-refund-method.sql`): aplicar la migración y desplegar el CMS completo a la vez (pantalla de notas de crédito, endpoint y cierre de caja). Un CMS anterior ignora el medio elegido y suma los reembolsos con tarjeta o transferencia como gasto en efectivo, lo que descuadra el cierre: no revertir solo el código una vez registrados reembolsos que no son en efectivo; si hay que revertir, cerrar antes las cajas con la versión nueva.
+7. Medio de reembolso (`migrations/2026-12-18-refund-method.sql`): aplicar la migración y desplegar el CMS completo a la vez (pantalla de notas de crédito, endpoint y cierre de caja). Un CMS anterior ignora el medio elegido y suma los reembolsos con tarjeta o transferencia como gasto en efectivo, lo que descuadra el cierre: una vez registrados reembolsos que no son en efectivo, solo se puede revertir a una versión que conserve el cálculo por medio (`CashRefund`). Cerrar las cajas no basta: las filas de `bills` siguen ahí y un superadmin puede reabrir o editar un cierre, que el código anterior recalcula con todos los gastos.
 
 ## Pendientes tras PR #4
 

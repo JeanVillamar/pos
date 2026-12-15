@@ -74,7 +74,7 @@ if(!empty($data) && $routesArray[0] == "caja"){
 			// refunds are identified by the credit-note link, not by the expense label
 			$notesUrl = "credit_notes?linkTo=id_office_credit_note&equalTo=".$_SESSION["admin"]->id_office_admin."&select=id_bill_credit_note";
 			$notes = CurlController::request($notesUrl,"GET",array());
-			$creditBillIds = ($notes->status == 200) ? CashRefund::linkedBillIds($notes->results) : array();
+			$creditBillIds = CashRefund::creditBillIdsFrom($notes->status ?? 0, $notes->results ?? null);
 
 			$refundReport = CashRefund::reportHtml($bills->results, $creditBillIds);
 		}
