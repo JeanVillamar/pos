@@ -31,4 +31,20 @@ class PosHelperTest extends TestCase
         $this->assertSame(0.0, pos_unit_price(10, 0, 0));
         $this->assertSame(0.0, pos_unit_price(10, 1, 100));
     }
+
+    public function testSaleTaxLabelRebuildsTheProductLabelFromTheSaleSnapshot(): void
+    {
+        $this->assertSame('IVA_15', pos_sale_tax_label('IVA', 15.0, 'IVA_0'));
+        $this->assertSame('IVA_0', pos_sale_tax_label('IVA', 0.0, 'IVA_15'));
+        $this->assertSame('Exento de IVA', pos_sale_tax_label('Exento de IVA', 0.0, 'IVA_15'));
+        // rows without a snapshot fall back to the product's label
+        $this->assertSame('IVA_12', pos_sale_tax_label('', 0.0, 'IVA_12'));
+        $this->assertSame('IVA_12', pos_sale_tax_label(null, null, 'IVA_12'));
+
+        // round trip with pos_sale_tax_fields
+        foreach (['IVA_15', 'IVA_0', 'IVA_12', 'Exento de IVA', 'No Objeto de Impuesto'] as $label) {
+            [$type, $rate] = pos_sale_tax_fields($label);
+            $this->assertSame(strtoupper($label), strtoupper(pos_sale_tax_label($type, $rate, 'x')));
+        }
+    }
 }

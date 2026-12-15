@@ -268,7 +268,8 @@ if($getOrder->status == 200){
   // Same per-rate grouping as the XML totalConImpuestos (pos_tax_groups)
   $tax_lines = [];
   foreach ($order->products as $p) {
-    $tax_lines[] = ['subtotal' => (float)$p->subtotal_sale, 'tax_product' => $p->tax_product ?? ''];
+    // Tax applied when the line was sold (sales snapshot), not the product's current tax
+    $tax_lines[] = ['subtotal' => (float)$p->subtotal_sale, 'tax_product' => pos_sale_tax_label($p->tax_type_sale ?? '', $p->tax_sale ?? 0, $p->tax_product ?? '')];
   }
   $subtotal_zero = 0.0;
   $taxed_groups = []; // rate % => [base, valor]

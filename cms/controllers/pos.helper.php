@@ -279,6 +279,27 @@ function pos_sale_tax_fields($taxProduct): array
 }
 
 /**
+ * Inverse of pos_sale_tax_fields(): the tax label of a sales row from its
+ * stored snapshot (tax_type_sale, tax_sale), so reports reflect the tax applied
+ * when the line was sold. Rows without a snapshot use $fallback (the product's
+ * current label).
+ */
+function pos_sale_tax_label($taxType, $taxRate, $fallback): string
+{
+	$type = trim((string)$taxType);
+
+	if ($type === '') {
+		return (string)$fallback;
+	}
+
+	if (strtoupper($type) === 'IVA') {
+		return 'IVA_' . (int)round((float)$taxRate);
+	}
+
+	return $type;
+}
+
+/**
  * A positive integer id from the request (int or digit-only string), else null.
  */
 function pos_valid_id($value): ?int
