@@ -3,7 +3,7 @@
 use PHPUnit\Framework\TestCase;
 
 /*=============================================
-Integration tests (real DB, read-only). The generic GET endpoints must
+Integration tests (real DB; token tests insert and delete one throwaway admin). The generic GET endpoints must
 never return, filter by or sort by a secret column (admin password hash,
 session token, recovery code, ChatGPT key, certificate password). Internal
 callers (token validation, login) opt in explicitly through
@@ -225,6 +225,19 @@ class GetModelSecretsTest extends TestCase
         foreach ([null, -1] as $office) {
             $this->withAdminToken('secrets-test-role', time() + 600, fn () => $this->assertNull($read()), $office);
         }
+    }
+
+    public function testChatgptKeyNeedsAnActiveBuilderAccount(): void
+    {
+        $read = fn () => GetModel::chatgptByToken('secrets-test-gpt');
+
+        // Same roles as AjaxGuard::BUILDER, the only caller
+        foreach (['superadmin', 'admin'] as $role) {
+            $this->withAdminToken('secrets-test-gpt', time() + 600, fn () => $this->assertNotEmpty($read(), $role), 0, $role);
+        }
+
+        $this->withAdminToken('secrets-test-gpt', time() + 600, fn () => $this->assertNull($read()), 0, 'editor');
+        $this->withAdminToken('secrets-test-gpt', time() + 600, fn () => $this->assertNull($read()), 0, 'admin', 0);
     }
 
     public function testSecretLookupsReportDatabaseFailures(): void

@@ -25,6 +25,9 @@ class GetModel{
 	// Roles that issue (and therefore sign) invoices; cashiers are editors
 	const INVOICING_ROLES = array("superadmin", "admin", "editor");
 
+	// Roles of the page builder, where the ChatGPT key is used (AjaxGuard::BUILDER)
+	const BUILDER_ROLES = array("superadmin", "admin");
+
 	// Secret columns (SensitiveColumns) are hidden unless an internal caller opts in.
 	static private $trusted = false;
 
@@ -505,16 +508,18 @@ class GetModel{
 	query returns false (500); no match or no valid token returns null (404).
 	=============================================*/
 
-	// Admin row for a live token: false = failed query, null = unknown or expired token
-	static private function adminByToken($token, $select){
+	// Active admin with one of $roles for a live token: false = failed query, null = not allowed
+	static private function adminByToken($token, $select, $roles){
 
 		if(!is_string($token) || $token === ""){ return null; }
 
-		$rows = self::getDataFilter("admins", "token_exp_admin,".$select, "token_admin", $token, null, null, null, null);
+		$rows = self::getDataFilter("admins", "token_exp_admin,status_admin,rol_admin,".$select, "token_admin", $token, null, null, null, null);
 
 		if($rows === false){ return false; }
 
-		return (empty($rows) || time() >= (int)$rows[0]->token_exp_admin) ? null : $rows[0];
+		if(empty($rows) || time() >= (int)$rows[0]->token_exp_admin){ return null; }
+
+		return ((int)$rows[0]->status_admin === 1 && in_array($rows[0]->rol_admin, $roles, true)) ? $rows[0] : null;
 
 	}
 
@@ -523,7 +528,7 @@ class GetModel{
 
 		return self::trusted(function() use ($token){
 
-			$admin = self::adminByToken($token, "chatgpt_admin");
+			$admin = self::adminByToken($token, "chatgpt_admin", self::BUILDER_ROLES);
 
 			return is_object($admin) ? array((object)array("chatgpt_admin" => $admin->chatgpt_admin)) : $admin;
 
@@ -538,11 +543,9 @@ class GetModel{
 
 		return self::trusted(function() use ($ruc, $token){
 
-			$admin = self::adminByToken($token, "id_office_admin,rol_admin,status_admin");
+			$admin = self::adminByToken($token, "id_office_admin", self::INVOICING_ROLES);
 
 			if(!is_object($admin)){ return $admin; }
-
-			if((int)$admin->status_admin !== 1 || !in_array($admin->rol_admin, self::INVOICING_ROLES, true)){ return null; }
 
 			// Office 0 is a general admin; anyone else only reads the issuer of their own office
 			if($admin->id_office_admin === null || (int)$admin->id_office_admin < 0){ return null; }
