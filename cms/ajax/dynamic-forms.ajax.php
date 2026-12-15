@@ -9,6 +9,7 @@ Only a logged-in admin may use this endpoint
 AjaxGuard::enforce(AjaxGuard::BUILDER);
 
 require_once "../controllers/curl.controller.php";
+require_once "../controllers/escape.helper.php";
 
 class DynamicFormsController{
 
@@ -50,7 +51,7 @@ class DynamicFormsController{
 						}
 					}
 					
-					$html .= '<option value="'.$value.'" '.$selected.'>'.$value.'</option>';
+					$html .= '<option value="'.pos_html($value).'" '.$selected.'>'.pos_html($value).'</option>';
 					
 					$count++;
 

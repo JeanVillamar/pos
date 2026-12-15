@@ -10,6 +10,7 @@ ini_set("error_log", DIR."/php_error_log");
 
 require_once "../controllers/template.controller.php";
 require_once "../controllers/curl.controller.php";
+require_once "../controllers/escape.helper.php";
 
 /*=============================================
 Solo administradores con sesión activa pueden subir o borrar
@@ -173,8 +174,10 @@ class FilesController{
 
 							"status" => 200,
 							"id_file" => $uploadData->results->lastId,
-							"link" => $fields["link_file"],
-							"reduce_link" => TemplateController::reduceText($fields["link_file"],35)."...",
+							// Both values are inserted into HTML by fms.js (href/copy attributes
+							// and element text), so they leave here already escaped for that.
+							"link" => pos_url($fields["link_file"]),
+							"reduce_link" => pos_html(TemplateController::reduceText($fields["link_file"],35))."...",
 							"date" => $fields["date_created_file"].", ".date("H:m:s")
 
 						);
@@ -541,31 +544,31 @@ class FilesController{
 
 						<td class="align-middle">
 							<div class="input-group">
-								<input type="text" class="form-control changeName" value="'.$value->name_file.'" idFile="'.$value->id_file.'">
-								<span class="input-group-text">.'.$value->extension_file.'</span>
+								<input type="text" class="form-control changeName" value="'.pos_html($value->name_file).'" idFile="'.(int)$value->id_file.'">
+								<span class="input-group-text">.'.pos_html($value->extension_file).'</span>
 							</div>
 						</td>
 
 						<td class="align-middle">'.number_format($value->size_file/1000000,2).' MB</td>
 
 						<td class="align-middle">
-							<span class="badge bg-dark rounded px-3 py-2 text-white">'.$value->name_folder.'</span>
+							<span class="badge bg-dark rounded px-3 py-2 text-white">'.pos_html($value->name_folder).'</span>
 						</td>
 
 						<td class="align-middle">
-							<a href="'.$value->link_file.'" target="_blank">
-								'.TemplateController::reduceText($value->link_file,35).'...
+							<a href="'.pos_url($value->link_file).'" target="_blank">
+								'.pos_html(TemplateController::reduceText($value->link_file,35)).'...
 								<i class="bi bi-box-arrow-up-right ps-2 btn"></i>
 							</a>
 						</td>
 
-						<td class="align-middle">'.$value->date_updated_file.'</td>
+						<td class="align-middle">'.pos_html($value->date_updated_file).'</td>
 
 						<td class="align-middle">
-						  <svg class="bi bi-copy copyLink" copy="'.$value->link_file.'" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" style="cursor:pointer">
+						  <svg class="bi bi-copy copyLink" copy="'.pos_html($value->link_file).'" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" style="cursor:pointer">
 							  <path fill-rule="evenodd" d="M4 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1h1v1a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h1v1z"/>
 							</svg>
-						  <i class="bi bi-trash ps-2 btn deleteFile" idFile="'.$value->id_file.'" idFolder="'.$value->id_folder.'" mode="list"></i>
+						  <i class="bi bi-trash ps-2 btn deleteFile" idFile="'.(int)$value->id_file.'" idFolder="'.(int)$value->id_folder.'" mode="list"></i>
 						</td>
 
 					</tr>';
@@ -585,16 +588,16 @@ class FilesController{
 				 					<div class="d-flex justify-content-between mb-2">
 				 						
 				 						<div class="bg-white">
-				 							<a href="'.$value->link_file.'" target="_blank">
+				 							<a href="'.pos_url($value->link_file).'" target="_blank">
 											<i class="bi bi-box-arrow-up-right ps-2 btn p-0"></i>
 											</a>
 										</div>
 
 										<div class="bg-white m-0">
-											<svg  class="bi bi-copy copyLink" copy="'.$value->link_file.'" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" style="cursor:pointer">
+											<svg  class="bi bi-copy copyLink" copy="'.pos_html($value->link_file).'" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" style="cursor:pointer">
 												<path fill-rule="evenodd" d="M4 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1h1v1a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h1v1z"/>
 											</svg>
-											<i class="bi bi-trash p-0 ps-2 btn deleteFile" idFile="'.$value->id_file.'" idFolder="'.$value->id_folder.'" mode="grid"></i>
+											<i class="bi bi-trash p-0 ps-2 btn deleteFile" idFile="'.(int)$value->id_file.'" idFolder="'.(int)$value->id_folder.'" mode="grid"></i>
 										</div>
 
 				 					</div>
@@ -607,8 +610,8 @@ class FilesController{
 				 					<p class="card-text">
 				 						
 				 						<div class="input-group">
-											<input type="text" class="form-control changeName" value="'.$value->name_file.'" idFile="'.$value->id_file.'">
-											<span class="input-group-text">.'.$value->extension_file.'</span>
+											<input type="text" class="form-control changeName" value="'.pos_html($value->name_file).'" idFile="'.(int)$value->id_file.'">
+											<span class="input-group-text">.'.pos_html($value->extension_file).'</span>
 										</div>
 
 										<div class="d-flex justify-content-between mt-3">
@@ -618,12 +621,12 @@ class FilesController{
 											</div>
 
 											<div class="bg-white m-0">
-												<span class="badge bg-dark border rounded px-3 py-2 text-white">'.$value->name_folder.'</span>
+												<span class="badge bg-dark border rounded px-3 py-2 text-white">'.pos_html($value->name_folder).'</span>
 											</div>
 										</div>
 
 										<h6 class="float-end my-0 py-0">
-											<small>'.$value->date_updated_file.'</small>
+											<small>'.pos_html($value->date_updated_file).'</small>
 										</h6>
 
 				 					</p>

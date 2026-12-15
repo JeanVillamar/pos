@@ -33,8 +33,8 @@ FOLDERS
 					<div class="col">
 
 						<div class="form-check">
-							<input class="form-check-input check-fms changeFolders" type="checkbox" id="check_<?php echo $key ?>" name="folders" value="<?php echo $value->id_folder ?>_<?php echo $value->name_folder ?>" checked>
-							<label class="form-check-label ps-1 align-middle"><?php echo $value->name_folder ?></label>
+							<input class="form-check-input check-fms changeFolders" type="checkbox" id="check_<?php echo $key ?>" name="folders" value="<?php echo (int)$value->id_folder ?>_<?php echo pos_html($value->name_folder) ?>" checked>
+							<label class="form-check-label ps-1 align-middle"><?php echo pos_html($value->name_folder) ?></label>
 						</div>
 
 						<?php 

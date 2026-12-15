@@ -102,7 +102,7 @@ Cargamos el módulo tabla
 
 			<div class="position-absolute border rounded bg-white" style="top:0px; right:12px; z-index:100">
 
-				<button type="button" class="btn btn-sm text-muted rounded m-0 px-1 py-0 border-0 myModule" item='<?php echo json_encode($module) ?>' idPage="<?php echo $page->results[0]->id_page ?>">
+				<button type="button" class="btn btn-sm text-muted rounded m-0 px-1 py-0 border-0 myModule" item="<?php echo pos_json_attr($module) ?>" idPage="<?php echo $page->results[0]->id_page ?>">
 					<i class="bi bi-pencil-square"></i>
 				</button>
 
@@ -133,7 +133,7 @@ Cargamos el módulo tabla
 
 						<?php if ($_SESSION["admin"]->rol_admin == "superadmin" || $module->editable_module == 1): ?>
 
-							<a href="/<?php echo $module->url_page ?>/manage" class="btn btn-default btn-sm rounded backColor px-3 py-2">Agregar registro
+							<a href="/<?php echo pos_html($module->url_page) ?>/manage" class="btn btn-default btn-sm rounded backColor px-3 py-2">Agregar registro
 							</a>
 
 						<?php endif ?>
@@ -191,7 +191,7 @@ Cargamos el módulo tabla
 
 											if ($value->type_column == "select") {
 
-												echo '<button type="button" class="btn btn-sm bg-indigo rounded border-0 mySelects" column="' . $value->title_column . '" matrix="' . $value->matrix_column . '"><i class="bi bi-arrow-down-up"></i></button>';
+												echo '<button type="button" class="btn btn-sm bg-indigo rounded border-0 mySelects" column="' . pos_html($value->title_column) . '" matrix="' . pos_html($value->matrix_column) . '"><i class="bi bi-arrow-down-up"></i></button>';
 
 												break;
 											}
@@ -212,7 +212,7 @@ Cargamos el módulo tabla
 
 											if ($value->type_column == "boolean") {
 
-												echo '<button type="button" class="btn btn-sm bg-purple rounded border-0 myBooleans" column="' . $value->title_column . '"><i class="bi bi-arrow-left-right"></i></button>';
+												echo '<button type="button" class="btn btn-sm bg-purple rounded border-0 myBooleans" column="' . pos_html($value->title_column) . '"><i class="bi bi-arrow-left-right"></i></button>';
 
 												break;
 											}
@@ -251,15 +251,15 @@ Cargamos el módulo tabla
 			Filtros Iniciales
 			=========================================-->
 
-				<input type="hidden" id="contentModule" value='<?php echo json_encode($module) ?>'>
-				<input type="hidden" id="orderByTable" value="id_<?php echo $module->suffix_module ?>">
+				<input type="hidden" id="contentModule" value="<?php echo pos_json_attr($module) ?>">
+				<input type="hidden" id="orderByTable" value="id_<?php echo pos_html($module->suffix_module) ?>">
 				<input type="hidden" id="orderModeTable" value="DESC">
 				<input type="hidden" id="limitTable" value="<?php echo $limit ?>">
-				<input type="hidden" id="rolAdmin" value="<?php echo $_SESSION["admin"]->rol_admin ?>">
+				<input type="hidden" id="rolAdmin" value="<?php echo pos_html($_SESSION["admin"]->rol_admin) ?>">
 				<input type="hidden" id="searchTable" value="">
 				<input type="hidden" id="between1" value="<?php echo date("Y-m-d", 0) ?>">
 				<input type="hidden" id="between2" value="<?php echo date("Y-m-d") ?>">
-				<input type="hidden" id="checkItems" value="" table="<?php echo $module->title_module ?>" suffix="<?php echo $module->suffix_module ?>">
+				<input type="hidden" id="checkItems" value="" table="<?php echo pos_html($module->title_module) ?>" suffix="<?php echo pos_html($module->suffix_module) ?>">
 				<input type="hidden" id="idOffice" value="<?php echo $_SESSION["admin"]->id_office_admin ?>">
 
 				<!--=========================================
@@ -317,7 +317,7 @@ Cargamos el módulo tabla
 
 							<tr>
 
-								<th class="position-relative"># <i class="bi bi-arrow-down-short position-absolute orderFilter" orderBy="id_<?php echo $module->suffix_module ?>" orderMode="ASC" style="cursor: pointer;"></i></th>
+								<th class="position-relative"># <i class="bi bi-arrow-down-short position-absolute orderFilter" orderBy="id_<?php echo pos_html($module->suffix_module) ?>" orderMode="ASC" style="cursor: pointer;"></i></th>
 
 								<?php if ($_SESSION["admin"]->rol_admin == "superadmin" || $module->editable_module == 1): ?>
 									<th>Sel.</th>
@@ -330,7 +330,7 @@ Cargamos el módulo tabla
 										<?php if ($item->visible_column == 1): $totalColumns++ ?>
 
 											<th class="text-capitalize position-relative">
-												<?php echo $item->alias_column ?>
+												<?php echo pos_html($item->alias_column) ?>
 
 												<?php if (
 													$item->type_column == "text" ||
@@ -346,7 +346,7 @@ Cargamos el módulo tabla
 													$item->type_column == "order" ||
 													$item->type_column == "stock"
 												): ?>
-													<i class="bi bi-arrow-down-short position-absolute orderFilter" orderBy="<?php echo $item->title_column ?>" orderMode="ASC" style="cursor: pointer;"></i>
+													<i class="bi bi-arrow-down-short position-absolute orderFilter" orderBy="<?php echo pos_html($item->title_column) ?>" orderMode="ASC" style="cursor: pointer;"></i>
 												<?php endif ?>
 
 											</th>
@@ -402,8 +402,8 @@ Cargamos el módulo tabla
 
 													if ($item->type_column == "image") {
 
-														echo '<a href="' . urldecode($value[$item->title_column] ?? '') . '" target="_blank">
-												<img src="' . urldecode($value[$item->title_column] ?? '') . '" class="rounded" style="width:60px; height:60px; object-fit: cover; object-position:center;">
+														echo '<a href="' . pos_url(urldecode($value[$item->title_column] ?? '')) . '" target="_blank" rel="noopener noreferrer">
+												<img src="' . pos_url(urldecode($value[$item->title_column] ?? '')) . '" class="rounded" style="width:60px; height:60px; object-fit: cover; object-position:center;">
 											</a>';
 
 														/*=============================================
@@ -411,7 +411,7 @@ Cargamos el módulo tabla
 										=============================================*/
 													} else if ($item->type_column == "video") {
 
-														echo '<a href="' . urldecode($value[$item->title_column] ?? '') . '" target="_blank">
+														echo '<a href="' . pos_url(urldecode($value[$item->title_column] ?? '')) . '" target="_blank" rel="noopener noreferrer">
 												<img src="/views/assets/img/video.png" class="rounded" style="width:60px; height:60px; object-fit: cover; object-position:center;">
 											</a>';
 
@@ -420,7 +420,7 @@ Cargamos el módulo tabla
 										=============================================*/
 													} else if ($item->type_column == "file") {
 
-														echo '<a href="' . urldecode($value[$item->title_column] ?? '') . '" target="_blank">
+														echo '<a href="' . pos_url(urldecode($value[$item->title_column] ?? '')) . '" target="_blank" rel="noopener noreferrer">
 												<img src="/views/assets/img/file.png" class="rounded" style="width:60px; height:60px; object-fit: cover; object-position:center;">
 											</a>';
 
@@ -444,7 +444,7 @@ Cargamos el módulo tabla
 														if ($_SESSION["admin"]->rol_admin == "superadmin" || $module->editable_module == 1) {
 
 															echo '<div class="form-check form-switch">
-												<input class="form-check-input px-3 changeBoolean" type="checkbox" id="mySwtich" ' . $checked . ' idItem="' . base64_encode($value["id_" . $module->suffix_module]) . '" table="' . $module->title_module . '" suffix="' . $module->suffix_module . '" column="' . $item->title_column . '">
+												<input class="form-check-input px-3 changeBoolean" type="checkbox" id="mySwtich" ' . $checked . ' idItem="' . base64_encode($value["id_" . $module->suffix_module]) . '" table="' . pos_html($module->title_module) . '" suffix="' . pos_html($module->suffix_module) . '" column="' . pos_html($item->title_column) . '">
 												<label class="form-check-label ps-1 align-middle" for="mySwitch">' . $label . '</label>
 												</div>';
 														} else {
@@ -461,7 +461,7 @@ Cargamos el módulo tabla
 
 														foreach ($typeArray as $num => $elem) {
 
-															echo '<span class="badge badge-sm badge-default rounded bg-dark py-1 px-2 mx-1 mt-1 border small">' . TemplateController::reduceText($elem, 25) . '</span>';
+															echo '<span class="badge badge-sm badge-default rounded bg-dark py-1 px-2 mx-1 mt-1 border small">' . pos_html(TemplateController::reduceText($elem, 25)) . '</span>';
 														}
 
 														/*=============================================
@@ -473,7 +473,7 @@ Cargamos el módulo tabla
 
 														foreach ($typeJSON as $num => $elem) {
 
-															echo '<span class="badge badge-sm badge-default rounded py-1 px-2 mx-1 mt-1 border text-dark text-uppercase small">' . $num . ': ' . $elem . '</span>';
+															echo '<span class="badge badge-sm badge-default rounded py-1 px-2 mx-1 mt-1 border text-dark text-uppercase small">' . pos_html($num) . ': ' . pos_html(is_scalar($elem) ? $elem : json_encode($elem)) . '</span>';
 														}
 
 														/*=============================================
@@ -481,21 +481,21 @@ Cargamos el módulo tabla
 										=============================================*/
 													} else if ($item->type_column == "link") {
 
-														echo '<a href="' . $value[$item->title_column] . '" target="_blank" class="badge badge-default border rounded bg-indigo">' . TemplateController::reduceText(urldecode($value[$item->title_column]), 20) . '</a>';
+														echo '<a href="' . pos_url($value[$item->title_column]) . '" target="_blank" rel="noopener noreferrer" class="badge badge-default border rounded bg-indigo">' . pos_html(TemplateController::reduceText(urldecode($value[$item->title_column]), 20)) . '</a>';
 
 														/*=============================================
 										Contenido tipo Color
 										=============================================*/
 													} else if ($item->type_column == "color") {
 
-														echo '<div class="rounded" style="width:25px; height:25px; background:' . urldecode($value[$item->title_column]) . '"></div>';
+														echo '<div class="rounded" style="width:25px; height:25px; background:' . pos_css_value(urldecode($value[$item->title_column])) . '"></div>';
 
 														/*=============================================
 										Contenido tipo Double
 										=============================================*/
 													} else if ($item->type_column == "money") {
 
-														echo '$' . number_format(urldecode($value[$item->title_column]), 2);
+														echo '$' . number_format((float)urldecode($value[$item->title_column]), 2);
 
 														/*=============================================
 										Contenido tipo Relaciones
@@ -515,10 +515,10 @@ Cargamos el módulo tabla
 															$relation = CurlController::request($url, $method, $fields);
 															$arrayRelation  = (array)$relation->results[0];
 
-															echo '<a href="' . $urlPage . '/manage/' . base64_encode($value[$item->title_column]) . '" target="_blank" class="badge badge-default border rounded bg-indigo">' . urldecode($arrayRelation[array_keys($arrayRelation)[1]]) . '</a>';
+															echo '<a href="' . pos_html($urlPage) . '/manage/' . base64_encode($value[$item->title_column]) . '" target="_blank" class="badge badge-default border rounded bg-indigo">' . pos_html(urldecode($arrayRelation[array_keys($arrayRelation)[1]])) . '</a>';
 														} else {
 
-															echo $value[$item->title_column];
+															echo pos_html($value[$item->title_column]);
 														}
 
 														/*=============================================
@@ -527,10 +527,10 @@ Cargamos el módulo tabla
 													} else if ($item->type_column == "order") {
 
 
-														echo '<input type="number" class="form-control form-control-sm rounded changeOrder" value="' . $value[$item->title_column] . '" style="width:55px" idItem="' . base64_encode($value["id_" . $module->suffix_module]) . '" table="' . $module->title_module . '" suffix="' . $module->suffix_module . '" column="' . $item->title_column . '">';
+														echo '<input type="number" class="form-control form-control-sm rounded changeOrder" value="' . pos_html($value[$item->title_column]) . '" style="width:55px" idItem="' . base64_encode($value["id_" . $module->suffix_module]) . '" table="' . pos_html($module->title_module) . '" suffix="' . pos_html($module->suffix_module) . '" column="' . pos_html($item->title_column) . '">';
 													} else if ($item->type_column == "pos") {
 
-														echo '<a href="/pos?order=' . urldecode($value[$item->title_column]) . '" style="color:inherit">' . urldecode($value[$item->title_column]) . '</a>';
+														echo '<a href="/pos?order=' . rawurlencode(urldecode($value[$item->title_column])) . '" style="color:inherit">' . pos_html(urldecode($value[$item->title_column])) . '</a>';
 													} else if ($item->type_column == "stock") {
 
 														if ($value[$item->title_column] < 50) {
@@ -548,14 +548,14 @@ Cargamos el módulo tabla
 															$colorStock = "bg-teal";
 														}
 
-														echo '<span class="badge badge-sm badge-default ' . $colorStock . ' rounded py-1 px-3 mx-1 mt-1 text-uppercase small">' . $value[$item->title_column] . '</span>';
+														echo '<span class="badge badge-sm badge-default ' . $colorStock . ' rounded py-1 px-3 mx-1 mt-1 text-uppercase small">' . pos_html($value[$item->title_column]) . '</span>';
 													} else {
 														// echo TemplateController::reduceText(urldecode($value[$item->title_column]), 25);
 														// en caso de error reemplazarlo con la línea siguiente (sección de impresion de ticket), no obstante me genera espacios en blanco
 														if ($value[$item->title_column] == null) {
 															echo '';
 														}else{
-															echo TemplateController::reduceText(urldecode($value[$item->title_column]), 25);;
+															echo pos_html(TemplateController::reduceText(urldecode($value[$item->title_column]), 25));
 														}
 													}
 
@@ -571,15 +571,15 @@ Cargamos el módulo tabla
 										<?php if ($_SESSION["admin"]->rol_admin == "superadmin" || $module->editable_module == 1): ?>
 
 											<td class="text-center">
-												<a href="/<?php echo $module->url_page ?>/manage/<?php echo base64_encode($value["id_" . $module->suffix_module]) ?>/copy" class="btn btn-sm text-dark rounded m-0 p-0 border-0">
+												<a href="/<?php echo pos_html($module->url_page) ?>/manage/<?php echo base64_encode($value["id_" . $module->suffix_module]) ?>/copy" class="btn btn-sm text-dark rounded m-0 p-0 border-0">
 													<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-copy" viewBox="0 0 16 16">
 														<path fill-rule="evenodd" d="M4 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1h1v1a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h1v1z" />
 													</svg>
 												</a>
-												<a href="/<?php echo $module->url_page ?>/manage/<?php echo base64_encode($value["id_" . $module->suffix_module]) ?>" class="btn btn-sm text-primary rounded m-0 p-0 border-0">
+												<a href="/<?php echo pos_html($module->url_page) ?>/manage/<?php echo base64_encode($value["id_" . $module->suffix_module]) ?>" class="btn btn-sm text-primary rounded m-0 p-0 border-0">
 													<i class="bi bi-pencil-square"></i>
 												</a>
-												<button type="button" class="btn btn-sm text-maroon rounded m-0 p-0 border-0 deleteItem" idItem="<?php echo base64_encode($value["id_" . $module->suffix_module]) ?>" table="<?php echo $module->title_module ?>" suffix="<?php echo $module->suffix_module ?>">
+												<button type="button" class="btn btn-sm text-maroon rounded m-0 p-0 border-0 deleteItem" idItem="<?php echo base64_encode($value["id_" . $module->suffix_module]) ?>" table="<?php echo pos_html($module->title_module) ?>" suffix="<?php echo pos_html($module->suffix_module) ?>">
 													<i class="bi bi-trash"></i>
 												</button>
 												<?php require_once "controllers/invoicealert.controller.php"; require_once "controllers/creditnoteui.controller.php"; echo InvoiceAlert::resendButton($module->title_module, $value, $_SESSION["admin"]->rol_admin) . CreditNoteUi::invoiceRowExtras($module->title_module, $value, $_SESSION["admin"]->rol_admin); ?>

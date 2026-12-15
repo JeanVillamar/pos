@@ -148,14 +148,14 @@ class PosController{
 							
 						}
 						
-						$htmlProducts .= '<div class="position-absolute small bg-white p-1 shadow-sm rounded" style="top:4px; right:4px; font-size:10px">'.$value->sku_product.'</div>
+						$htmlProducts .= '<div class="position-absolute small bg-white p-1 shadow-sm rounded" style="top:4px; right:4px; font-size:10px">'.pos_html($value->sku_product).'</div>
 
-						<img src="'.urldecode($value->img_product).'" class="card-img-top px-5 py-3 mx-auto" style="width:200px !important">
+						<img src="'.pos_url(urldecode($value->img_product)).'" class="card-img-top px-5 py-3 mx-auto" style="width:200px !important">
 
 						<div class="card-body">
 							
-							<h6 class="font-weight-bold text-gray samll">'.urldecode($value->title_category).'</h6>
-							<h6 class="card-title pb-2 font-weight-bold">'.urldecode($value->title_product).'</h6>
+							<h6 class="font-weight-bold text-gray samll">'.pos_html(urldecode($value->title_category)).'</h6>
+							<h6 class="card-title pb-2 font-weight-bold">'.pos_html(urldecode($value->title_product)).'</h6>
 
 							<div class="d-flex justify-content-between">';
 
@@ -565,21 +565,21 @@ class PosController{
 				
 								<td>
 									<div>
-										<img src="'.urldecode($product->img_product).'" class="me-auto rounded mt-2 float-start"style="width:60px !important; height:60px !important">
+										<img src="'.pos_url(urldecode($product->img_product)).'" class="me-auto rounded mt-2 float-start"style="width:60px !important; height:60px !important">
 
 										<div class="ms-2 float-start">
 											
-											<span class="badge badge-default backColor rounded" style="font-size:10px">'.urldecode($product->sku_product).'</span>';
+											<span class="badge badge-default backColor rounded" style="font-size:10px">'.pos_html(urldecode($product->sku_product)).'</span>';
 
 											if($product->discount_product > 0){
 
 												$html .= '<span class="badge badge-default bg-red rounded ms-1" style="font-size:10px">'.$product->discount_product.'%</span>
 
-												<h6 class="font-weight-bold  mb-0 text-muted"><strong>'.urldecode($product->title_product).'</strong></h6>
+												<h6 class="font-weight-bold  mb-0 text-muted"><strong>'.pos_html(urldecode($product->title_product)).'</strong></h6>
 												<small>$ '.number_format($price_purchase,2).' <span class="ms-1 text-red" style="font-size:12px"><s>$ '.number_format($product->price_purchase,2).' </s></span></small>';
 
 											}else{
-												$html .= '<h6 class="font-weight-bold  mb-0 text-muted"><strong>'.urldecode($product->title_product).'</strong></h6>
+												$html .= '<h6 class="font-weight-bold  mb-0 text-muted"><strong>'.pos_html(urldecode($product->title_product)).'</strong></h6>
 												<small>$  '.number_format($price_purchase,2). '</small>
 												<INPUT type="text"
 												name="precios[' . $product->sku_product . ']"
