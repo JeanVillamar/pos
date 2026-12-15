@@ -11,6 +11,7 @@ AjaxGuard::enforce(AjaxGuard::page("pos"));
 require_once "../controllers/curl.controller.php";
 require_once "../controllers/template.controller.php";
 require_once "../controllers/pos.helper.php";
+require_once "../controllers/ordertotals.controller.php";
 require_once "../controllers/saledeletion.controller.php";
 date_default_timezone_set('America/Guayaquil'); //importante zona horaria para Guayaquil por las cajas diarias
 
@@ -344,28 +345,15 @@ class PosController{
 
 	public $idOrder;
 	public $idClient;
-	public $subtotalOrder;
-	public $discountOrder;
-	public $taxOrder;
-	public $totalOrder;
-
 	public function updateOrder(){
 
-		$url = "orders?id=".$this->idOrder."&nameId=id_order&token=".$this->token."&table=admins&suffix=admin";
-		$method = "PUT";
-		$fields = array(
-			"id_client_order" => $this->idClient,
-			"subtotal_order" => $this->subtotalOrder,
-			"discount_order" => $this->discountOrder,
-			"tax_order" => $this->taxOrder,
-			"total_order" => $this->totalOrder
-		);
+		// Money is never taken from the browser: totals are rebuilt from the order lines
+		// and the products' authoritative price/discount/tax (see OrderTotals).
+		$totals = OrderTotals::recompute($this->idOrder, $this->token, array(
+			"id_client_order" => $this->idClient
+		));
 
-		$fields = http_build_query($fields);
-
-		$updateOrder = CurlController::request($url,$method,$fields);
-
-		if($updateOrder->status == 200){
+		if($totals !== null){
 
 			echo "ok";
 		
@@ -575,29 +563,42 @@ class PosController{
 
 	public $idSaleUpdate;
 	public $qtySale;
-	public $subtotalSale;
 
 	public function updateSale(){
 
+		// Only the quantity comes from the browser; it must be a positive whole number
+		$qty = pos_valid_qty($this->qtySale);
+
+		if($qty === null){
+
+			echo "error qty";
+			return;
+		}
+
+		$getSale = CurlController::request("sales?linkTo=id_sale&equalTo=".urlencode((string)$this->idSaleUpdate)."&select=id_sale,id_order_sale","GET",array());
+
+		if($getSale->status != 200){
+
+			echo "logout";
+			return;
+		}
+
 		$url = "sales?id=".$this->idSaleUpdate."&nameId=id_sale&token=".$this->token."&table=admins&suffix=admin";
 		$method = "PUT";
-		$fields = array(
-			"qty_sale" => $this->qtySale,
-			"subtotal_sale" => round($this->subtotalSale,2)
-		);
-
-		$fields = http_build_query($fields);
+		$fields = http_build_query(array("qty_sale" => $qty));
 
 		$updateSale = CurlController::request($url,$method,$fields);
 
-		if($updateSale->status == 200){
-
-			echo "ok";
-		
-		}else{
+		if($updateSale->status != 200){
 
 			echo "logout";
+			return;
 		}
+
+		// The line subtotal and the order totals are recomputed server-side
+		$totals = OrderTotals::recompute($getSale->results[0]->id_order_sale, $this->token);
+
+		echo $totals !== null ? "ok" : "error totals";
 
 	}
 
@@ -809,10 +810,6 @@ if(isset($_POST["idOrderUpdate"])){
 	$ajax -> token = AjaxGuard::token();
 	$ajax -> idOrder = $_POST["idOrderUpdate"];
 	$ajax -> idClient = $_POST["idClient"];
-	$ajax -> subtotalOrder = $_POST["subtotalOrder"];
-	$ajax -> discountOrder = $_POST["discountOrder"];
-	$ajax -> taxOrder = $_POST["taxOrder"];
-	$ajax -> totalOrder = $_POST["totalOrder"];
 	$ajax -> updateOrder();
 }
 
@@ -861,7 +858,6 @@ if(isset($_POST["idSaleUpdate"])){
 	$ajax = new PosController();
 	$ajax -> idSaleUpdate = $_POST["idSaleUpdate"];
 	$ajax -> qtySale = $_POST["qtySale"];
-	$ajax -> subtotalSale = $_POST["subtotalSale"];
 	$ajax -> token = AjaxGuard::token();
 	$ajax -> updateSale();
 

@@ -540,7 +540,6 @@ function changeQuantity(key) {
 
   data.append("idSaleUpdate", $(".deleteSale_" + key).attr("idSale"));
   data.append("qtySale", $(".showQuantity_" + key).val());
-  data.append("subtotalSale", pricePurchase);
   data.append("token", localStorage.getItem("tokenAdmin"));
 
   $.ajax({
@@ -852,10 +851,6 @@ function updateOrder() {
     var data = new FormData();
     data.append("idOrderUpdate", idOrder);
     data.append("idClient", idClient);
-    data.append("subtotalOrder", subtotalOrder);
-    data.append("discountOrder", discountOrder);
-    data.append("taxOrder", taxOrder);
-    data.append("totalOrder", totalOrder);
     data.append("token", localStorage.getItem("tokenAdmin"));
 
     $.ajax({

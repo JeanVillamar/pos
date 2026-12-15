@@ -4,6 +4,7 @@ require_once 'apiclient.controller.php';
 require_once 'csrf.controller.php';
 require_once 'secuencialreuse.controller.php';
 require_once 'orderlock.controller.php';
+require_once 'ordertotals.controller.php';
 // en /controllers/OrdenesController.php
 require_once __DIR__ . '/../GeneratePDFfromXML/FacturaXMLParser.php';
 require_once __DIR__ . '/../GeneratePDFfromXML/FacturaPDFGenerator.php';
@@ -77,6 +78,25 @@ class OrdersController
 			$this->outputError("La orden ya fue cobrada.");
 			return;
 		}
+
+		// Never charge or invoice browser-supplied money: rebuild every line subtotal and the
+		// order totals from the products' authoritative data (under the OrderLock), then
+		// reload the order so the invoice XML and the payment use the corrected values.
+		if (OrderTotals::recompute($_POST["idOrderPay"], $_SESSION["admin"]->token_admin) === null) {
+			$this->outputError("No se pudo verificar el total de la orden. Revise los productos e intente de nuevo.");
+			return;
+		}
+
+		$salesResponse = ApiClient::get(
+			"relations?rel=sales,orders&type=sale,order&linkTo=id_order_sale&equalTo=" . $_POST["idOrderPay"] . "&select=*"
+		);
+
+		if ($salesResponse->status !== 200) {
+			$this->outputError("Error al obtener las ventas");
+			return;
+		}
+
+		$salesResults = $salesResponse->results;
 		$countSales = 0;
 		$arrayProducts = [];
 		$totalSales = count($salesResults);
