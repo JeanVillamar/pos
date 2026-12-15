@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/curl.controller.php';
 require_once __DIR__ . '/secret.controller.php';
+require_once __DIR__ . '/pos.helper.php';
 
 class xmlController
 {
@@ -205,14 +206,8 @@ class xmlController
     =============================================*/
     private function calcularItemFactura($item, $producto)
     {
-        $mapaIVA = [
-            'IVA_0' => ['codigoPorcentaje' => '0', 'tarifa' => '0.00'],
-            'IVA_12' => ['codigoPorcentaje' => '2', 'tarifa' => '12.00'],
-            'IVA_15' => ['codigoPorcentaje' => '4', 'tarifa' => '15.00'],
-            'EXENTO DE IVA' => ['codigoPorcentaje' => '7', 'tarifa' => '0.00'],
-            'NO OBJETO DE IMPUESTO' => ['codigoPorcentaje' => '6', 'tarifa' => '0.00']
-        ];
-        $iva = $mapaIVA[$producto['tax_product']] ?? $mapaIVA['IVA_15'];
+        // Shared with the POS totals (pos.helper.php) so both always agree
+        $iva = pos_iva_entry($producto['tax_product']);
 
         if ($producto['discount_product'] > 0) {
             $precioUnitario = ($item['subtotal_sale'] / $item['qty_sale'] * 100) / (100 - $producto['discount_product']);
@@ -227,7 +222,7 @@ class xmlController
             'descuento' => $descuento,
             'codigoPorcentaje' => $iva['codigoPorcentaje'],
             'tarifa' => $iva['tarifa'],
-            'valorImpuesto' => round($item['subtotal_sale'] * ($iva['tarifa'] / 100), 2),
+            'valorImpuesto' => pos_line_tax($item['subtotal_sale'], $iva['tarifa']),
         ];
     }
 
