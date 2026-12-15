@@ -598,7 +598,14 @@ class CreditNoteService
 			$current = self::first(ApiClient::get("credit_notes?linkTo=id_credit_note&equalTo=" . $idNote));
 
 			if ($current === null) {
-				// unknown state: leave it CREANDO, the stale-creation sweep closes it safely
+				// unknown state: leave it CREANDO, the stale-creation sweep closes it safely.
+				// The publication may still have committed, in which case the note is queued and
+				// nothing else would refresh its stock: flag it so the effects sweep does (it is
+				// idempotent, and the reversal pass owns the flag if the sweep closes the note).
+				if (!self::setEffectsPending($idNote, true)) {
+					error_log("credit note " . $idNote . ": publication unconfirmed and the pending-effects flag could not be set; run the stock rebuild if it was published");
+				}
+
 				return self::result(500, false, "No se pudo confirmar la publicación de la nota de crédito; se revisará automáticamente");
 			}
 
