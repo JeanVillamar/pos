@@ -107,7 +107,6 @@ class CreditNoteService
 			return self::result(404, false, "La factura no tiene líneas de venta");
 		}
 
-		$lines = array();
 		$products = array();
 
 		foreach ($salesResponse->results as $sale) {
@@ -117,21 +116,19 @@ class CreditNoteService
 				$products[$idProduct] = self::first(ApiClient::get("products?linkTo=id_product&equalTo=" . $idProduct));
 			}
 
-			$product = $products[$idProduct];
-
-			if ($product === null) {
+			if ($products[$idProduct] === null) {
 				return self::result(500, false, "No se encontró el producto de la línea " . (int)$sale->id_sale);
 			}
+		}
 
-			$lines[(int)$sale->id_sale] = array(
-				"id_sale"     => (int)$sale->id_sale,
-				"id_product"  => $idProduct,
-				"qty"         => (int)$sale->qty_sale,
-				// Same data the invoice XML used: stored line subtotal, product discount and tax
-				"subtotal"    => (float)$sale->subtotal_sale,
-				"discount"    => (float)$product->discount_product,
-				"tax_product" => (string)$product->tax_product,
-			);
+		// Tax code and discount come from the XML the SRI authorized, not from the
+		// product (which may have changed since), so the credit note mirrors the invoice
+		$key = (string)$invoice->access_key_invoice;
+		$xml = preg_match('/^\d{49}$/', $key) ? @file_get_contents(__DIR__ . "/../xml/autorizados/" . $key . ".xml") : false;
+		$lines = $xml === false ? null : CreditNote::linesFromAuthorizedXml($xml, $salesResponse->results);
+
+		if ($lines === null) {
+			return self::result(500, false, "No se pudo leer el XML autorizado de la factura para calcular la nota de crédito");
 		}
 
 		$notes = ApiClient::get("credit_notes?linkTo=id_invoice_credit_note&equalTo=" . $idInvoice);

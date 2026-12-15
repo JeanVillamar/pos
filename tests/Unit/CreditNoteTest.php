@@ -224,4 +224,72 @@ final class CreditNoteTest extends TestCase
         $this->assertSame(403, AjaxGuard::decide($mk('editor'), CreditNote::POLICY));
         $this->assertSame(401, AjaxGuard::decide(null, CreditNote::POLICY));
     }
+
+    public function testPlanRejectsTwoRequestKeysThatNormalizeToTheSameSale(): void
+    {
+        // "10" and "010" are distinct PHP array keys but the same invoice line
+        $plan = CreditNote::plan($this->invoice(), [], ['10' => 1, '010' => 1]);
+
+        $this->assertFalse($plan['ok']);
+        $this->assertSame('duplicate_line', $plan['error']);
+
+        $this->assertTrue(CreditNote::plan($this->invoice(), [], ['10' => 1])['ok']);
+    }
+
+    private function authorized(string $detalles): string
+    {
+        return '<?xml version="1.0" encoding="utf-8"?><autorizacion><estado>AUTORIZADO</estado><comprobante><![CDATA['
+            . '<?xml version="1.0" encoding="UTF-8"?><factura id="comprobante" version="1.1.0"><detalles>'
+            . $detalles . '</detalles></factura>]]></comprobante></autorizacion>';
+    }
+
+    private function detalle(int $qty, string $unit, string $discount, string $subtotal, string $code): string
+    {
+        return '<detalle><cantidad>' . $qty . '</cantidad><precioUnitario>' . $unit . '</precioUnitario><descuento>' . $discount
+            . '</descuento><precioTotalSinImpuesto>' . $subtotal . '</precioTotalSinImpuesto><impuestos><impuesto><codigo>2</codigo>'
+            . '<codigoPorcentaje>' . $code . '</codigoPorcentaje><tarifa>0</tarifa></impuesto></impuestos></detalle>';
+    }
+
+    private function sale(int $id, int $product, int $qty, float $subtotal, float $discount): object
+    {
+        return (object)['id_sale' => $id, 'id_product_sale' => $product, 'qty_sale' => $qty, 'subtotal_sale' => $subtotal, 'discount_sale' => $discount];
+    }
+
+    public function testInvoiceLinesComeFromTheAuthorizedXmlNotFromTheProduct(): void
+    {
+        $xml = $this->authorized(
+            $this->detalle(2, '60.000000', '12.00', '108.00', '4') . $this->detalle(1, '10.000000', '0.00', '10.00', '7')
+        );
+        $sales = [$this->sale(10, 1, 2, 108.00, 10.0), $this->sale(11, 2, 1, 10.00, 0.0)];
+
+        $lines = CreditNote::linesFromAuthorizedXml($xml, $sales);
+
+        $this->assertSame(['id_sale', 'id_product', 'qty', 'subtotal', 'discount', 'tax_product'], array_keys($lines[10]));
+        $this->assertSame(10.0, $lines[10]['discount']);
+        $this->assertSame(4, (int)pos_iva_entry($lines[10]['tax_product'])['codigoPorcentaje']);
+        $this->assertSame('7', pos_iva_entry($lines[11]['tax_product'])['codigoPorcentaje']);
+        $this->assertSame(108.00, $lines[10]['subtotal']);
+    }
+
+    public function testDiscountFallsBackToTheXmlWhenTheSnapshotDisagrees(): void
+    {
+        // snapshot says 0% but the authorized XML discounted 12.00 of 120.00 => 10%
+        $xml = $this->authorized($this->detalle(2, '60.000000', '12.00', '108.00', '4'));
+        $lines = CreditNote::linesFromAuthorizedXml($xml, [$this->sale(10, 1, 2, 108.00, 0.0)]);
+
+        $this->assertSame(10.0, $lines[10]['discount']);
+    }
+
+    public function testMismatchBetweenXmlAndSalesFailsClosed(): void
+    {
+        $xml = $this->authorized($this->detalle(2, '60.000000', '0.00', '120.00', '4'));
+
+        $this->assertNull(CreditNote::linesFromAuthorizedXml($xml, [$this->sale(10, 1, 3, 120.00, 0.0)]));
+        $this->assertNull(CreditNote::linesFromAuthorizedXml($xml, [$this->sale(10, 1, 2, 120.00, 0.0), $this->sale(11, 1, 1, 5.0, 0.0)]));
+        $this->assertNull(CreditNote::linesFromAuthorizedXml('not xml', [$this->sale(10, 1, 2, 120.00, 0.0)]));
+        $this->assertNull(CreditNote::linesFromAuthorizedXml(
+            $this->authorized($this->detalle(2, '60.000000', '0.00', '120.00', '99')),
+            [$this->sale(10, 1, 2, 120.00, 0.0)]
+        ));
+    }
 }

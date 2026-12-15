@@ -82,10 +82,91 @@ class CreditNote
 	}
 
 	/*=============================================
+	Invoice-time lines (tax code and discount exactly as the SRI authorized
+	them) from the authorized invoice XML, matched to the sales rows. The XML
+	builder wrote one <detalle> per sales row in order, so detalles and sales
+	are paired by position and verified by quantity and subtotal. Returns
+	[id_sale => line] in the shape plan() expects, or null (fail closed) when
+	the XML cannot be read or does not match the sales.
+
+	The discount percentage uses the sale snapshot (sales.discount_sale) when
+	it reproduces the authorized <descuento>; otherwise it is derived from the
+	XML amounts. Never the product's current discount or tax.
+	=============================================*/
+	public static function linesFromAuthorizedXml(string $autorizacionXml, array $sales): ?array
+	{
+		$prev = libxml_use_internal_errors(true);
+
+		try {
+			$autorizacion = simplexml_load_string($autorizacionXml);
+			$factura = $autorizacion ? simplexml_load_string((string)$autorizacion->comprobante) : false;
+		} finally {
+			libxml_clear_errors();
+			libxml_use_internal_errors($prev);
+		}
+
+		if (!$factura || $factura->getName() !== "factura" || !isset($factura->detalles->detalle)) {
+			return null;
+		}
+
+		$detalles = array();
+		foreach ($factura->detalles->detalle as $detalle) {
+			$detalles[] = $detalle;
+		}
+
+		$sales = array_values($sales);
+
+		if (count($detalles) !== count($sales) || count($sales) === 0) {
+			return null;
+		}
+
+		$lines = array();
+
+		foreach ($sales as $i => $sale) {
+			$d = $detalles[$i];
+			$qty = (int)$sale->qty_sale;
+			$subtotal = (float)$sale->subtotal_sale;
+
+			if ((int)$d->cantidad !== $qty || abs((float)$d->precioTotalSinImpuesto - $subtotal) > 0.005) {
+				return null;
+			}
+
+			$taxProduct = pos_iva_label_for_code((string)$d->impuestos->impuesto->codigoPorcentaje);
+
+			if ($taxProduct === null) {
+				return null;
+			}
+
+			$xmlDiscount = (float)$d->descuento;
+			$gross = (float)$d->precioUnitario * $qty;
+			$snapshot = (float)($sale->discount_sale ?? 0);
+
+			if ($xmlDiscount <= 0) {
+				$discount = 0.0;
+			} elseif (abs(pos_line_discount($subtotal, $qty, $snapshot) - $xmlDiscount) <= 0.01) {
+				$discount = $snapshot;
+			} else {
+				$discount = $gross > 0 ? round($xmlDiscount / $gross * 100, 2) : 0.0;
+			}
+
+			$lines[(int)$sale->id_sale] = array(
+				"id_sale"     => (int)$sale->id_sale,
+				"id_product"  => (int)$sale->id_product_sale,
+				"qty"         => $qty,
+				"subtotal"    => $subtotal,
+				"discount"    => $discount,
+				"tax_product" => $taxProduct,
+			);
+		}
+
+		return $lines;
+	}
+
+	/*=============================================
 	Plan a credit note: requested = [id_sale => qty].
 	Returns ["ok" => true, "lines" => [...], "totals" => [subtotal, discount, tax, total, groups]]
 	or ["ok" => false, "error" => code, "message" => text].
-	Codes: empty, unknown_line, invalid_qty, over_credit.
+	Codes: empty, unknown_line, duplicate_line, invalid_qty, over_credit.
 	=============================================*/
 	public static function plan(array $invoiceLines, array $priorItems, array $requested): array
 	{
@@ -104,12 +185,22 @@ class CreditNote
 		$lines = array();
 		$taxLines = array();
 
+		$seen = array();
+
 		foreach ($requested as $idSale => $rawQty) {
 			if (!is_int($idSale) && !(is_string($idSale) && ctype_digit($idSale))) {
 				return self::fail("unknown_line", "Línea de factura desconocida.");
 			}
 
 			$idSale = (int)$idSale;
+
+			// "1" and "01" are distinct request keys but the same line: each would
+			// pass the remaining-quantity check on its own and credit it twice
+			if (isset($seen[$idSale])) {
+				return self::fail("duplicate_line", "La línea " . $idSale . " está repetida en la solicitud.");
+			}
+
+			$seen[$idSale] = true;
 
 			if (!isset($invoiceLines[$idSale])) {
 				return self::fail("unknown_line", "La línea " . $idSale . " no pertenece a la factura.");

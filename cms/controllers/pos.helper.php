@@ -66,6 +66,21 @@ function pos_iva_entry($taxProduct): array
 }
 
 /**
+ * products.tax_product label ("IVA_15", "EXENTO DE IVA", ...) for an SRI
+ * codigoPorcentaje, null when the code is not in the VAT table.
+ */
+function pos_iva_label_for_code($codigoPorcentaje): ?string
+{
+	foreach (pos_iva_map() as $label => $entry) {
+		if ($entry['codigoPorcentaje'] === (string)$codigoPorcentaje) {
+			return $label;
+		}
+	}
+
+	return null;
+}
+
+/**
  * VAT percentage (e.g. 15.0) for a products.tax_product label.
  */
 function pos_tax_rate($taxProduct): float
