@@ -283,7 +283,7 @@ $(document).on("change",".changeChatGPT",function(){
 			//sin respuesta (no se guardó el prompt o no se generó texto): conservar el contenido
 			if(matrix_prompt != "" && response.trim() == ""){
 
-				fncToastr("error", "No se pudo generar el contenido. Recarga la página para comprobar si el prompt se guardó");
+				fncToastr("error", "No se pudo generar el contenido y el prompt quizá no se guardó. Inténtalo de nuevo");
 
 				return;
 			}
