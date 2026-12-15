@@ -9,6 +9,7 @@ require_once __DIR__ . '/sridocument.controller.php';
 require_once __DIR__ . '/xml.controller.php';
 require_once __DIR__ . '/documentrecipient.controller.php';
 require_once __DIR__ . '/invoiceretry.controller.php';
+require_once __DIR__ . '/cashrefund.controller.php';
 
 /*=============================================
 Issues electronic credit notes against AUTORIZADO invoices.
@@ -18,10 +19,10 @@ is CREATED (that is when the customer physically hands the goods back and gets
 the money), not when the SRI authorizes it, and they are reversed automatically
 if the SRI definitively rejects the note (NO AUTORIZADO / DEVUELTA for content):
   - stock: derived (purchases - sales + credited notes that still count)
-  - cash:  one row in `bills` (gastos), which the caja closing already subtracts
-           from the day's cash; deleted again on rejection.
-Cash is only refunded for invoices paid in efectivo (the caja only counts
-efectivo orders as income); card/transfer refunds go back by the same channel.
+  - caja:  one row in `bills` (gastos) for EVERY refund, carrying the refund method
+           chosen by the admin (efectivo, tarjeta, transferencia); deleted again on
+           rejection. Only efectivo rows reduce the expected cash of the caja close
+           (see CashRefund); the others are listed in its report.
 
 Everything runs under the per-order OrderLock, the same lock payment uses.
 =============================================*/
@@ -90,6 +91,25 @@ class CreditNoteService
 	public static function refundsCash($paymentMethod): bool
 	{
 		return strtolower(trim((string)$paymentMethod)) === "efectivo";
+	}
+
+	// Every refund is recorded in the caja, so every method needs it open
+	public static function requiresOpenCaja($method): bool
+	{
+		return CashRefund::normalize($method, null) !== null;
+	}
+
+	public static function billFields(string $method, string $creditNoteNumber, string $invoiceNumber, $total, int $idAdmin, int $idOffice): array
+	{
+		return array(
+			"concept_bill"      => self::billConcept($creditNoteNumber, $invoiceNumber),
+			"cost_bill"         => $total,
+			"method_bill"       => $method,
+			"date_bill"         => date("Y-m-d H:i:s"),
+			"id_admin_bill"     => $idAdmin,
+			"id_office_bill"    => $idOffice,
+			"date_created_bill" => date("Y-m-d"),
+		);
 	}
 
 	public static function billConcept(string $creditNoteNumber, string $invoiceNumber): string
@@ -379,7 +399,7 @@ class CreditNoteService
 	/*=============================================
 	Create, sign and queue a credit note. $requested = [id_sale => qty].
 	=============================================*/
-	public static function create($idInvoice, $motive, array $requested, $admin): array
+	public static function create($idInvoice, $motive, array $requested, $admin, $refundMethod = ""): array
 	{
 		$motive = CreditNote::cleanMotive($motive);
 
@@ -391,6 +411,11 @@ class CreditNoteService
 
 		if ($idInvoice === null) {
 			return self::result(400, false, "Factura inválida");
+		}
+
+		// An explicit method must be allowed; an empty one defaults inside createLocked
+		if (trim((string)(is_scalar($refundMethod) ? $refundMethod : "x")) !== "" && CashRefund::normalize($refundMethod, null) === null) {
+			return self::result(400, false, "Método de reembolso inválido (use efectivo, tarjeta o transferencia)");
 		}
 
 		$first = self::first(ApiClient::get("invoices?linkTo=id_invoice&equalTo=" . $idInvoice . "&select=id_order_invoce"));
@@ -406,13 +431,13 @@ class CreditNoteService
 		}
 
 		try {
-			return self::createLocked($idInvoice, $motive, $requested, $admin);
+			return self::createLocked($idInvoice, $motive, $requested, $admin, $refundMethod);
 		} finally {
 			OrderLock::release($lock);
 		}
 	}
 
-	private static function createLocked(int $idInvoice, string $motive, array $requested, $admin): array
+	private static function createLocked(int $idInvoice, string $motive, array $requested, $admin, $refundMethod = ""): array
 	{
 		// State is read only now that the order lock is held
 		$loaded = self::load($idInvoice, $admin);
@@ -436,14 +461,17 @@ class CreditNoteService
 			return self::result(500, false, "La clave de acceso de la factura no es válida");
 		}
 
-		$cashRefund = self::refundsCash($order->method_order);
+		$method = CashRefund::normalize($refundMethod, $order->method_order ?? null);
 
-		if ($cashRefund) {
-			$caja = ApiClient::get("cashs?linkTo=date_created_cash,status_cash,id_office_cash&equalTo=" . date("Y-m-d") . ",1," . (int)$order->id_office_order . "&select=id_cash");
+		if ($method === null) {
+			return self::result(400, false, "Método de reembolso inválido (use efectivo, tarjeta o transferencia)");
+		}
 
-			if ($caja->status !== 200) {
-				return self::result(409, false, "No hay una caja abierta hoy para esta sucursal. Abra la caja antes de emitir la nota de crédito: el reembolso en efectivo se registra como egreso de la caja.");
-			}
+		// Every refund is recorded in the caja, whatever its method
+		$caja = ApiClient::get("cashs?linkTo=date_created_cash,status_cash,id_office_cash&equalTo=" . date("Y-m-d") . ",1," . (int)$order->id_office_order . "&select=id_cash");
+
+		if ($caja->status !== 200) {
+			return self::result(409, false, "No hay una caja abierta hoy para esta sucursal. Abra la caja antes de emitir la nota de crédito: todo reembolso se registra en la caja.");
 		}
 
 		$office = self::first(ApiClient::get("offices?linkTo=id_office&equalTo=" . (int)$order->id_office_order));
@@ -520,6 +548,7 @@ class CreditNoteService
 			"status_credit_note"       => self::CREATING_STATUS,
 			"recipient_email_credit_note" => $recipient,
 			"motive_credit_note"       => $motive,
+			"refund_method_credit_note" => $method,
 			"subtotal_credit_note"     => $plan["totals"]["subtotal"],
 			"tax_credit_note"          => $plan["totals"]["tax"],
 			"total_credit_note"        => $plan["totals"]["total"],
@@ -557,36 +586,27 @@ class CreditNoteService
 			}
 		}
 
-		if ($cashRefund) {
-			$bill = ApiClient::post("bills" . $suffix, array(
-				"concept_bill"      => self::billConcept($numero, $numDocModificado),
-				"cost_bill"         => $plan["totals"]["total"],
-				"date_bill"         => date("Y-m-d H:i:s"),
-				"id_admin_bill"     => (int)($admin->id_admin ?? 0),
-				"id_office_bill"    => (int)$order->id_office_order,
-				"date_created_bill" => date("Y-m-d"),
-			));
+		$bill = ApiClient::post("bills" . $suffix, self::billFields($method, $numero, $numDocModificado, $plan["totals"]["total"], (int)($admin->id_admin ?? 0), (int)$order->id_office_order));
 
-			$idBill = (int)($bill->results->lastId ?? 0);
+		$idBill = (int)($bill->results->lastId ?? 0);
 
-			if (!isset($bill->status) || $bill->status !== 200 || $idBill <= 0) {
-				$undo();
-				return self::result(500, false, "No se pudo registrar el egreso de caja de la nota de crédito");
+		if (!isset($bill->status) || $bill->status !== 200 || $idBill <= 0) {
+			$undo();
+			return self::result(500, false, "No se pudo registrar el reembolso en la caja");
+		}
+
+		$link = ApiClient::put("credit_notes?id=" . $idNote . "&nameId=id_credit_note&token=no&except=id_credit_note", array("id_bill_credit_note" => $idBill));
+
+		if ($link->status !== 200) {
+			$billDeleted = ApiClient::delete("bills?id=" . $idBill . "&nameId=id_bill&token=no&except=id_bill");
+
+			if ($billDeleted->status !== 200) {
+				// The egreso stays without a note pointing at it: leave a trace for the cashier
+				error_log("credit note " . $idNote . ": egreso " . $idBill . " could not be deleted after a failed link; remove it manually from bills");
 			}
 
-			$link = ApiClient::put("credit_notes?id=" . $idNote . "&nameId=id_credit_note&token=no&except=id_credit_note", array("id_bill_credit_note" => $idBill));
-
-			if ($link->status !== 200) {
-				$billDeleted = ApiClient::delete("bills?id=" . $idBill . "&nameId=id_bill&token=no&except=id_bill");
-
-				if ($billDeleted->status !== 200) {
-					// The egreso stays without a note pointing at it: leave a trace for the cashier
-					error_log("credit note " . $idNote . ": egreso " . $idBill . " could not be deleted after a failed link; remove it manually from bills");
-				}
-
-				$undo();
-				return self::result(500, false, "No se pudo vincular el egreso de caja con la nota de crédito");
-			}
+			$undo();
+			return self::result(500, false, "No se pudo vincular el egreso de caja con la nota de crédito");
 		}
 
 		// Items and cash link are complete: only now may the queue see the note
@@ -636,7 +656,7 @@ class CreditNoteService
 			"id"     => $idNote,
 			"number" => $numero,
 			"total"  => $plan["totals"]["total"],
-			"cash"   => $cashRefund,
+			"refund_method" => $method,
 		));
 	}
 
