@@ -66,7 +66,17 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
     En macOS puede usarse un LaunchAgent (`~/Library/LaunchAgents/com.pos.reprocesar-facturas.plist`) con `ProgramArguments` = php + script, `StartInterval` = 300 y `StandardOutPath`/`StandardErrorPath` = `cms/xml/logs/reprocesar.log`. Prueba manual: `php cms/workers/reprocesar_facturas.php --dry-run`, o `--id=<id_invoice>` para forzar una factura.
 18. **Errores que filtran detalles:** `Connection::connect` hace `die($e->getMessage())`; respuestas de la API se muestran en la UI.
 19. **Logs sin rotación** (`cms/xml/logs/` crece sin límite). `mkdir(..., 0777)` en `xml/firmados` y `xml/logs`.
-20. **Dependencias:** `api/` sin `composer.lock` (firebase/php-jwt ^5.4 sin fijar, versión antigua); dos versiones de PHPMailer (6.9.2 y 6.9.3); revisar `isRemoteEnabled` de dompdf. Correr `composer audit`.
+20. **Dependencias:** ✅ `firebase/php-jwt` 7 (con `api/composer.lock`) y `dompdf` 3.1.6, sin avisos de seguridad; `tests/Unit/DependencyVersionsTest.php` falla si un lock vuelve a una versión vulnerable. **Pendiente:** PHPMailer (6.9.2 en `cms/extensions` y 6.9.3 en `cms/mail`) tiene avisos corregidos en la 7.4.0; revisar `isRemoteEnabled` de dompdf.
+
+    `vendor/` no se versiona: tras cada `git pull` hay que instalar lo que fijan los `composer.lock` (usar `install`, no `update`), desde la raíz del proyecto:
+
+    ```bash
+    for d in api cms/extensions cms/mail; do
+      docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/$d":/app composer:2 composer install --no-dev --no-interaction
+    done
+    ```
+
+    Para revisar avisos nuevos: el mismo comando con `composer audit --locked`.
 21. **Edición dinámica guarda texto decodificado** mientras la creación lo guarda codificado (inconsistencia de datos).
 
 ## Funcionalidad pendiente: operación sin internet (offline)

@@ -39,9 +39,12 @@ class SessionTokenTest extends TestCase
 
         $token = PostController::signToken($payload);
 
-        $this->assertNotSame(JWT::encode($payload, self::LEGACY_SECRET, 'HS256'), $token);
-        $this->expectException(\Firebase\JWT\SignatureInvalidException::class);
-        JWT::decode($token, self::LEGACY_SECRET, ['HS256']);
+        // Signed by hand: the library refuses to use a secret this short
+        [$header, $body, $signature] = explode('.', $token);
+        $legacy = JWT::urlsafeB64Encode(hash_hmac('sha256', "$header.$body", self::LEGACY_SECRET, true));
+
+        $this->assertSame(strlen($legacy), strlen($signature));
+        $this->assertNotSame($legacy, $signature);
     }
 
     public function testTokenKeepsPayloadAndStorageFormat(): void
