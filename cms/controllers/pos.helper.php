@@ -99,6 +99,24 @@ function pos_valid_qty($value): ?int
 }
 
 /**
+ * Line discount in money, derived from the discounted line subtotal exactly like
+ * xml.controller.php calcularItemFactura() (shared by orders and credit notes).
+ */
+function pos_line_discount($subtotal, $qty, $discountPercent): float
+{
+	$qty = (float)$qty;
+	$discountPercent = (float)$discountPercent;
+
+	if ($discountPercent <= 0 || $discountPercent >= 100 || $qty <= 0) {
+		return 0.0;
+	}
+
+	$unit = ((float)$subtotal / $qty * 100) / (100 - $discountPercent);
+
+	return round($unit * $qty * ($discountPercent / 100), 2);
+}
+
+/**
  * Pure money calculator. Input lines: [{price, qty, discount (%), taxRate (%)}].
  * Every amount is rounded to cents per line (same rules as xml.controller.php:
  * line subtotal after discount, per-line discount and per-line VAT) and the order
@@ -118,12 +136,7 @@ function pos_calculate_order(array $lines): array
 		$discountPercent = (float)$line['discount'];
 		$subtotal = pos_discounted_subtotal($line['price'], $qty, $discountPercent);
 
-		$discount = 0.0;
-		if ($discountPercent > 0 && $discountPercent < 100 && $qty > 0) {
-			// Same derivation as xml.controller.php calcularItemFactura()
-			$unit = ($subtotal / $qty * 100) / (100 - $discountPercent);
-			$discount = round($unit * $qty * ($discountPercent / 100), 2);
-		}
+		$discount = pos_line_discount($subtotal, $qty, $discountPercent);
 
 		$tax = pos_line_tax($subtotal, $line['taxRate']);
 

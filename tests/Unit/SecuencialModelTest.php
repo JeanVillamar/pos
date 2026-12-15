@@ -75,4 +75,25 @@ class SecuencialModelTest extends TestCase
         );
         $stmt->execute([":o" => self::OFICINA_TEST, ":c" => self::CAJA_TEST + 1, ":io" => self::OFFICE_TEST]);
     }
+
+    /*=============================================
+    Credit notes (codDoc 04) have their own counter per establishment/emission
+    point; invoice numbering must stay untouched.
+    =============================================*/
+    public function testCreditNotesHaveTheirOwnCounter(): void
+    {
+        $inv1 = $this->model->obtenerProximoNumero(self::OFICINA_TEST, self::CAJA_TEST, self::OFFICE_TEST);
+        $inv2 = $this->model->obtenerProximoNumero(self::OFICINA_TEST, self::CAJA_TEST, self::OFFICE_TEST, '01');
+        $nc1 = $this->model->obtenerProximoNumero(self::OFICINA_TEST, self::CAJA_TEST, self::OFFICE_TEST, '04');
+        $nc2 = $this->model->obtenerProximoNumero(self::OFICINA_TEST, self::CAJA_TEST, self::OFFICE_TEST, '04');
+        $inv3 = $this->model->obtenerProximoNumero(self::OFICINA_TEST, self::CAJA_TEST, self::OFFICE_TEST);
+
+        $this->assertSame([1, 2, 3], [$inv1, $inv2, $inv3]);
+        $this->assertSame([1, 2], [$nc1, $nc2]);
+    }
+
+    public function testUnknownDocumentTypeIsRefused(): void
+    {
+        $this->assertFalse($this->model->obtenerProximoNumero(self::OFICINA_TEST, self::CAJA_TEST, self::OFFICE_TEST, '99'));
+    }
 }

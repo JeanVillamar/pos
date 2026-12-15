@@ -14,6 +14,8 @@ SRI codes this relies on (from the SRI technical sheet and the worker logs):
   45 sequential already registered, ...) is a content error: retrying the
   same document can never fix it, so it is not retried automatically.
 =============================================*/
+require_once __DIR__ . '/sridocument.controller.php';
+
 class InvoiceRetry
 {
 	const FINAL_STATUSES = array("AUTORIZADO", "NO AUTORIZADO");
@@ -209,11 +211,14 @@ class InvoiceRetry
 		);
 	}
 
+	/*=============================================
+	Signed XML file of an access key; the name depends on the document type
+	(see SriDocument): invoices keep "firmado_<estab><pto><sec>.xml", credit
+	notes use "firmado_04-<estab><pto><sec>.xml".
+	=============================================*/
 	public static function signedXmlFilename($key): ?string
 	{
-		$p = self::parseAccessKey($key);
-
-		return $p === null ? null : "firmado_" . $p["estab"] . $p["pto"] . $p["secuencial"] . ".xml";
+		return SriDocument::signedFilename($key);
 	}
 
 	/*=============================================
