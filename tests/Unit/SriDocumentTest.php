@@ -81,4 +81,34 @@ final class SriDocumentTest extends TestCase
             SriDocument::translateFields(['status_invoice' => 'AUTORIZADO'], '01')
         );
     }
+
+    public function testDocumentNumberIsEstabPtoSecuencialOfTheKey(): void
+    {
+        $this->assertSame('001-002-000000007', SriDocument::documentNumber($this->key('01')));
+        $this->assertSame('001-002-000000009', SriDocument::documentNumber($this->key('04', '000000009')));
+        $this->assertNull(SriDocument::documentNumber('nope'));
+    }
+
+    public function testOrderColumnOfTheInvoicesTableIsMappedToo(): void
+    {
+        $this->assertSame('id_order_credit_note', SriDocument::column('id_order_invoce', '04'));
+        $this->assertSame('id_order_invoce', SriDocument::column('id_order_invoce', '01'));
+    }
+
+    public function testCreditNoteRowsFlowThroughTheRetryPolicy(): void
+    {
+        $now = strtotime('2026-12-15 12:00:00 UTC');
+        $settings = InvoiceRetry::settings([]);
+        $row = fn(array $o) => SriDocument::normalizeRow($o + [
+            'id_credit_note' => 5, 'id_order_credit_note' => 9, 'access_key_credit_note' => $this->key('04'),
+            'status_credit_note' => 'PENDIENTE', 'attempts_credit_note' => 0, 'last_attempt_credit_note' => null,
+            'last_error_credit_note' => '', 'queued_at_credit_note' => '2026-12-15 11:50:00',
+        ], '04');
+
+        $this->assertSame('due', InvoiceRetry::decide($row([]), $now, $settings));
+        $this->assertSame('final', InvoiceRetry::decide($row(['status_credit_note' => 'AUTORIZADO']), $now, $settings));
+        $this->assertSame('permanent', InvoiceRetry::decide($row(['status_credit_note' => 'DEVUELTA', 'last_error_credit_note' => '35 ARCHIVO NO CUMPLE ESTRUCTURA XML']), $now, $settings));
+        $this->assertSame('authorize', InvoiceRetry::mode($row(['status_credit_note' => 'RECIBIDA'])));
+        $this->assertSame('firmado_04-001002000000007.xml', InvoiceRetry::signedXmlFilename($row([])['access_key_invoice']));
+    }
 }

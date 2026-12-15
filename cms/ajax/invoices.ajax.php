@@ -19,6 +19,7 @@ if(($_SERVER["REQUEST_METHOD"] ?? "") !== "POST"){
 
 require_once "../controllers/curl.controller.php";
 require_once "../controllers/invoiceretry.controller.php";
+require_once "../controllers/reprocessrunner.controller.php";
 
 const RESEND_TIMEOUT_SECONDS = 60;
 
@@ -56,44 +57,14 @@ if(!InvoiceRetry::canResend($row->results[0]->status_invoice)){
 Run the reprocessor and wait for it, killing it past the timeout
 =============================================*/
 
-$worker = realpath(__DIR__ . "/../workers/reprocesar_facturas.php");
-$process = proc_open(
-	array(PHP_BINARY, $worker, "--id=".$idInvoice),
-	array(0 => array("file", "/dev/null", "r"), 1 => array("pipe", "w"), 2 => array("pipe", "w")),
-	$pipes
-);
+$run = ReprocessRunner::run("--id", $idInvoice, RESEND_TIMEOUT_SECONDS);
 
-if(!is_resource($process)){
+if(!$run["started"]){
 
 	respond(500, array("ok" => false, "message" => "No se pudo iniciar el reproceso"));
 }
 
-$deadline = time() + RESEND_TIMEOUT_SECONDS;
-$timedOut = false;
-
-while(true){
-
-	$info = proc_get_status($process);
-
-	if(!$info["running"]){
-
-		break;
-	}
-
-	if(time() >= $deadline){
-
-		proc_terminate($process, 9);
-		$timedOut = true;
-		break;
-	}
-
-	usleep(200000);
-}
-
-$exitCode = $timedOut ? -1 : $info["exitcode"];
-fclose($pipes[1]);
-fclose($pipes[2]);
-proc_close($process);
+$timedOut = $run["timedOut"];
 
 $after = CurlController::request("invoices?linkTo=id_invoice&equalTo=".$idInvoice."&select=".$columns, "GET", array());
 $new = ($after && $after->status == 200 && !empty($after->results)) ? $after->results[0] : $row->results[0];

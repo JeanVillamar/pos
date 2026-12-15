@@ -48,6 +48,11 @@ class SriDocument
 			return $invoiceColumn;
 		}
 
+		if ($invoiceColumn === "id_order_invoce") {
+			// the invoices table spells its order column "id_order_invoce"
+			return "id_order_" . self::META[$type]["suffix"];
+		}
+
 		return preg_replace('/_invoice$/', "_" . self::META[$type]["suffix"], $invoiceColumn);
 	}
 
@@ -115,5 +120,18 @@ class SriDocument
 		}
 
 		return "firmado_" . self::unsignedFilename($type, substr($key, 24, 3), substr($key, 27, 3), substr($key, 30, 9));
+	}
+
+	/*=============================================
+	"estab-pto-secuencial" of the document an access key belongs to
+	(what numDocModificado carries for the modified invoice)
+	=============================================*/
+	public static function documentNumber($key): ?string
+	{
+		if (self::typeOfKey($key) === null) {
+			return null;
+		}
+
+		return substr($key, 24, 3) . "-" . substr($key, 27, 3) . "-" . substr($key, 30, 9);
 	}
 }

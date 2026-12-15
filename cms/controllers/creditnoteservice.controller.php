@@ -1,0 +1,477 @@
+<?php
+
+require_once __DIR__ . '/apiclient.controller.php';
+require_once __DIR__ . '/orderlock.controller.php';
+require_once __DIR__ . '/creditnote.controller.php';
+require_once __DIR__ . '/creditstock.controller.php';
+require_once __DIR__ . '/sriworker.controller.php';
+require_once __DIR__ . '/sridocument.controller.php';
+require_once __DIR__ . '/xml.controller.php';
+
+/*=============================================
+Issues electronic credit notes against AUTORIZADO invoices.
+
+Effects (decision, see PRODUCCION.md): stock and cash move when the credit note
+is CREATED (that is when the customer physically hands the goods back and gets
+the money), not when the SRI authorizes it, and they are reversed automatically
+if the SRI definitively rejects the note (NO AUTORIZADO / DEVUELTA for content):
+  - stock: derived (purchases - sales + credited notes that still count)
+  - cash:  one row in `bills` (gastos), which the caja closing already subtracts
+           from the day's cash; deleted again on rejection.
+Cash is only refunded for invoices paid in efectivo (the caja only counts
+efectivo orders as income); card/transfer refunds go back by the same channel.
+
+Everything runs under the per-order OrderLock, the same lock payment uses.
+=============================================*/
+class CreditNoteService
+{
+	/*=============================================
+	Only cash sales are refunded from the caja
+	=============================================*/
+	public static function refundsCash($paymentMethod): bool
+	{
+		return strtolower(trim((string)$paymentMethod)) === "efectivo";
+	}
+
+	public static function billConcept(string $creditNoteNumber, string $invoiceNumber): string
+	{
+		return "Nota de crédito " . $creditNoteNumber . " (factura " . $invoiceNumber . ")";
+	}
+
+	private static function result(int $status, bool $ok, string $message, array $data = array()): array
+	{
+		return array("status" => $status, "ok" => $ok, "message" => $message, "data" => $data);
+	}
+
+	private static function first($response)
+	{
+		return ($response->status === 200 && !empty($response->results)) ? $response->results[0] : null;
+	}
+
+	/*=============================================
+	Invoice, order, lines and prior credit notes, validated for this admin.
+	Returns ["ok" => true, "ctx" => [...]] or a result() error.
+	=============================================*/
+	public static function load($idInvoice, $admin): array
+	{
+		$idInvoice = pos_valid_id($idInvoice);
+
+		if ($idInvoice === null) {
+			return self::result(400, false, "Factura inválida");
+		}
+
+		$invoice = self::first(ApiClient::get("invoices?linkTo=id_invoice&equalTo=" . $idInvoice));
+
+		if ($invoice === null) {
+			return self::result(404, false, "La factura no existe");
+		}
+
+		if (!CreditNote::invoiceCanBeCredited($invoice->status_invoice)) {
+			return self::result(409, false, "Solo se puede emitir una nota de crédito sobre una factura AUTORIZADA (estado actual: " . $invoice->status_invoice . ")");
+		}
+
+		$order = self::first(ApiClient::get("orders?linkTo=id_order&equalTo=" . (int)$invoice->id_order_invoce));
+
+		if ($order === null) {
+			return self::result(404, false, "No se encontró la orden de la factura");
+		}
+
+		$officeAdmin = (int)($admin->id_office_admin ?? 0);
+
+		if ($officeAdmin <= 0) {
+			return self::result(403, false, "Seleccione una sucursal antes de emitir una nota de crédito");
+		}
+
+		if ((int)$order->id_office_order !== $officeAdmin) {
+			return self::result(403, false, "La factura pertenece a otra sucursal");
+		}
+
+		$salesResponse = ApiClient::get("sales?linkTo=id_order_sale&equalTo=" . (int)$order->id_order);
+
+		if ($salesResponse->status !== 200 || empty($salesResponse->results)) {
+			return self::result(404, false, "La factura no tiene líneas de venta");
+		}
+
+		$lines = array();
+		$products = array();
+
+		foreach ($salesResponse->results as $sale) {
+			$idProduct = (int)$sale->id_product_sale;
+
+			if (!isset($products[$idProduct])) {
+				$products[$idProduct] = self::first(ApiClient::get("products?linkTo=id_product&equalTo=" . $idProduct));
+			}
+
+			$product = $products[$idProduct];
+
+			if ($product === null) {
+				return self::result(500, false, "No se encontró el producto de la línea " . (int)$sale->id_sale);
+			}
+
+			$lines[(int)$sale->id_sale] = array(
+				"id_sale"     => (int)$sale->id_sale,
+				"id_product"  => $idProduct,
+				"qty"         => (int)$sale->qty_sale,
+				// Same data the invoice XML used: stored line subtotal, product discount and tax
+				"subtotal"    => (float)$sale->subtotal_sale,
+				"discount"    => (float)$product->discount_product,
+				"tax_product" => (string)$product->tax_product,
+			);
+		}
+
+		$notes = ApiClient::get("credit_notes?linkTo=id_invoice_credit_note&equalTo=" . $idInvoice);
+		$prior = array();
+
+		if ($notes->status === 200) {
+			foreach ($notes->results as $note) {
+				if (CreditNote::isRejected($note->status_credit_note, $note->last_error_credit_note)) {
+					continue;
+				}
+
+				$items = ApiClient::get("credit_items?linkTo=id_credit_note_credit_item&equalTo=" . (int)$note->id_credit_note);
+
+				if ($items->status === 200) {
+					foreach ($items->results as $item) {
+						$prior[] = array(
+							"id_sale"  => (int)$item->id_sale_credit_item,
+							"qty"      => (int)$item->qty_credit_item,
+							"subtotal" => (float)$item->subtotal_credit_item
+						);
+					}
+				} elseif ($items->status !== 404) {
+					return self::result(500, false, "No se pudieron leer las notas de crédito anteriores");
+				}
+			}
+		} elseif ($notes->status !== 404) {
+			return self::result(500, false, "No se pudieron leer las notas de crédito anteriores");
+		}
+
+		return array("ok" => true, "ctx" => array(
+			"invoice"  => $invoice,
+			"order"    => $order,
+			"sales"    => $salesResponse->results,
+			"products" => $products,
+			"lines"    => $lines,
+			"prior"    => $prior,
+		));
+	}
+
+	/*=============================================
+	Lines of the invoice with what can still be credited (for the modal)
+	=============================================*/
+	public static function describe($idInvoice, $admin): array
+	{
+		$loaded = self::load($idInvoice, $admin);
+
+		if (empty($loaded["ok"])) {
+			return $loaded;
+		}
+
+		$ctx = $loaded["ctx"];
+		$left = CreditNote::creditableQuantities($ctx["lines"], $ctx["prior"]);
+		$lines = array();
+
+		foreach ($ctx["lines"] as $idSale => $line) {
+			$product = $ctx["products"][$line["id_product"]];
+			$lines[] = array(
+				"id_sale"   => $idSale,
+				"sku"       => urldecode((string)$product->sku_product),
+				"title"     => urldecode((string)$product->title_product),
+				"invoiced"  => $line["qty"],
+				"remaining" => $left[$idSale],
+				"unit"      => round(pos_unit_price($line["subtotal"], $line["qty"], $line["discount"]), 2),
+				"discount"  => $line["discount"],
+			);
+		}
+
+		return self::result(200, true, "ok", array(
+			"invoice" => SriDocument::documentNumber($ctx["invoice"]->access_key_invoice),
+			"lines"   => $lines,
+		));
+	}
+
+	/*=============================================
+	Server-side totals of a requested credit (the browser's numbers are never used)
+	=============================================*/
+	public static function preview($idInvoice, array $requested, $admin): array
+	{
+		$loaded = self::load($idInvoice, $admin);
+
+		if (empty($loaded["ok"])) {
+			return $loaded;
+		}
+
+		$plan = CreditNote::plan($loaded["ctx"]["lines"], $loaded["ctx"]["prior"], $requested);
+
+		if (empty($plan["ok"])) {
+			return self::result(422, false, $plan["message"]);
+		}
+
+		return self::result(200, true, "ok", array("totals" => array(
+			"subtotal" => $plan["totals"]["subtotal"],
+			"tax"      => $plan["totals"]["tax"],
+			"total"    => $plan["totals"]["total"],
+		)));
+	}
+
+	/*=============================================
+	Create, sign and queue a credit note. $requested = [id_sale => qty].
+	=============================================*/
+	public static function create($idInvoice, $motive, array $requested, $admin): array
+	{
+		$motive = CreditNote::cleanMotive($motive);
+
+		if ($motive === null) {
+			return self::result(400, false, "El motivo es obligatorio (máximo " . CreditNote::MOTIVE_MAX . " caracteres)");
+		}
+
+		$idInvoice = pos_valid_id($idInvoice);
+
+		if ($idInvoice === null) {
+			return self::result(400, false, "Factura inválida");
+		}
+
+		$first = self::first(ApiClient::get("invoices?linkTo=id_invoice&equalTo=" . $idInvoice . "&select=id_order_invoce"));
+
+		if ($first === null) {
+			return self::result(404, false, "La factura no existe");
+		}
+
+		$lock = OrderLock::acquire((int)$first->id_order_invoce);
+
+		if ($lock === null) {
+			return self::result(423, false, "La orden se está procesando, intente de nuevo");
+		}
+
+		try {
+			return self::createLocked($idInvoice, $motive, $requested, $admin);
+		} finally {
+			OrderLock::release($lock);
+		}
+	}
+
+	private static function createLocked(int $idInvoice, string $motive, array $requested, $admin): array
+	{
+		// State is read only now that the order lock is held
+		$loaded = self::load($idInvoice, $admin);
+
+		if (empty($loaded["ok"])) {
+			return $loaded;
+		}
+
+		$ctx = $loaded["ctx"];
+		$plan = CreditNote::plan($ctx["lines"], $ctx["prior"], $requested);
+
+		if (empty($plan["ok"])) {
+			return self::result(422, false, $plan["message"]);
+		}
+
+		$order = $ctx["order"];
+		$invoice = $ctx["invoice"];
+		$numDocModificado = SriDocument::documentNumber($invoice->access_key_invoice);
+
+		if ($numDocModificado === null) {
+			return self::result(500, false, "La clave de acceso de la factura no es válida");
+		}
+
+		$cashRefund = self::refundsCash($order->method_order);
+
+		if ($cashRefund) {
+			$caja = ApiClient::get("cashs?linkTo=date_created_cash,status_cash,id_office_cash&equalTo=" . date("Y-m-d") . ",1," . (int)$order->id_office_order . "&select=id_cash");
+
+			if ($caja->status !== 200) {
+				return self::result(409, false, "No hay una caja abierta hoy para esta sucursal. Abra la caja antes de emitir la nota de crédito: el reembolso en efectivo se registra como egreso de la caja.");
+			}
+		}
+
+		$office = self::first(ApiClient::get("offices?linkTo=id_office&equalTo=" . (int)$order->id_office_order));
+		$client = ApiClient::get("clients?linkTo=id_client&equalTo=" . (int)$order->id_client_order);
+
+		if ($office === null || $client->status !== 200) {
+			return self::result(500, false, "No se pudo leer la sucursal o el cliente de la factura");
+		}
+
+		$productos = array();
+		foreach ($ctx["lines"] as $idSale => $line) {
+			$product = $ctx["products"][$line["id_product"]];
+			$productos[$idSale] = array("sku" => urldecode((string)$product->sku_product), "title" => urldecode((string)$product->title_product));
+		}
+
+		$estab = (int)$office->id_local_office;
+		$pto = (int)($admin->cash_admin ?? 1);
+
+		// A local failure after this point burns the number (a gap in the credit note
+		// series); nothing is known to the SRI yet, so that is harmless.
+		$secuencial = ApiClient::post("secuencials", array(
+			"oficina_secuencial"  => $estab,
+			"caja_secuencial"     => $pto,
+			"office_secuencial"   => (int)$office->id_office,
+			"doc_type_secuencial" => SriDocument::CREDIT_NOTE
+		));
+
+		if (!isset($secuencial->status) || $secuencial->status !== 200 || !isset($secuencial->results)) {
+			return self::result(500, false, "No se pudo obtener el secuencial de la nota de crédito");
+		}
+
+		$secuencialFormateado = str_pad((string)$secuencial->results, 9, "0", STR_PAD_LEFT);
+
+		try {
+			$xmlController = new xmlController();
+			$generado = $xmlController->generarXMLNotaCredito(array(
+				"office"           => json_decode(json_encode($office), true),
+				"order"            => json_decode(json_encode($order), true),
+				"clientResponse"   => $client,
+				"plan"             => $plan,
+				"motive"           => $motive,
+				"secuencial"       => $secuencialFormateado,
+				"ptoEmi"           => $pto,
+				"numDocModificado" => $numDocModificado,
+				"productos"        => $productos,
+			), __DIR__ . "/../xml/facturas_no_firmadas");
+
+			$archivoFirmado = $xmlController->firmarXML($generado["numeroFactura"], $generado["ruc"]);
+		} catch (Throwable $e) {
+			return self::result(500, false, "Error al generar o firmar la nota de crédito: " . $e->getMessage());
+		}
+
+		$suffix = "?token=" . $admin->token_admin . "&table=admins&suffix=admin";
+		$numero = SriDocument::documentNumber($generado["claveAcceso"]);
+
+		$noteResponse = ApiClient::post("credit_notes" . $suffix, array(
+			"id_invoice_credit_note"   => $idInvoice,
+			"id_order_credit_note"     => (int)$order->id_order,
+			"id_office_credit_note"    => (int)$order->id_office_order,
+			"id_admin_credit_note"     => (int)($admin->id_admin ?? 0),
+			"secuencial_credit_note"   => $numero,
+			"access_key_credit_note"   => $generado["claveAcceso"],
+			"status_credit_note"       => "PENDIENTE",
+			"motive_credit_note"       => $motive,
+			"subtotal_credit_note"     => $plan["totals"]["subtotal"],
+			"tax_credit_note"          => $plan["totals"]["tax"],
+			"total_credit_note"        => $plan["totals"]["total"],
+			"date_created_credit_note" => date("Y-m-d"),
+		));
+
+		$idNote = (int)($noteResponse->results->lastId ?? 0);
+
+		if (!isset($noteResponse->status) || $noteResponse->status !== 200 || $idNote <= 0) {
+			return self::result(500, false, "No se pudo registrar la nota de crédito");
+		}
+
+		// Past this point a failure must undo what was written (nothing reached the SRI yet)
+		$undo = function () use ($idNote) {
+			self::deleteNote($idNote);
+		};
+
+		foreach ($plan["lines"] as $line) {
+			$item = ApiClient::post("credit_items" . $suffix, array(
+				"id_credit_note_credit_item" => $idNote,
+				"id_sale_credit_item"        => $line["id_sale"],
+				"id_product_credit_item"     => $line["id_product"],
+				"qty_credit_item"            => $line["qty"],
+				"price_credit_item"          => $line["price"],
+				"discount_credit_item"       => $line["discount"],
+				"subtotal_credit_item"       => $line["subtotal"],
+				"tax_code_credit_item"       => $line["tax_code"],
+				"tax_credit_item"            => $line["tax"],
+				"date_created_credit_item"   => date("Y-m-d"),
+			));
+
+			if (!isset($item->status) || $item->status !== 200) {
+				$undo();
+				return self::result(500, false, "No se pudieron registrar las líneas de la nota de crédito");
+			}
+		}
+
+		if ($cashRefund) {
+			$bill = ApiClient::post("bills" . $suffix, array(
+				"concept_bill"      => self::billConcept($numero, $numDocModificado),
+				"cost_bill"         => $plan["totals"]["total"],
+				"date_bill"         => date("Y-m-d H:i:s"),
+				"id_admin_bill"     => (int)($admin->id_admin ?? 0),
+				"id_office_bill"    => (int)$order->id_office_order,
+				"date_created_bill" => date("Y-m-d"),
+			));
+
+			$idBill = (int)($bill->results->lastId ?? 0);
+
+			if (!isset($bill->status) || $bill->status !== 200 || $idBill <= 0) {
+				$undo();
+				return self::result(500, false, "No se pudo registrar el egreso de caja de la nota de crédito");
+			}
+
+			$link = ApiClient::put("credit_notes?id=" . $idNote . "&nameId=id_credit_note&token=no&except=id_credit_note", array("id_bill_credit_note" => $idBill));
+
+			if ($link->status !== 200) {
+				ApiClient::delete("bills?id=" . $idBill . "&nameId=id_bill&token=no&except=id_bill");
+				$undo();
+				return self::result(500, false, "No se pudo vincular el egreso de caja con la nota de crédito");
+			}
+		}
+
+		foreach (array_unique(array_column($plan["lines"], "id_product")) as $idProduct) {
+			CreditStock::refresh($idProduct);
+		}
+
+		$emailCliente = (string)($client->results[0]->email_client ?? "");
+		$emailEmisor = (string)($office->email_office ?? "");
+
+		SriWorker::launch($archivoFirmado, $generado["claveAcceso"], $emailCliente, $emailEmisor);
+
+		return self::result(200, true, "Nota de crédito " . $numero . " firmada. La autorización del SRI y el envío al cliente se completan en segundo plano.", array(
+			"id"     => $idNote,
+			"number" => $numero,
+			"total"  => $plan["totals"]["total"],
+			"cash"   => $cashRefund,
+		));
+	}
+
+	private static function deleteNote(int $idNote): void
+	{
+		$items = ApiClient::get("credit_items?linkTo=id_credit_note_credit_item&equalTo=" . $idNote . "&select=id_credit_item");
+
+		if ($items->status === 200) {
+			foreach ($items->results as $item) {
+				ApiClient::delete("credit_items?id=" . (int)$item->id_credit_item . "&nameId=id_credit_item&token=no&except=id_credit_item");
+			}
+		}
+
+		ApiClient::delete("credit_notes?id=" . $idNote . "&nameId=id_credit_note&token=no&except=id_credit_note");
+	}
+
+	/*=============================================
+	Undo stock and cash of a credit note the SRI definitively rejected.
+	Idempotent (the bill link is cleared once the egreso is deleted); works
+	without a session, so the SRI worker can call it.
+	=============================================*/
+	public static function reverseEffects($accessKey): bool
+	{
+		$note = self::first(ApiClient::get("credit_notes?linkTo=access_key_credit_note&equalTo=" . urlencode((string)$accessKey)));
+
+		if ($note === null) {
+			return false;
+		}
+
+		$ok = true;
+
+		if ((int)$note->id_bill_credit_note > 0) {
+			$delete = ApiClient::delete("bills?id=" . (int)$note->id_bill_credit_note . "&nameId=id_bill&token=no&except=id_bill");
+
+			if ($delete->status === 200 || $delete->status === 404) {
+				ApiClient::put("credit_notes?id=" . (int)$note->id_credit_note . "&nameId=id_credit_note&token=no&except=id_credit_note", array("id_bill_credit_note" => 0));
+			} else {
+				$ok = false;
+			}
+		}
+
+		$items = ApiClient::get("credit_items?linkTo=id_credit_note_credit_item&equalTo=" . (int)$note->id_credit_note . "&select=id_product_credit_item");
+
+		if ($items->status === 200) {
+			foreach (array_unique(array_column($items->results, "id_product_credit_item")) as $idProduct) {
+				$ok = CreditStock::refresh($idProduct) && $ok;
+			}
+		}
+
+		return $ok;
+	}
+}

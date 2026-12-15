@@ -1,9 +1,9 @@
 <?php
 
 /*=============================================
-Reprocesador de facturas electrónicas atascadas (cola de reintentos del SRI)
+Reprocesador de comprobantes electrónicos atascados (cola de reintentos del SRI)
 
-Reintenta las facturas que no llegaron a AUTORIZADO (PENDIENTE, ERROR,
+Reintenta las facturas y notas de crédito que no llegaron a AUTORIZADO (PENDIENTE, ERROR,
 RECIBIDA, EN PROCESO y algunas DEVUELTA) con backoff exponencial:
   - NO AUTORIZADO y AUTORIZADO nunca se tocan.
   - DEVUELTA solo si el SRI no respondió o la clave ya estaba registrada;
@@ -19,6 +19,7 @@ Uso:
   php reprocesar_facturas.php              # una pasada (pensado para cron)
   php reprocesar_facturas.php --dry-run    # solo muestra qué haría
   php reprocesar_facturas.php --id=42      # reintento manual de una factura (ignora backoff)
+  php reprocesar_facturas.php --nc=7       # reintento manual de una nota de crédito (ignora backoff)
 
 Una sola instancia a la vez (flock global); una segunda sale de inmediato.
 =============================================*/
@@ -36,15 +37,18 @@ function salida($mensaje)
 	echo "[" . date("Y-m-d H:i:s") . "] " . $mensaje . PHP_EOL;
 }
 
-$opciones = getopt("", array("dry-run", "id:"));
+$opciones = getopt("", array("dry-run", "id:", "nc:"));
 $dryRun   = isset($opciones["dry-run"]);
-$idManual = isset($opciones["id"]) ? (int)$opciones["id"] : null;
+
+// A manual run targets one document: an invoice (--id) or a credit note (--nc)
+$manualTipo = isset($opciones["nc"]) ? SriDocument::CREDIT_NOTE : SriDocument::INVOICE;
+$manual     = isset($opciones["nc"]) ? (int)$opciones["nc"] : (isset($opciones["id"]) ? (int)$opciones["id"] : null);
 
 /*=============================================
-Single instance: a manual --id run only competes per key
+Single instance: a manual run only competes per key
 =============================================*/
 $lockGlobal = null;
-if ($idManual === null) {
+if ($manual === null) {
 	$lockGlobal = fopen(facturaRutaLogs() . "/reprocesar.lock", "c");
 	if (!$lockGlobal || !flock($lockGlobal, LOCK_EX | LOCK_NB)) {
 		salida("Ya hay un reprocesador en ejecución, se sale.");
@@ -56,64 +60,85 @@ $config = file_exists(__DIR__ . "/../config/facturacion.config.php") ? require _
 $politica = InvoiceRetry::settings($config);
 $ahora = time();
 
-$columnas = "id_invoice,id_order_invoce,access_key_invoice,status_invoice,attempts_invoice,last_attempt_invoice,last_error_invoice,queued_at_invoice";
-
-if ($idManual !== null) {
-	$r = CurlController::request("invoices?linkTo=id_invoice&equalTo=" . $idManual . "&select=" . $columnas, "GET", array());
-} else {
-	$r = CurlController::request("invoices?orderBy=id_invoice&orderMode=DESC&startAt=0&endAt=500&select=" . $columnas, "GET", array());
-}
-
-if (!$r || $r->status != 200 || empty($r->results)) {
-	salida($idManual !== null ? "No existe la factura " . $idManual . "." : "Sin facturas para revisar.");
-	exit($idManual !== null ? 1 : 0);
-}
+// Columns read per document, written with the invoices names and translated to each table
+$columnasBase = array("id_invoice", "id_order_invoce", "access_key_invoice", "status_invoice", "attempts_invoice", "last_attempt_invoice", "last_error_invoice", "queued_at_invoice");
 
 $resumen = array("due" => 0, "wait" => 0, "final" => 0, "permanent" => 0, "expired" => 0);
 $ultimoExit = 0;
+$encontrado = false;
 
-foreach (array_reverse($r->results) as $fila) {
+foreach ($manual !== null ? array($manualTipo) : array(SriDocument::INVOICE, SriDocument::CREDIT_NOTE) as $tipo) {
 
-	$fila = (array)$fila;
-	$clave = (string)$fila["access_key_invoice"];
-	$decision = InvoiceRetry::decide($fila, $ahora, $politica, $idManual !== null);
-	$resumen[$decision]++;
+	$meta = SriDocument::meta($tipo);
+	$columnas = implode(",", array_map(fn($c) => SriDocument::column($c, $tipo), $columnasBase));
+	$idColumna = $meta["id"];
 
-	if ($decision != "due") {
-		if ($idManual !== null) {
-			salida("Factura " . $fila["id_invoice"] . " (" . $fila["status_invoice"] . "): no se reintenta (" . $decision . ").");
+	if ($manual !== null) {
+		$r = CurlController::request($meta["table"] . "?linkTo=" . $idColumna . "&equalTo=" . $manual . "&select=" . $columnas, "GET", array());
+	} else {
+		$r = CurlController::request($meta["table"] . "?orderBy=" . $idColumna . "&orderMode=DESC&startAt=0&endAt=500&select=" . $columnas, "GET", array());
+	}
+
+	if (!$r || $r->status != 200 || empty($r->results)) {
+		continue;
+	}
+
+	$encontrado = true;
+
+	foreach (array_reverse($r->results) as $fila) {
+
+		$fila = SriDocument::normalizeRow((array)$fila, $tipo);
+		$clave = (string)$fila["access_key_invoice"];
+		$decision = InvoiceRetry::decide($fila, $ahora, $politica, $manual !== null);
+		$resumen[$decision]++;
+		$etiqueta = $meta["label"] . " " . $fila["id_invoice"];
+
+		if ($decision != "due") {
+			if ($manual !== null) {
+				salida($etiqueta . " (" . $fila["status_invoice"] . "): no se reintenta (" . $decision . ").");
+				$ultimoExit = 1;
+			}
+			continue;
+		}
+
+		$archivo = InvoiceRetry::signedXmlFilename($clave);
+		$rutaFirmado = $archivo ? facturaRutaCms() . "/xml/firmados/" . $archivo : null;
+
+		if (!$rutaFirmado || !is_file($rutaFirmado)) {
+			salida($etiqueta . ": no se encontró el XML firmado (" . ($archivo ?: "clave inválida") . ").");
+			facturaActualizar($clave, array("last_error_invoice" => "No se encontró el XML firmado " . $archivo));
+			$ultimoExit = 1;
+			continue;
+		}
+
+		$modo = InvoiceRetry::mode($fila);
+
+		if ($dryRun) {
+			salida("[dry-run] " . $etiqueta . " (" . $fila["status_invoice"] . ", intentos " . (int)$fila["attempts_invoice"] . ") -> " . $modo);
+			continue;
+		}
+
+		list($emailCliente, $emailEmisor) = facturaCorreos($fila["id_order_invoce"]);
+
+		salida($etiqueta . " (" . $fila["status_invoice"] . ", intentos " . (int)$fila["attempts_invoice"] . ") -> " . $modo);
+		$codigo = facturaProcesar($rutaFirmado, $clave, $emailCliente, $emailEmisor, $modo);
+		salida("  resultado: " . $codigo . ($codigo === FACTURA_OK ? " (AUTORIZADO)" : ""));
+
+		if ($codigo !== FACTURA_OK) {
 			$ultimoExit = 1;
 		}
-		continue;
-	}
-
-	$archivo = InvoiceRetry::signedXmlFilename($clave);
-	$rutaFirmado = $archivo ? facturaRutaCms() . "/xml/firmados/" . $archivo : null;
-
-	if (!$rutaFirmado || !is_file($rutaFirmado)) {
-		salida("Factura " . $fila["id_invoice"] . ": no se encontró el XML firmado (" . ($archivo ?: "clave inválida") . ").");
-		facturaActualizar($clave, array("last_error_invoice" => "No se encontró el XML firmado " . $archivo));
-		$ultimoExit = 1;
-		continue;
-	}
-
-	$modo = InvoiceRetry::mode($fila);
-
-	if ($dryRun) {
-		salida("[dry-run] Factura " . $fila["id_invoice"] . " (" . $fila["status_invoice"] . ", intentos " . (int)$fila["attempts_invoice"] . ") -> " . $modo);
-		continue;
-	}
-
-	list($emailCliente, $emailEmisor) = facturaCorreos($fila["id_order_invoce"]);
-
-	salida("Factura " . $fila["id_invoice"] . " (" . $fila["status_invoice"] . ", intentos " . (int)$fila["attempts_invoice"] . ") -> " . $modo);
-	$codigo = facturaProcesar($rutaFirmado, $clave, $emailCliente, $emailEmisor, $modo);
-	salida("  resultado: " . $codigo . ($codigo === FACTURA_OK ? " (AUTORIZADO)" : ""));
-
-	if ($codigo !== FACTURA_OK) {
-		$ultimoExit = 1;
 	}
 }
 
+if ($manual !== null && !$encontrado) {
+	salida("No existe el comprobante " . $manual . ".");
+	exit(1);
+}
+
+if ($manual === null && !$encontrado) {
+	salida("Sin comprobantes para revisar.");
+	exit(0);
+}
+
 salida("Resumen: " . json_encode($resumen));
-exit($idManual !== null ? $ultimoExit : 0);
+exit($manual !== null ? $ultimoExit : 0);

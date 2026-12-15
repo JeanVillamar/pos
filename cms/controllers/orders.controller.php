@@ -5,6 +5,7 @@ require_once 'csrf.controller.php';
 require_once 'secuencialreuse.controller.php';
 require_once 'orderlock.controller.php';
 require_once 'ordertotals.controller.php';
+require_once 'sriworker.controller.php';
 // en /controllers/OrdenesController.php
 require_once __DIR__ . '/../GeneratePDFfromXML/FacturaXMLParser.php';
 require_once __DIR__ . '/../GeneratePDFfromXML/FacturaPDFGenerator.php';
@@ -338,18 +339,7 @@ class OrdersController
 	=============================================*/
 	private function lanzarWorkerFactura($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor)
 	{
-		$worker = realpath(__DIR__ . '/../workers/procesar_factura.php');
-
-		$args = ' --firmado=' . escapeshellarg($rutaFirmado)
-			. ' --clave=' . escapeshellarg($claveAcceso)
-			. ' --email-cliente=' . escapeshellarg($emailCliente)
-			. ' --email-emisor=' . escapeshellarg($emailEmisor);
-
-		if (PHP_OS_FAMILY === 'Windows') {
-			pclose(popen('start /B "" ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($worker) . $args, 'r'));
-		} else {
-			exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($worker) . $args . ' > /dev/null 2>&1 &');
-		}
+		SriWorker::launch($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor);
 	}
 
 	// Función para mostrar errores de forma consistente

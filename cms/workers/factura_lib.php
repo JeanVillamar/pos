@@ -1,7 +1,8 @@
 <?php
 
 /*=============================================
-Shared steps of the electronic-invoice pipeline, used by:
+Shared steps of the electronic-document pipeline (invoices codDoc 01 and
+credit notes codDoc 04; the type is read from the access key), used by:
   - cms/workers/procesar_factura.php   (launched right after signing)
   - cms/workers/reprocesar_facturas.php (retries stuck invoices)
 
@@ -15,6 +16,7 @@ $rutaCmsLib = realpath(__DIR__ . "/..");
 require_once $rutaCmsLib . "/controllers/curl.controller.php";
 require_once $rutaCmsLib . "/controllers/sri.controller.php";
 require_once $rutaCmsLib . "/controllers/invoiceretry.controller.php";
+require_once $rutaCmsLib . "/controllers/sridocument.controller.php";
 require_once $rutaCmsLib . "/GeneratePDFfromXML/facturapdf.php";
 
 // Exit codes shared by both CLIs
@@ -48,27 +50,37 @@ function facturaLog($claveAcceso, $mensaje)
 }
 
 /*=============================================
-Update the invoices row (through the API, no session)
+Update the document row (invoices or credit_notes, by access key) through the
+API, no session. $campos use the invoices column names (status_invoice, ...);
+they are translated to the table of the document type.
 =============================================*/
 function facturaActualizar($claveAcceso, $campos)
 {
-	$url = "invoices?id=" . urlencode($claveAcceso) . "&nameId=access_key_invoice&token=no&except=id_invoice";
+	$tipo = SriDocument::typeOfKey($claveAcceso) ?? SriDocument::INVOICE;
+	$meta = SriDocument::meta($tipo);
+	$campos = SriDocument::translateFields($campos, $tipo);
+
+	$url = $meta["table"] . "?id=" . urlencode($claveAcceso) . "&nameId=" . SriDocument::column("access_key_invoice", $tipo) . "&token=no&except=" . $meta["id"];
 	$respuesta = CurlController::request($url, "PUT", http_build_query($campos));
 
 	if (!$respuesta || $respuesta->status != 200) {
-		facturaLog($claveAcceso, "ADVERTENCIA: no se pudo actualizar la tabla invoices (" . json_encode($campos) . ")");
+		facturaLog($claveAcceso, "ADVERTENCIA: no se pudo actualizar la tabla " . $meta["table"] . " (" . json_encode($campos) . ")");
 		return false;
 	}
 	return true;
 }
 
 /*=============================================
-The invoices row of an access key, as array (null if missing)
+The document row of an access key, as array with the invoices column
+names (null if missing)
 =============================================*/
 function facturaRegistro($claveAcceso)
 {
+	$tipo = SriDocument::typeOfKey($claveAcceso) ?? SriDocument::INVOICE;
+	$meta = SriDocument::meta($tipo);
+
 	$respuesta = CurlController::request(
-		"invoices?linkTo=access_key_invoice&equalTo=" . urlencode($claveAcceso),
+		$meta["table"] . "?linkTo=" . SriDocument::column("access_key_invoice", $tipo) . "&equalTo=" . urlencode($claveAcceso),
 		"GET",
 		array()
 	);
@@ -76,7 +88,23 @@ function facturaRegistro($claveAcceso)
 	if (!$respuesta || $respuesta->status != 200 || empty($respuesta->results)) {
 		return null;
 	}
-	return (array)$respuesta->results[0];
+	return SriDocument::normalizeRow((array)$respuesta->results[0], $tipo);
+}
+
+/*=============================================
+The SRI definitively refused the document: a credit note gives its stock and
+cash back (see CreditNoteService::reverseEffects)
+=============================================*/
+function facturaRechazada($claveAcceso)
+{
+	if (SriDocument::typeOfKey($claveAcceso) !== SriDocument::CREDIT_NOTE) {
+		return;
+	}
+
+	require_once facturaRutaCms() . "/controllers/creditnoteservice.controller.php";
+
+	$ok = CreditNoteService::reverseEffects($claveAcceso);
+	facturaLog($claveAcceso, $ok ? "Nota de crédito rechazada: se revirtieron el stock y el egreso de caja." : "ADVERTENCIA: no se pudo revertir por completo el stock/egreso de la nota de crédito rechazada.");
 }
 
 /*=============================================
@@ -196,6 +224,12 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 
 					$error = count($recepcion["mensajes"]) ? implode("\n", $recepcion["mensajes"]) : (string)$recepcion["estado"];
 					facturaActualizar($claveAcceso, array("status_invoice" => "DEVUELTA", "last_error_invoice" => $error));
+
+					// A content rejection is final (it is never retried): undo the side effects.
+					// "No answer" (transient) stays in flight and is retried.
+					if (InvoiceRetry::classifyMessages($recepcion["estado"], $recepcion["mensajes"]) === "permanent") {
+						facturaRechazada($claveAcceso);
+					}
 					facturaLog($claveAcceso, "Proceso terminado: comprobante DEVUELTO por el SRI.");
 					return FACTURA_DEVUELTA;
 				}
@@ -220,6 +254,10 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 				"last_error_invoice" => implode("\n", array_merge(array($autorizacion["estado"]), $autorizacion["mensajes"]))
 			));
 			facturaLog($claveAcceso, "Proceso terminado: comprobante no autorizado.");
+
+			if (InvoiceRetry::normalizeStatus($autorizacion["estado"]) === "NO AUTORIZADO") {
+				facturaRechazada($claveAcceso);
+			}
 			return FACTURA_NO_AUTORIZ;
 		}
 
