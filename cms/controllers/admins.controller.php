@@ -21,6 +21,7 @@ class AdminsController{
 
 		<script>
 
+			fncSweetAlert("close", "", "");
 			fncMatPreloader("off");
 			fncFormatInputs();
 
