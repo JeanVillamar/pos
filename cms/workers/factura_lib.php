@@ -145,7 +145,20 @@ function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $ema
 	$rutaAutorizado = $sri->guardarXmlAutorizado($autorizacion, $rutaCms . "/xml/autorizados", $claveAcceso);
 	facturaLog($claveAcceso, "XML autorizado guardado en: " . $rutaAutorizado);
 
-	$parser = generarPdfDesdeXml($rutaAutorizado, true);
+	$esNotaCredito = SriDocument::typeOfKey($claveAcceso) === SriDocument::CREDIT_NOTE;
+
+	if ($esNotaCredito) {
+		// The invoice RIDE generator (submodule) only reads <factura>
+		require_once $rutaCms . "/controllers/creditnotepdf.controller.php";
+		$parser = CreditNotePdf::generate(
+			$rutaAutorizado,
+			$rutaCms . "/xml/PDF/" . $claveAcceso . ".pdf",
+			obtenerLogoInformationParaPdf(substr($claveAcceso, 10, 13))
+		);
+	} else {
+		$parser = generarPdfDesdeXml($rutaAutorizado, true);
+	}
+
 	$rutaPDF = $rutaCms . "/xml/PDF/" . $parser->claveAcceso . ".pdf";
 	facturaLog($claveAcceso, "PDF generado en: " . $rutaPDF);
 
@@ -165,7 +178,12 @@ function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $ema
 
 	if ($emailCliente && filter_var($emailCliente, FILTER_VALIDATE_EMAIL)) {
 		try {
-			enviarcorreo($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "");
+			if ($esNotaCredito) {
+				require_once $rutaCms . "/mail/notacredito.mail.php";
+				enviarcorreoNotaCredito($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "");
+			} else {
+				enviarcorreo($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "");
+			}
 			facturaLog($claveAcceso, "Correo enviado a: " . $emailCliente);
 		} catch (Throwable $e) {
 			facturaLog($claveAcceso, "ADVERTENCIA: falló el envío de correo: " . $e->getMessage());

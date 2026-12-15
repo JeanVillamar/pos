@@ -1,7 +1,7 @@
 <?php
 
 /*=============================================
-Authenticated download of an invoice PDF.
+Authenticated download of an invoice or credit note PDF.
 Reached from router.php (php -S) or cms/.htaccess (Apache) for
 exactly /xml/PDF/<49 digits>.pdf; the key is validated again here.
 =============================================*/
@@ -20,7 +20,7 @@ if(!preg_match('/^[0-9]{49}$/', $key)){
 	exit;
 }
 
-$status = HttpGuard::invoicePdfDecision($_SESSION["admin"] ?? null);
+$status = HttpGuard::documentPdfDecision($_SESSION["admin"] ?? null, $key);
 
 if($status != 200){
 	http_response_code($status);

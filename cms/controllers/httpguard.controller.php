@@ -8,6 +8,7 @@ Used by router.php (php -S); cms/.htaccess mirrors these rules for Apache.
 =============================================*/
 
 require_once __DIR__ . "/ajaxguard.controller.php";
+require_once __DIR__ . "/sridocument.controller.php";
 
 class HttpGuard{
 
@@ -55,6 +56,21 @@ class HttpGuard{
 		}
 
 		return 403;
+	}
+
+	/*=============================================
+	Same as invoicePdfDecision for any document PDF; credit note RIDEs
+	(access key codDoc 04) are limited to superadmin/admin, like issuing them.
+	=============================================*/
+
+	static public function documentPdfDecision($admin, $key){
+
+		if(SriDocument::typeOfKey($key) === SriDocument::CREDIT_NOTE){
+
+			return AjaxGuard::decide($admin, AjaxGuard::BUILDER);
+		}
+
+		return self::invoicePdfDecision($admin);
 	}
 
 	static public function denied($uri){
