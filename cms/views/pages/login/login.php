@@ -24,7 +24,7 @@ if(isset($_GET["scode"])){
 
 
 <div class="container-fluid backgroundImage" <?php if (!empty($admin->back_admin)): ?>
-	style="background-image: url(<?php echo $admin->back_admin ?>)"
+	style="background-image: url('<?php echo pos_url($admin->back_admin) ?>')"
 <?php else: ?>
 	style="background-color:  #f0f0f5 !important"
 <?php endif ?>>
@@ -38,7 +38,7 @@ if(isset($_GET["scode"])){
 				<?php echo CsrfController::field() ?>
 
 				<h3 class="pt-3 text-center">
-					<?php echo $admin->symbol_admin ?> <?php echo $admin->title_admin ?>
+					<?php echo $admin->symbol_admin ?> <?php echo pos_html($admin->title_admin) ?>
 				</h3>
 
 				<hr>

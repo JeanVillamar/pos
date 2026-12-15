@@ -172,9 +172,9 @@ if(!empty($data) && $routesArray[0] == "caja"){
 	type="number" 
 	step="any"
 	class="form-control rounded"
-	id="<?php echo $module->columns[$i]->title_column ?>"
-	name="<?php echo $module->columns[$i]->title_column ?>"
-	value="<?php if (!empty($data)): ?><?php echo urldecode($data[$module->columns[$i]->title_column]) ?><?php endif ?>"
+	id="<?php echo pos_html($module->columns[$i]->title_column) ?>"
+	name="<?php echo pos_html($module->columns[$i]->title_column) ?>"
+	value="<?php if (!empty($data)): ?><?php echo pos_html(urldecode($data[$module->columns[$i]->title_column])) ?><?php endif ?>"
 	<?php echo $readonly ?>>
 
 	<?php echo $refundReport ?>

@@ -26,17 +26,17 @@
 
 					<?php if (isset($_GET["offices"])): ?>
 
-						<a href="#myOffices" data-bs-toggle="modal" class="badge badge-default backColor small rounded py-2 px-3"><?php echo urldecode(explode("_",$_GET["offices"])[1]) ?></a>
+						<a href="#myOffices" data-bs-toggle="modal" class="badge badge-default backColor small rounded py-2 px-3"><?php echo pos_html(urldecode(explode("_",$_GET["offices"])[1])) ?></a>
 
 					<?php else: ?>
 
-						<a href="#myOffices" data-bs-toggle="modal" class="badge badge-default backColor small rounded py-2 px-3"><?php echo urldecode($_SESSION["admin"]->title_office) ?></a>
+						<a href="#myOffices" data-bs-toggle="modal" class="badge badge-default backColor small rounded py-2 px-3"><?php echo pos_html(urldecode($_SESSION["admin"]->title_office)) ?></a>
 
 					<?php endif ?>
 
 				<?php else: ?>
 
-					<span class="badge badge-default backColor small rounded py-2 px-3"><?php echo urldecode($_SESSION["admin"]->title_office) ?></span>
+					<span class="badge badge-default backColor small rounded py-2 px-3"><?php echo pos_html(urldecode($_SESSION["admin"]->title_office)) ?></span>
 
 				<?php endif ?>
 
@@ -44,7 +44,7 @@
 
 				<?php if (isset($_GET["offices"])): ?>
 
-					<a href="#myOffices" data-bs-toggle="modal" class="badge badge-default backColor small rounded py-2 px-3"><?php echo urldecode(explode("_",$_GET["offices"])[1]) ?></a>
+					<a href="#myOffices" data-bs-toggle="modal" class="badge badge-default backColor small rounded py-2 px-3"><?php echo pos_html(urldecode(explode("_",$_GET["offices"])[1])) ?></a>
 
 				<?php else: ?>
 
@@ -57,7 +57,7 @@
 
 			<a href="#myProfile" class="ms-2" data-bs-toggle="modal" style="color:inherit;">
 				<i class="bi bi-person-circle"></i>
-				<?php echo urldecode($_SESSION["admin"]->name_admin) ?>
+				<?php echo pos_html(urldecode($_SESSION["admin"]->name_admin)) ?>
 			</a>
 
 		</div>

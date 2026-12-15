@@ -46,11 +46,11 @@ $block2 = count($module->columns) - $block1;
 
 		<div class="card rounded">
 
-			<input type="hidden" name="module" value='<?php echo json_encode($module) ?>'>
+			<input type="hidden" name="module" value="<?php echo pos_json_attr($module) ?>">
 
 			<?php if (!empty($data) && empty($routesArray[3])): ?>
 			
-				<input type="hidden" name="idItem" value="<?php echo $routesArray[2] ?>">	
+				<input type="hidden" name="idItem" value="<?php echo pos_html($routesArray[2]) ?>">	
 							
 			<?php endif ?>
 
@@ -63,7 +63,7 @@ $block2 = count($module->columns) - $block1;
 				<div class="d-flex justify-content-between">
 
 					<div>
-						<a href="/<?php echo $module->url_page ?>" class="btn btn-default border btn-sm rounded px-3 py-2">Regresar</a>
+						<a href="/<?php echo pos_html($module->url_page) ?>" class="btn btn-default border btn-sm rounded px-3 py-2">Regresar</a>
 					</div>
 
 					<div>
@@ -129,7 +129,7 @@ $block2 = count($module->columns) - $block1;
 				<div class="d-flex justify-content-between">
 
 					<div>
-						<a href="/<?php echo $module->url_page ?>" class="btn btn-default border btn-sm rounded px-3 py-2">Regresar</a>
+						<a href="/<?php echo pos_html($module->url_page) ?>" class="btn btn-default border btn-sm rounded px-3 py-2">Regresar</a>
 					</div>
 
 					<div>

@@ -16,9 +16,9 @@
 							<div class="form-floating mb-3">
 								<input 
 								type="text"
-								class="form-control rounded propertyObject <?php echo $module->columns[$i]->title_column ?>"
-								onchange="changeItemObject('<?php echo $module->columns[$i]->title_column ?>')"
-								value="<?php echo $key ?>"
+								class="form-control rounded propertyObject <?php echo pos_html($module->columns[$i]->title_column) ?>"
+								onchange="changeItemObject('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
+								value="<?php echo pos_html($key) ?>"
 								>
 
 								<label>Propiedad</label>
@@ -33,14 +33,14 @@
 								
 								<input 
 								type="text"
-								class="form-control rounded position-relative valueObject <?php echo $module->columns[$i]->title_column ?>"
-								onchange="changeItemObject('<?php echo $module->columns[$i]->title_column ?>')"
+								class="form-control rounded position-relative valueObject <?php echo pos_html($module->columns[$i]->title_column) ?>"
+								onchange="changeItemObject('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
 								value="<?php echo htmlspecialchars($value) ?>"
 								>
 
 								<label>Valor</label>
 
-								<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeObject('<?php echo $module->columns[$i]->title_column ?>','_<?php echo $key ?>',event)">
+								<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeObject('<?php echo pos_html($module->columns[$i]->title_column) ?>','_<?php echo pos_html($key) ?>',event)">
 									<i class="bi bi-x"></i>
 								</button>
 
@@ -61,8 +61,8 @@
 						<div class="form-floating mb-3">
 							<input 
 							type="text"
-							class="form-control rounded propertyObject <?php echo $module->columns[$i]->title_column ?>"
-							onchange="changeItemObject('<?php echo $module->columns[$i]->title_column ?>')"
+							class="form-control rounded propertyObject <?php echo pos_html($module->columns[$i]->title_column) ?>"
+							onchange="changeItemObject('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
 							>
 
 							<label>Propiedad</label>
@@ -77,13 +77,13 @@
 							
 							<input 
 							type="text"
-							class="form-control rounded position-relative valueObject <?php echo $module->columns[$i]->title_column ?>"
-							onchange="changeItemObject('<?php echo $module->columns[$i]->title_column ?>')"
+							class="form-control rounded position-relative valueObject <?php echo pos_html($module->columns[$i]->title_column) ?>"
+							onchange="changeItemObject('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
 							>
 
 							<label>Valor</label>
 
-							<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeObject('<?php echo $module->columns[$i]->title_column ?>','_0',event)">
+							<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeObject('<?php echo pos_html($module->columns[$i]->title_column) ?>','_0',event)">
 								<i class="bi bi-x"></i>
 							</button>
 
@@ -105,8 +105,8 @@
 					<div class="form-floating mb-3">
 						<input 
 						type="text"
-						class="form-control rounded propertyObject <?php echo $module->columns[$i]->title_column ?>"
-						onchange="changeItemObject('<?php echo $module->columns[$i]->title_column ?>')"
+						class="form-control rounded propertyObject <?php echo pos_html($module->columns[$i]->title_column) ?>"
+						onchange="changeItemObject('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
 						>
 
 						<label>Propiedad</label>
@@ -121,13 +121,13 @@
 						
 						<input 
 						type="text"
-						class="form-control rounded position-relative valueObject <?php echo $module->columns[$i]->title_column ?>"
-						onchange="changeItemObject('<?php echo $module->columns[$i]->title_column ?>')"
+						class="form-control rounded position-relative valueObject <?php echo pos_html($module->columns[$i]->title_column) ?>"
+						onchange="changeItemObject('<?php echo pos_html($module->columns[$i]->title_column) ?>')"
 						>
 
 						<label>Valor</label>
 
-						<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeObject('<?php echo $module->columns[$i]->title_column ?>','_0',event)">
+						<button type="button" class="btn btn-sm position-absolute" style="top:0; right:0;" onclick="removeObject('<?php echo pos_html($module->columns[$i]->title_column) ?>','_0',event)">
 							<i class="bi bi-x"></i>
 						</button>
 
@@ -145,11 +145,11 @@
 
 	<?php if (!empty($data)): ?>
 
-		<input type="hidden" name="<?php echo $module->columns[$i]->title_column ?>" id="<?php echo $module->columns[$i]->title_column ?>" value='<?php echo urldecode($data[$module->columns[$i]->title_column]) ?>'>
+		<input type="hidden" name="<?php echo pos_html($module->columns[$i]->title_column) ?>" id="<?php echo pos_html($module->columns[$i]->title_column) ?>" value='<?php echo pos_html(urldecode($data[$module->columns[$i]->title_column])) ?>'>
 
 	<?php else: ?>
 
-		<input type="hidden" name="<?php echo $module->columns[$i]->title_column ?>" id="<?php echo $module->columns[$i]->title_column ?>" value='{}'>
+		<input type="hidden" name="<?php echo pos_html($module->columns[$i]->title_column) ?>" id="<?php echo pos_html($module->columns[$i]->title_column) ?>" value='{}'>
 
 	<?php endif ?>	
 <?php endif ?>

@@ -5,6 +5,8 @@ ob_start();
 use Dompdf\Dompdf;
 use Dompdf\Options;
 
+require_once __DIR__ . "/../../../controllers/escape.helper.php";
+
 // Configuración para imágenes remotas y otras opciones
 $options = new Options();
 $options->set('isRemoteEnabled', true);
@@ -72,7 +74,7 @@ if($getOrder->status == 200){
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<title>Factura <?= $order->transaction_order ?></title>
+<title>Factura <?= pos_html($order->transaction_order) ?></title>
 <style>
   body { font-family: Arial, sans-serif; font-size: 11px; color:#000; }
   .box { border:1px solid #000; padding:6px; margin-bottom:6px; }
@@ -100,15 +102,15 @@ if($getOrder->status == 200){
     <td class="w-50" style="padding-right:6px;">
       <div class="box">
         <div class="bold" style="font-size:14px; margin-bottom:4px;">
-          <?= strtoupper($order->company_name_office) ?>
+          <?= pos_html(strtoupper($order->company_name_office)) ?>
         </div>
 
-        <div><span class="bold">RUC:</span> <?= $order->dni_office ?></div>
-        <div><span class="bold">DIR MATRIZ:</span> <?= $order->address_matriz_office ?: $order->address_office ?></div>
-        <div><span class="bold">Sucursal:</span> <?= $order->title_office ?></div>
-        <div><span class="bold">Tel:</span> <?= $order->phone_office ?></div>
+        <div><span class="bold">RUC:</span> <?= pos_html($order->dni_office) ?></div>
+        <div><span class="bold">DIR MATRIZ:</span> <?= pos_html($order->address_matriz_office ?: $order->address_office) ?></div>
+        <div><span class="bold">Sucursal:</span> <?= pos_html($order->title_office) ?></div>
+        <div><span class="bold">Tel:</span> <?= pos_html($order->phone_office) ?></div>
         <div class="small" style="margin-top:6px;">
-          <span class="bold">Transacción:</span> <?= $order->transaction_order ?>
+          <span class="bold">Transacción:</span> <?= pos_html($order->transaction_order) ?>
         </div>
       </div>
     </td>
@@ -126,18 +128,18 @@ if($getOrder->status == 200){
             </td>
             <td style="width:60%; vertical-align:top;">
               <div class="center bold" style="font-size:13px;">FACTURA</div>
-              <div class="center">No. <?= $order->transaction_order ?></div>
+              <div class="center">No. <?= pos_html($order->transaction_order) ?></div>
               <hr style="border:none; border-top:1px solid #000; margin:6px 0;">
 
               <div><span class="bold">AUTORIZACIÓN:</span></div>
-              <div style="word-break:break-all;"><?= $order->authorization ?></div>
+              <div style="word-break:break-all;"><?= pos_html($order->authorization) ?></div>
 
               <div style="margin-top:6px;">
-                <span class="bold">FECHA AUT.:</span> <?= $order->authorization_date ?>
+                <span class="bold">FECHA AUT.:</span> <?= pos_html($order->authorization_date) ?>
               </div>
 
               <div style="margin-top:6px;" class="bold">CLAVE DE ACCESO</div>
-              <div style="word-break:break-all;"><?= $order->access_key ?></div>
+              <div style="word-break:break-all;"><?= pos_html($order->access_key) ?></div>
 
               <!-- Barcode: si tienes base64 png, ponlo aquí -->
               <?php if (!empty($order->barcode_base64)): ?>
@@ -159,9 +161,9 @@ if($getOrder->status == 200){
     <tr>
       <td class="w-70">
         <div><span class="bold">RAZÓN SOCIAL / NOMBRES Y APELLIDOS:</span>
-          <?= $order->name_client . ' ' . $order->surname_client ?>
+          <?= pos_html($order->name_client . ' ' . $order->surname_client) ?>
         </div>
-        <div><span class="bold">RUC/CI:</span> <?= $order->dni_client ?></div>
+        <div><span class="bold">RUC/CI:</span> <?= pos_html($order->dni_client) ?></div>
       </td>
       <td class="w-30">
         <div><span class="bold">FECHA DE EMISIÓN:</span></div>
@@ -191,12 +193,12 @@ if($getOrder->status == 200){
         $subtotal_calc += $line_total;
     ?>
       <tr>
-        <td class="center"><?= $p->sku_product ?? '' ?></td>
+        <td class="center"><?= pos_html($p->sku_product ?? '') ?></td>
         <td class="center"><?= $p->qty_sale ?? 1 ?></td>
-        <td><?= urldecode($p->title_product ?? '') ?></td>
-        <td class="right">$<?= number_format((float)($p->price_sale ?? 0), 2, '.', ',') ?></td>
-        <td class="right"><?= number_format((float)($p->discount_sale ?? 0), 2, '.', ',') ?></td>
-        <td class="right">$<?= number_format($line_total, 2, '.', ',') ?></td>
+        <td><?= pos_html(urldecode($p->title_product ?? '')) ?></td>
+        <td class="right">$<?= pos_html(number_format((float)($p->price_sale ?? 0), 2, '.', ',')) ?></td>
+        <td class="right"><?= pos_html(number_format((float)($p->discount_sale ?? 0), 2, '.', ',')) ?></td>
+        <td class="right">$<?= pos_html(number_format($line_total, 2, '.', ',')) ?></td>
       </tr>
     <?php endforeach; ?>
 
@@ -226,9 +228,9 @@ if($getOrder->status == 200){
     <td class="w-50" style="padding-right:6px; vertical-align:top;">
       <div class="box">
         <div class="bold">INFORMACIÓN ADICIONAL</div>
-        <div style="margin-top:6px;">Email: <?= $order->email_client ?></div>
-        <div>Dirección: <?= $order->address_client ?></div>
-        <div>Tel: <?= $order->phone_client ?></div>
+        <div style="margin-top:6px;">Email: <?= pos_html($order->email_client) ?></div>
+        <div>Dirección: <?= pos_html($order->address_client) ?></div>
+        <div>Tel: <?= pos_html($order->phone_client) ?></div>
         <div style="margin-top:6px;">Observaciones: Gracias por su compra</div>
       </div>
 
@@ -242,8 +244,8 @@ if($getOrder->status == 200){
           </thead>
           <tbody>
             <tr>
-              <td><?= strtoupper($order->method_order) ?></td>
-              <td class="right">$<?= number_format($total, 2, '.', ',') ?></td>
+              <td><?= pos_html(strtoupper($order->method_order)) ?></td>
+              <td class="right">$<?= pos_html(number_format($total, 2, '.', ',')) ?></td>
             </tr>
           </tbody>
         </table>
@@ -255,23 +257,23 @@ if($getOrder->status == 200){
         <tbody>
           <tr>
             <td class="right bold">SUBTOTAL 0%:</td>
-            <td class="right">$<?= number_format(0, 2, '.', ',') ?></td>
+            <td class="right">$<?= pos_html(number_format(0, 2, '.', ',')) ?></td>
           </tr>
           <tr>
             <td class="right bold">SUBTOTAL <?= $iva_rate ?>%:</td>
-            <td class="right">$<?= number_format($base_imponible, 2, '.', ',') ?></td>
+            <td class="right">$<?= pos_html(number_format($base_imponible, 2, '.', ',')) ?></td>
           </tr>
           <tr>
             <td class="right bold">DESCUENTO:</td>
-            <td class="right">$<?= number_format($discount, 2, '.', ',') ?></td>
+            <td class="right">$<?= pos_html(number_format($discount, 2, '.', ',')) ?></td>
           </tr>
           <tr>
             <td class="right bold">IVA <?= $iva_rate ?>%:</td>
-            <td class="right">$<?= number_format($tax, 2, '.', ',') ?></td>
+            <td class="right">$<?= pos_html(number_format($tax, 2, '.', ',')) ?></td>
           </tr>
           <tr>
             <td class="right bold">VALOR TOTAL:</td>
-            <td class="right bold">$<?= number_format($total, 2, '.', ',') ?></td>
+            <td class="right bold">$<?= pos_html(number_format($total, 2, '.', ',')) ?></td>
           </tr>
         </tbody>
       </table>

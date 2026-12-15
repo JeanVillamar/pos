@@ -90,8 +90,8 @@ JD SLIDER
 
 						<div class="border-0 rounded text-center bg-white mx-1 p-3 pb-0 loadCategory" idCategory="<?php echo $value->id_category ?>">
 
-							<img src="<?php echo urldecode($value->img_category) ?>" class="img-fluid mx-auto" style="width:50px; cursor:pointer">
-							<p class="pt-2 mb-0 lead" style="cursor:move"><strong><?php echo urldecode($value->title_category) ?></strong></p>
+							<img src="<?php echo pos_url(urldecode($value->img_category)) ?>" class="img-fluid mx-auto" style="width:50px; cursor:pointer">
+							<p class="pt-2 mb-0 lead" style="cursor:move"><strong><?php echo pos_html(urldecode($value->title_category)) ?></strong></p>
 
 							<?php
 							// Determinar la cantidad de productos en el catálogo según la sucursal asignada

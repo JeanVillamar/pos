@@ -59,7 +59,7 @@ Custom
 
 		<div class="position-absolute border rounded" style="top:0px; right:12px; z-index:100">
 			
-			<button type="button" class="btn btn-sm text-muted rounded m-0 px-1 py-0 border-0 myModule" item='<?php echo json_encode($module) ?>' idPage="<?php echo $page->results[0]->id_page ?>">
+			<button type="button" class="btn btn-sm text-muted rounded m-0 px-1 py-0 border-0 myModule" item="<?php echo pos_json_attr($module) ?>" idPage="<?php echo $page->results[0]->id_page ?>">
 				<i class="bi bi-pencil-square"></i>
 			</button>
 
@@ -103,31 +103,31 @@ Custom
 
       						<div class="flex-fill w-100 text-center">
       							
-      							<span class="badge badge-default backColor rounded small mt-2"><?php echo TemplateController::reduceText(urldecode($listClients->title_office),10) ?></span>
+      							<span class="badge badge-default backColor rounded small mt-2"><?php echo pos_html(TemplateController::reduceText(urldecode($listClients->title_office),10)) ?></span>
 
       						</div>
 
       						<div class="flex-fill w-100 text-center">
       							
-      							<p class="mt-2"><?php echo TemplateController::reduceText(urldecode($listClients->name_client)." ".urldecode($listClients->surname_client),15) ?></p>
+      							<p class="mt-2"><?php echo pos_html(TemplateController::reduceText(urldecode($listClients->name_client)." ".urldecode($listClients->surname_client),15)) ?></p>
       							
       						</div>
 
       						<div class="flex-fill w-100 text-center">
       							
-      							<p class="mt-2"><?php echo TemplateController::reduceText(urldecode($listClients->email_client),10) ?></p>
+      							<p class="mt-2"><?php echo pos_html(TemplateController::reduceText(urldecode($listClients->email_client),10)) ?></p>
       							
       						</div>
 
       						<div class="flex-fill w-100 text-center">
       							
-      							<p class="mt-2"><?php echo urldecode($listClients->phone_client) ?></p>
+      							<p class="mt-2"><?php echo pos_html(urldecode($listClients->phone_client)) ?></p>
       							
       						</div>
 
       						<div class="flex-fill w-100 text-center">
       							
-      							<span class="badge badge-default bg-teal rounded small mt-2"><?php echo $value ?></span>
+      							<span class="badge badge-default bg-teal rounded small mt-2"><?php echo pos_html($value) ?></span>
 
       						</div>
 

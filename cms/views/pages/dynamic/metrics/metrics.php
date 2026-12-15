@@ -130,7 +130,7 @@ if($response->status == 200){
 
 		<div class="position-absolute border rounded bg-white" style="top:0px; right:10px">
 			
-			<button type="button" class="btn btn-sm text-muted rounded m-0 px-1 py-0 border-0 myModule" item='<?php echo json_encode($module) ?>' idPage="<?php echo $page->results[0]->id_page ?>">
+			<button type="button" class="btn btn-sm text-muted rounded m-0 px-1 py-0 border-0 myModule" item="<?php echo pos_json_attr($module) ?>" idPage="<?php echo $page->results[0]->id_page ?>">
 				<i class="bi bi-pencil-square"></i>
 			</button>
 
@@ -143,14 +143,14 @@ if($response->status == 200){
 		
 	<?php endif ?>
 	
-	<div class="rounded text-white" style="background:rgba(<?php echo $content->color ?>, .55) !important">
+	<div class="rounded text-white" style="background:rgba(<?php echo pos_css_value($content->color) ?>, .55) !important">
 		
 		<div class="d-flex justify-content-between p-3">
 			
 			<div class="inner">
-				<h5 class="font-weight-bold text-capitalize"><?php echo $module->title_module ?></h5>
+				<h5 class="font-weight-bold text-capitalize"><?php echo pos_html($module->title_module) ?></h5>
 				<?php if ($content->config == "unit"): ?>
-					<h2 class="pt-2"><?php echo $metric ?></h1>	
+					<h2 class="pt-2"><?php echo pos_html($metric) ?></h1>	
 				<?php endif ?>
 				<?php if ($content->config == "price"): ?>
 					<h2 class="pt-2">$<?php echo number_format($metric,2) ?></h1>	
@@ -158,13 +158,13 @@ if($response->status == 200){
 				
 			</div>
 
-			<div class="display-2 text-center pt-2 pe-2" style="color:rgb(<?php echo $content->color ?>) !important">
-				<i class="<?php echo $content->icon ?>"></i>
+			<div class="display-2 text-center pt-2 pe-2" style="color:rgb(<?php echo pos_css_value($content->color) ?>) !important">
+				<i class="<?php echo pos_html($content->icon) ?>"></i>
 			</div>
 
 		</div>
 
-		<div class="text-center p-2 rounded-bottom" style="background:rgb(<?php echo $content->color ?>) !important"></div>
+		<div class="text-center p-2 rounded-bottom" style="background:rgb(<?php echo pos_css_value($content->color) ?>) !important"></div>
 
 	</div>
 

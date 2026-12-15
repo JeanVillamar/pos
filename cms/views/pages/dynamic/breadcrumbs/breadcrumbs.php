@@ -8,7 +8,7 @@
 
 		<div class="position-absolute border rounded" style="top:-15px; right:25px">
 			
-			<button type="button" class="btn btn-sm text-muted rounded m-0 px-1 py-0 border-0 myModule" item='<?php echo json_encode($module) ?>' idPage="<?php echo $page->results[0]->id_page ?>">
+			<button type="button" class="btn btn-sm text-muted rounded m-0 px-1 py-0 border-0 myModule" item="<?php echo pos_json_attr($module) ?>" idPage="<?php echo $page->results[0]->id_page ?>">
 				<i class="bi bi-pencil-square"></i>
 			</button>
 
@@ -23,7 +23,7 @@
 
 	<div class="d-lg-flex justify-content-lg-between mt-2">
 
-		<div class="text-capitalize h5 ps-2"><?php echo $module->title_module ?></div>
+		<div class="text-capitalize h5 ps-2"><?php echo pos_html($module->title_module) ?></div>
 
 		<div class="pe-0">
 			<ul class="nav justify-content-lg-end">
@@ -32,7 +32,7 @@
 				</li>
 				<li class="nav-item ps-3">/</li>
 				<li class="nav-item">
-					<a class="nav-link py-0 disabled text-capitalize" href="#"><?php echo $module->title_module ?></a>
+					<a class="nav-link py-0 disabled text-capitalize" href="#"><?php echo pos_html($module->title_module) ?></a>
 				</li> 
 			</ul>
 		</div>
