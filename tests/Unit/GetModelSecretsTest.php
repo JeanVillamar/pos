@@ -172,46 +172,67 @@ class GetModelSecretsTest extends TestCase
         }
     }
 
+    /* [ruc, office] of one configured issuer */
+    private function issuer(): array
+    {
+        $issuer = GetModel::getData('informations', 'ruc_information,id_office_information', null, null, null, null)[0];
+
+        return [$issuer->ruc_information, (int) $issuer->id_office_information];
+    }
+
+    public function testCertificateIsBoundToTheRequestedOffice(): void
+    {
+        [$ruc, $office] = $this->issuer();
+
+        // Even a general admin must name the office that issues the document
+        $this->withAdminToken('secrets-test-bound', time() + 600, function () use ($ruc, $office) {
+            $this->assertSame($office, (int) GetModel::certificateByOffice($ruc, $office, 'secrets-test-bound')[0]->id_office_information);
+
+            foreach ([$office + 900000, 0, -1, null, '', 'x', [$office]] as $other) {
+                $this->assertNull(GetModel::certificateByOffice($ruc, $other, 'secrets-test-bound'));
+            }
+        });
+    }
+
     public function testCertificatePasswordNeedsALiveSessionToken(): void
     {
-        $ruc = GetModel::getData('informations', 'ruc_information', null, null, null, null)[0]->ruc_information;
+        [$ruc, $office] = $this->issuer();
 
-        $this->withAdminToken('secrets-test-live', time() + 600, function () use ($ruc) {
-            $rows = GetModel::certificatePasswordByRuc($ruc, 'secrets-test-live');
+        $this->withAdminToken('secrets-test-live', time() + 600, function () use ($ruc, $office) {
+            $rows = GetModel::certificateByOffice($ruc, $office, 'secrets-test-live');
 
             $this->assertNotEmpty($rows);
-            $this->assertSame(['id_information', 'password_certification_information'], array_keys((array) $rows[0]));
+            $this->assertCount(1, $rows);
+            $this->assertObjectHasProperty('password_certification_information', $rows[0]);
 
-            $this->assertNull(GetModel::certificatePasswordByRuc($ruc, ''));
-            $this->assertNull(GetModel::certificatePasswordByRuc($ruc, 'not-a-token'));
-            $this->assertNull(GetModel::certificatePasswordByRuc("1' OR '1'='1", 'secrets-test-live'));
-            $this->assertNull(GetModel::certificatePasswordByRuc('', 'secrets-test-live'));
+            $this->assertNull(GetModel::certificateByOffice($ruc, $office, ''));
+            $this->assertNull(GetModel::certificateByOffice($ruc, $office, 'not-a-token'));
+            $this->assertNull(GetModel::certificateByOffice("1' OR '1'='1", $office, 'secrets-test-live'));
+            $this->assertNull(GetModel::certificateByOffice('', $office, 'secrets-test-live'));
         });
 
-        $this->withAdminToken('secrets-test-expired', time() - 600, function () use ($ruc) {
-            $this->assertNull(GetModel::certificatePasswordByRuc($ruc, 'secrets-test-expired'));
+        $this->withAdminToken('secrets-test-expired', time() - 600, function () use ($ruc, $office) {
+            $this->assertNull(GetModel::certificateByOffice($ruc, $office, 'secrets-test-expired'));
         });
     }
 
     public function testCertificatePasswordIsLimitedToTheOfficeOfTheAdmin(): void
     {
-        $issuer = GetModel::getData('informations', 'ruc_information,id_office_information', null, null, null, null)[0];
-        $ruc = $issuer->ruc_information;
-        $office = (int) $issuer->id_office_information;
+        [$ruc, $office] = $this->issuer();
 
-        $this->withAdminToken('secrets-test-own', time() + 600, function () use ($ruc) {
-            $this->assertNotEmpty(GetModel::certificatePasswordByRuc($ruc, 'secrets-test-own'));
+        $this->withAdminToken('secrets-test-own', time() + 600, function () use ($ruc, $office) {
+            $this->assertNotEmpty(GetModel::certificateByOffice($ruc, $office, 'secrets-test-own'));
         }, $office);
 
-        $this->withAdminToken('secrets-test-other', time() + 600, function () use ($ruc) {
-            $this->assertNull(GetModel::certificatePasswordByRuc($ruc, 'secrets-test-other'));
+        $this->withAdminToken('secrets-test-other', time() + 600, function () use ($ruc, $office) {
+            $this->assertNull(GetModel::certificateByOffice($ruc, $office, 'secrets-test-other'));
         }, $office + 900000);
     }
 
     public function testCertificatePasswordNeedsAnActiveAccountThatCanInvoice(): void
     {
-        $ruc = GetModel::getData('informations', 'ruc_information', null, null, null, null)[0]->ruc_information;
-        $read = fn () => GetModel::certificatePasswordByRuc($ruc, 'secrets-test-role');
+        [$ruc, $office] = $this->issuer();
+        $read = fn () => GetModel::certificateByOffice($ruc, $office, 'secrets-test-role');
 
         // Cashiers are editors and sign the invoices they issue
         foreach (['superadmin', 'admin', 'editor'] as $role) {
@@ -222,8 +243,8 @@ class GetModelSecretsTest extends TestCase
         $this->withAdminToken('secrets-test-role', time() + 600, fn () => $this->assertNull($read()), 0, 'admin', 0);
 
         // Only an explicit office 0 is a general admin
-        foreach ([null, -1] as $office) {
-            $this->withAdminToken('secrets-test-role', time() + 600, fn () => $this->assertNull($read()), $office);
+        foreach ([null, -1] as $adminOffice) {
+            $this->withAdminToken('secrets-test-role', time() + 600, fn () => $this->assertNull($read()), $adminOffice);
         }
     }
 
@@ -240,12 +261,19 @@ class GetModelSecretsTest extends TestCase
         $this->withAdminToken('secrets-test-gpt', time() + 600, fn () => $this->assertNull($read()), 0, 'admin', 0);
     }
 
+    public function testChatgptKeyNamesItsOwner(): void
+    {
+        $this->withAdminToken('secrets-test-gpt', time() + 600, function () {
+            $this->assertSame(['id_admin', 'chatgpt_admin'], array_keys((array) GetModel::chatgptByToken('secrets-test-gpt')[0]));
+        }, 0, 'admin');
+    }
+
     public function testSecretLookupsReportDatabaseFailures(): void
     {
-        $ruc = GetModel::getData('informations', 'ruc_information', null, null, null, null)[0]->ruc_information;
+        [$ruc, $office] = $this->issuer();
 
-        $this->withAdminToken('secrets-test-live', time() + 600, function () use ($ruc) {
-            foreach (['password_certification_information', 'chatgpt_admin'] as $column) {
+        $this->withAdminToken('secrets-test-live', time() + 600, function () use ($ruc, $office) {
+            foreach (['FROM informations', 'chatgpt_admin'] as $column) {
                 // Fail only the credential query
                 GetModel::$beforeExecute = function ($sql) use ($column) {
                     if (strpos($sql, $column) !== false) {
@@ -256,7 +284,7 @@ class GetModelSecretsTest extends TestCase
                 try {
                     $result = $column === 'chatgpt_admin'
                         ? GetModel::chatgptByToken('secrets-test-live')
-                        : GetModel::certificatePasswordByRuc($ruc, 'secrets-test-live');
+                        : GetModel::certificateByOffice($ruc, $office, 'secrets-test-live');
                 } finally {
                     GetModel::$beforeExecute = null;
                 }
@@ -274,7 +302,7 @@ class GetModelSecretsTest extends TestCase
 
         try {
             $chatgpt = GetModel::chatgptByToken('any-token');
-            $certificate = GetModel::certificatePasswordByRuc('0999999999001', 'any-token');
+            $certificate = GetModel::certificateByOffice('0999999999001', 1, 'any-token');
         } finally {
             GetModel::$beforeExecute = null;
         }

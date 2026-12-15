@@ -528,33 +528,32 @@ class GetModel{
 
 		return self::trusted(function() use ($token){
 
-			$admin = self::adminByToken($token, "chatgpt_admin", self::BUILDER_ROLES);
+			$admin = self::adminByToken($token, "id_admin,chatgpt_admin", self::BUILDER_ROLES);
 
-			return is_object($admin) ? array((object)array("chatgpt_admin" => $admin->chatgpt_admin)) : $admin;
+			return is_object($admin) ? array((object)array("id_admin" => (int)$admin->id_admin, "chatgpt_admin" => $admin->chatgpt_admin)) : $admin;
 
 		});
 
 	}
 
-	// Encrypted .p12 password used by the SRI signer, for one RUC of the admin's office
-	static public function certificatePasswordByRuc($ruc, $token){
+	// Issuer row (.p12 file and encrypted password included) of the office that issues the
+	// document. Whole row: the .p12 column does not have the same name in every installation
+	static public function certificateByOffice($ruc, $office, $token){
 
 		if(!is_string($ruc) || !preg_match('/^[0-9]{10,13}$/D', $ruc)){ return null; }
 
-		return self::trusted(function() use ($ruc, $token){
+		if(!is_scalar($office) || !preg_match('/^[1-9][0-9]{0,9}$/D', (string)$office)){ return null; }
+
+		return self::trusted(function() use ($ruc, $office, $token){
 
 			$admin = self::adminByToken($token, "id_office_admin", self::INVOICING_ROLES);
 
 			if(!is_object($admin)){ return $admin; }
 
-			// Office 0 is a general admin; anyone else only reads the issuer of their own office
-			if($admin->id_office_admin === null || (int)$admin->id_office_admin < 0){ return null; }
+			// Office 0 is a general admin; anyone else only signs for their own office
+			if($admin->id_office_admin === null || !in_array((int)$admin->id_office_admin, array(0, (int)$office), true)){ return null; }
 
-			$office = (int)$admin->id_office_admin;
-			$link = $office > 0 ? "ruc_information,id_office_information" : "ruc_information";
-			$value = $office > 0 ? $ruc.",".$office : $ruc;
-
-			$rows = self::getDataFilter("informations", "id_information,password_certification_information", $link, $value, null, null, null, null);
+			$rows = self::getDataFilter("informations", "*", "ruc_information,id_office_information", $ruc.",".$office, null, null, null, null);
 
 			return $rows === false ? false : (empty($rows) ? null : $rows);
 

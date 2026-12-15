@@ -532,7 +532,7 @@ class CreditNoteService
 				"productos"        => $productos,
 			), __DIR__ . "/../xml/facturas_no_firmadas");
 
-			$archivoFirmado = $xmlController->firmarXML($generado["numeroFactura"], $generado["ruc"]);
+			$archivoFirmado = $xmlController->firmarXML($generado["numeroFactura"], $generado["ruc"], $office->id_office);
 		} catch (Throwable $e) {
 			return self::result(500, false, "Error al generar o firmar la nota de crédito: " . $e->getMessage());
 		}

@@ -2,39 +2,36 @@
 
 use PHPUnit\Framework\TestCase;
 
-/* Several offices may share a RUC: the .p12 file and its password must come from the same row. */
+/* The .p12 file and its password come from one API row: the office that issues the document. */
 class CertificateRowTest extends TestCase
 {
-    private function rows(): array
+    private function response(array $row): object
     {
-        return [
-            (object)['id_information' => 1, 'certification_information' => 'a.p12'],
-            (object)['id_information' => 2, 'certification_information' => 'b.p12'],
-        ];
+        return (object)['status' => 200, 'results' => [(object)$row]];
     }
 
-    private function secret(int $id): object
+    public function testReturnsTheRowOfTheIssuingOffice(): void
     {
-        return (object)['status' => 200, 'results' => [(object)['id_information' => $id, 'password_certification_information' => 'pass-' . $id]]];
+        $row = ['id_information' => 2, 'id_office_information' => 3, 'certification_information' => 'b.p12', 'password_certification_information' => 'x'];
+
+        $this->assertSame('b.p12', xmlController::certificadoDeSucursal($this->response($row), 3)->certification_information);
+        $this->assertNull(xmlController::certificadoDeSucursal($this->response($row), 1));
     }
 
-    public function testFileAndPasswordComeFromTheSameRow(): void
-    {
-        $row = xmlController::filaDelCertificado($this->rows(), $this->secret(2));
-
-        $this->assertSame('b.p12', $row->certification_information);
-        $this->assertSame('pass-2', $row->password_certification_information);
-    }
-
-    public function testWithoutAMatchingSecretNoPasswordIsAttached(): void
+    public function testRefusesAnythingElse(): void
     {
         $denied = (object)['status' => 404, 'results' => 'Not Found'];
 
-        foreach ([null, $denied, $this->secret(99)] as $secret) {
-            $row = xmlController::filaDelCertificado($this->rows(), $secret);
-
-            $this->assertSame('a.p12', $row->certification_information);
-            $this->assertObjectNotHasProperty('password_certification_information', $row);
+        foreach ([null, $denied, $this->response(['id_information' => 2])] as $response) {
+            $this->assertNull(xmlController::certificadoDeSucursal($response, 3));
         }
+    }
+
+    public function testFindsTheCertificateUnderAnotherColumnName(): void
+    {
+        $find = new ReflectionMethod(xmlController::class, 'detectarValorCertificado');
+        $find->setAccessible(true);
+
+        $this->assertSame('b.p12', $find->invoke(new xmlController(), (object)['logo_information' => 'a.png', 'certificationp12_information' => 'b.p12']));
     }
 }

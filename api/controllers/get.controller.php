@@ -111,7 +111,7 @@ class GetController{
 	/*=============================================
 	Narrow secret lookups (the generic GET endpoints never return secrets):
 	  admins?secret=chatgpt&token=<session token>
-	  informations?secret=certificate&ruc=<10 to 13 digits>&token=<session token>
+	  informations?secret=certificate&ruc=<10 to 13 digits>&office=<id_office>&token=<session token>
 	=============================================*/
 
 	static public function getSecret($table, $query){
@@ -125,7 +125,7 @@ class GetController{
 
 		}else if($table === "informations" && $kind === "certificate"){
 
-			$response = GetModel::certificatePasswordByRuc($query["ruc"] ?? "", $query["token"] ?? "");
+			$response = GetModel::certificateByOffice($query["ruc"] ?? "", $query["office"] ?? "", $query["token"] ?? "");
 
 		}
 

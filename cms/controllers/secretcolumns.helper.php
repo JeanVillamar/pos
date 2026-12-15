@@ -28,6 +28,19 @@ class SecretColumns{
 
 	}
 
+	/* ChatGPT credentials {token, org} from the narrow API route, only if they belong to $idAdmin. */
+	static public function chatgptKey($response, $idAdmin){
+
+		$row = is_object($response) && ($response->status ?? null) == 200 ? ($response->results[0] ?? null) : null;
+
+		if(!is_object($row) || (int)($row->id_admin ?? 0) !== (int)$idAdmin){ return null; }
+
+		$key = json_decode((string)($row->chatgpt_admin ?? ""));
+
+		return is_object($key) && !empty($key->token) ? $key : null;
+
+	}
+
 	/* Columns of a module the generic form handles. */
 	static public function formColumns($columns){
 

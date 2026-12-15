@@ -17,7 +17,7 @@ class LoginOfficeSessionTest extends TestCase
 
     public function testOfficeColumnsAreAddedAndTheTokenIsKept(): void
     {
-        $response = (object)['status' => 200, 'results' => [(object)['id_admin' => 8, 'id_office' => 2, 'title_office' => 'Colinas']]];
+        $response = (object)['status' => 200, 'results' => [(object)['id_admin' => 8, 'id_office' => 2, 'id_local_office' => 2, 'title_office' => 'Colinas']]];
 
         $admin = AdminsController::withOffice($this->login(), $response);
 
@@ -26,10 +26,10 @@ class LoginOfficeSessionTest extends TestCase
         $this->assertSame('editor', $admin->rol_admin);
     }
 
-    public function testFailedOfficeLookupKeepsTheLoginData(): void
+    public function testLoginIsRefusedWithoutTheOfficeData(): void
     {
-        foreach ([null, (object)['status' => 404, 'results' => 'Not Found']] as $response) {
-            $this->assertEquals($this->login(), AdminsController::withOffice($this->login(), $response));
+        foreach ([null, (object)['status' => 404, 'results' => 'Not Found'], (object)['status' => 200, 'results' => [(object)['id_office' => null]]]] as $response) {
+            $this->assertNull(AdminsController::withOffice($this->login(), $response));
         }
     }
 

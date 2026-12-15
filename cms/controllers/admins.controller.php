@@ -17,7 +17,16 @@ class AdminsController{
 
 		error_log("Login stopped: the session id could not be regenerated");
 
-		echo '<div class="alert alert-danger mt-3 rounded">No se pudo iniciar la sesión de forma segura, intenta de nuevo.</div>
+		self::loginError("No se pudo iniciar la sesión de forma segura, intenta de nuevo.");
+
+		return false;
+
+	}
+
+	/* Close the loading dialog and show why the login stopped ($message is fixed text) */
+	private static function loginError($message){
+
+		echo '<div class="alert alert-danger mt-3 rounded">'.$message.'</div>
 
 		<script>
 
@@ -27,24 +36,22 @@ class AdminsController{
 
 		</script>';
 
-		return false;
-
 	}
 
 	/*=============================================
 	Add the office columns to the authenticated admin. The generic GET does
 	not return token_admin, so its record must never replace the login one.
+	null when the office could not be read: without id_local_office the
+	session would number invoices with no establishment.
 	=============================================*/
 
 	public static function withOffice($admin, $response){
 
-		if(!is_object($response) || ($response->status ?? null) != 200 || !is_object($response->results[0] ?? null)){
+		$office = is_object($response) && ($response->status ?? null) == 200 ? ($response->results[0] ?? null) : null;
 
-			return $admin;
+		if(!is_object($office) || empty($office->id_local_office)){ return null; }
 
-		}
-
-		return (object)array_merge((array)$response->results[0], (array)$admin);
+		return (object)array_merge((array)$office, (array)$admin);
 
 	}
 
@@ -108,7 +115,19 @@ class AdminsController{
 					$fields = array();
 
 					//la información de la oficina se acopla a los datos del login, que son los únicos que traen el token
-					$login->results[0] = self::withOffice($login->results[0], CurlController::request($url,$method,$fields));
+					$admin = self::withOffice($login->results[0], CurlController::request($url,$method,$fields));
+
+					if($admin === null){
+
+						error_log("Login stopped: the office of admin ".$login->results[0]->id_admin." could not be read");
+
+						self::loginError("No se pudo cargar la información de tu sucursal, intenta de nuevo.");
+
+						return;
+
+					}
+
+					$login->results[0] = $admin;
 
 				}
 

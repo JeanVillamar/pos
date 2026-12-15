@@ -58,4 +58,19 @@ class SecretColumnsTest extends TestCase
         $this->assertTrue(SecretColumns::skipInGenericForm('PASSWORD_admin'));
         $this->assertFalse(SecretColumns::skipInGenericForm('title_product'));
     }
+
+    public function testChatgptKeyIsOnlyUsedWhenItBelongsToTheSignedInAdmin(): void
+    {
+        $reply = fn ($row) => (object) ['status' => 200, 'results' => [(object) $row]];
+        $key = '{"token":"sk-x","org":"o"}';
+
+        $this->assertSame('sk-x', SecretColumns::chatgptKey($reply(['id_admin' => 7, 'chatgpt_admin' => $key]), 7)->token);
+
+        // Another admin's row, no owner, no key, refused
+        $this->assertNull(SecretColumns::chatgptKey($reply(['id_admin' => 1, 'chatgpt_admin' => $key]), 7));
+        $this->assertNull(SecretColumns::chatgptKey($reply(['chatgpt_admin' => $key]), 7));
+        $this->assertNull(SecretColumns::chatgptKey($reply(['id_admin' => 7, 'chatgpt_admin' => null]), 7));
+        $this->assertNull(SecretColumns::chatgptKey((object) ['status' => 404, 'results' => 'Not Found'], 7));
+        $this->assertNull(SecretColumns::chatgptKey(null, 7));
+    }
 }
