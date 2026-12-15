@@ -157,15 +157,15 @@ class GetModelSecretsTest extends TestCase
     private const TOKEN_EMAIL = 'secrets-test-900002@example.com';
 
     /* Run $callback with a throwaway admin that owns $token until $expires. */
-    private function withAdminToken(string $token, int $expires, callable $callback): void
+    private function withAdminToken(string $token, int $expires, callable $callback, int $office = 0): void
     {
         $db = Connection::connect();
         $delete = $db->prepare('DELETE FROM admins WHERE email_admin = ?');
         $delete->execute([self::TOKEN_EMAIL]);
 
         try {
-            $db->prepare("INSERT INTO admins (email_admin, rol_admin, status_admin, id_office_admin, token_admin, token_exp_admin) VALUES (?, 'editor', 1, 0, ?, ?)")
-                ->execute([self::TOKEN_EMAIL, $token, $expires]);
+            $db->prepare("INSERT INTO admins (email_admin, rol_admin, status_admin, id_office_admin, token_admin, token_exp_admin) VALUES (?, 'editor', 1, ?, ?, ?)")
+                ->execute([self::TOKEN_EMAIL, $office, $token, $expires]);
             $callback();
         } finally {
             $delete->execute([self::TOKEN_EMAIL]);
@@ -191,6 +191,21 @@ class GetModelSecretsTest extends TestCase
         $this->withAdminToken('secrets-test-expired', time() - 600, function () use ($ruc) {
             $this->assertNull(GetModel::certificatePasswordByRuc($ruc, 'secrets-test-expired'));
         });
+    }
+
+    public function testCertificatePasswordIsLimitedToTheOfficeOfTheAdmin(): void
+    {
+        $issuer = GetModel::getData('informations', 'ruc_information,id_office_information', null, null, null, null)[0];
+        $ruc = $issuer->ruc_information;
+        $office = (int) $issuer->id_office_information;
+
+        $this->withAdminToken('secrets-test-own', time() + 600, function () use ($ruc) {
+            $this->assertNotEmpty(GetModel::certificatePasswordByRuc($ruc, 'secrets-test-own'));
+        }, $office);
+
+        $this->withAdminToken('secrets-test-other', time() + 600, function () use ($ruc) {
+            $this->assertNull(GetModel::certificatePasswordByRuc($ruc, 'secrets-test-other'));
+        }, $office + 900000);
     }
 
     public function testSecretLookupsReportDatabaseFailures(): void

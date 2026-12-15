@@ -519,7 +519,7 @@ class GetModel{
 
 	}
 
-	// Encrypted .p12 password used by the SRI signer, for one RUC
+	// Encrypted .p12 password used by the SRI signer, for one RUC of the admin's office
 	static public function certificatePasswordByRuc($ruc, $token){
 
 		if(!is_string($ruc) || !preg_match('/^[0-9]{10,13}$/D', $ruc)){ return null; }
@@ -529,7 +529,17 @@ class GetModel{
 
 			if(Connection::tokenValidate($token, "admins", "admin") !== "ok"){ return null; }
 
-			$rows = self::getDataFilter("informations", "id_information,password_certification_information", "ruc_information", $ruc, null, null, null, null);
+			$admin = self::getDataFilter("admins", "id_office_admin", "token_admin", $token, null, null, null, null);
+
+			if($admin === false){ return false; }
+			if(empty($admin)){ return null; }
+
+			// Office 0 is a general admin; anyone else only reads the issuer of their own office
+			$office = (int)$admin[0]->id_office_admin;
+			$link = $office > 0 ? "ruc_information,id_office_information" : "ruc_information";
+			$value = $office > 0 ? $ruc.",".$office : $ruc;
+
+			$rows = self::getDataFilter("informations", "id_information,password_certification_information", $link, $value, null, null, null, null);
 
 			return $rows === false ? false : (empty($rows) ? null : $rows);
 
