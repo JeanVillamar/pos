@@ -212,7 +212,7 @@ if($getOrder->status == 200){
       </td>
       <td class="w-30">
         <div><span class="bold">FECHA DE EMISIÓN:</span></div>
-        <div><?= date("d/m/Y", strtotime($order->date_order)) ?></div>
+        <div><?= date("d/m/Y", strtotime($order->date_created_order)) ?></div>
       </td>
     </tr>
   </table>

@@ -1,6 +1,7 @@
 <?php
 
 require_once "config/env.php";
+require_once "config/timezone.php";
 
 /*=============================================
 Mostrar errores
