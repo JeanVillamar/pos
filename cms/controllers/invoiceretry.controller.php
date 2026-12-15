@@ -1,0 +1,242 @@
+<?php
+
+/*=============================================
+Retry policy for invoices that did not reach AUTORIZADO.
+
+Pure decisions (no I/O, unit tested) used by the reprocessor
+(cms/workers/reprocesar_facturas.php), the manual "resend" endpoint and
+the stuck-invoice alert. Timestamps stored by the database are UTC.
+
+SRI codes this relies on (from the SRI technical sheet and the worker logs):
+  43 CLAVE ACCESO REGISTRADA  the key was already received -> only query the authorization
+  70 CLAVE ACCESO EN PROCESAMIENTO  still being processed  -> only query the authorization
+  anything else returned at reception (35 bad XML, 39 invalid signature,
+  45 sequential already registered, ...) is a content error: retrying the
+  same document can never fix it, so it is not retried automatically.
+=============================================*/
+class InvoiceRetry
+{
+	const FINAL_STATUSES = array("AUTORIZADO", "NO AUTORIZADO");
+
+	// Statuses where the reception already accepted the key: only query the authorization
+	const RECEIVED_STATUSES = array("RECIBIDA", "EN PROCESO", "SIN_RESPUESTA");
+
+	const RETRYABLE_STATUSES = array("PENDIENTE", "ERROR", "RECIBIDA", "EN PROCESO", "SIN_RESPUESTA");
+
+	const DEFAULTS = array(
+		// wait after the 1st, 2nd, ... attempt; the last value repeats
+		"backoff_segundos" => array(60, 120, 300, 600, 1800, 3600),
+		// stop retrying automatically this many hours after the invoice was created
+		"horas_max"        => 24,
+		// an invoice not authorized after this many minutes raises the alert
+		"alerta_minutos"   => 10
+	);
+
+	/*=============================================
+	Settings from facturacion.config.php ("reintentos_factura"), with defaults
+	=============================================*/
+	public static function settings($config): array
+	{
+		$custom = is_array($config) && is_array($config["reintentos_factura"] ?? null) ? $config["reintentos_factura"] : array();
+		$out = self::DEFAULTS;
+
+		$schedule = $custom["backoff_segundos"] ?? null;
+		if (is_array($schedule) && count($schedule) > 0 && count(array_filter($schedule, fn($v) => is_int($v) && $v > 0)) === count($schedule)) {
+			$out["backoff_segundos"] = array_values($schedule);
+		}
+
+		foreach (array("horas_max", "alerta_minutos") as $key) {
+			if (isset($custom[$key]) && is_numeric($custom[$key]) && $custom[$key] > 0) {
+				$out[$key] = (int)$custom[$key];
+			}
+		}
+
+		return $out;
+	}
+
+	public static function backoffSeconds(int $attempts, array $settings): int
+	{
+		$schedule = $settings["backoff_segundos"];
+		$index = max(1, $attempts) - 1;
+
+		return (int)$schedule[min($index, count($schedule) - 1)];
+	}
+
+	public static function normalizeStatus($status): string
+	{
+		return strtoupper(trim((string)$status));
+	}
+
+	public static function parseUtc($value): ?int
+	{
+		if (!is_string($value) || trim($value) === "") {
+			return null;
+		}
+
+		$time = strtotime($value . " UTC");
+
+		return $time === false ? null : $time;
+	}
+
+	/*=============================================
+	Classify what the SRI answered at reception:
+	  registered  the key is already in the SRI (43/70) -> go on with the authorization
+	  transient   no answer at all -> same document may be sent again
+	  permanent   the SRI rejected the content -> never retried by itself
+	=============================================*/
+	public static function classifyMessages($estado, array $mensajes): string
+	{
+		$registered = false;
+
+		foreach ($mensajes as $m) {
+			$m = trim((string)$m);
+
+			if (preg_match('/^(43|70)\b/', $m) || stripos($m, "CLAVE ACCESO REGISTRADA") !== false || stripos($m, "CLAVE ACCESO EN PROCESAMIENTO") !== false) {
+				$registered = true;
+			} elseif ($m !== "") {
+				return "permanent";
+			}
+		}
+
+		if ($registered) {
+			return "registered";
+		}
+
+		return self::normalizeStatus($estado) === "SIN_RESPUESTA" ? "transient" : "permanent";
+	}
+
+	/*=============================================
+	Same classification from invoices.last_error_invoice
+	(one message per line; a bare SIN_RESPUESTA line = no answer)
+	=============================================*/
+	public static function classifyStored($lastError): string
+	{
+		$lines = array_values(array_filter(array_map("trim", preg_split('/\R/', (string)$lastError)), fn($l) => $l !== ""));
+
+		if (count($lines) === 0) {
+			return "permanent";
+		}
+
+		if ($lines === array("SIN_RESPUESTA")) {
+			return "transient";
+		}
+
+		return self::classifyMessages("DEVUELTA", $lines);
+	}
+
+	/*=============================================
+	What to do with this invoice now:
+	  final      AUTORIZADO / NO AUTORIZADO: never touched
+	  permanent  needs a human (invalid content, unknown status)
+	  expired    older than the give-up window
+	  wait       backoff not elapsed
+	  due        retry now
+	$force is the manual resend: ignores backoff and give-up window.
+	=============================================*/
+	public static function decide(array $row, int $now, array $settings, bool $force = false): string
+	{
+		$status = self::normalizeStatus($row["status_invoice"] ?? "");
+
+		if (in_array($status, self::FINAL_STATUSES, true)) {
+			return "final";
+		}
+
+		if ($force) {
+			return "due";
+		}
+
+		if ($status === "DEVUELTA") {
+			if (self::classifyStored($row["last_error_invoice"] ?? "") === "permanent") {
+				return "permanent";
+			}
+		} elseif (!in_array($status, self::RETRYABLE_STATUSES, true)) {
+			return "permanent";
+		}
+
+		$queued = self::parseUtc($row["queued_at_invoice"] ?? null);
+
+		if ($queued !== null && $now - $queued > $settings["horas_max"] * 3600) {
+			return "expired";
+		}
+
+		$attempts = (int)($row["attempts_invoice"] ?? 0);
+		$reference = self::parseUtc($row["last_attempt_invoice"] ?? null) ?? $queued;
+
+		if ($reference !== null && $now < $reference + self::backoffSeconds($attempts, $settings)) {
+			return "wait";
+		}
+
+		return "due";
+	}
+
+	/*=============================================
+	authorize = the SRI already has the key: only query the authorization
+	resend    = send reception first (a 43 answer then falls through to authorization)
+	=============================================*/
+	public static function mode(array $row): string
+	{
+		$status = self::normalizeStatus($row["status_invoice"] ?? "");
+
+		if (in_array($status, self::RECEIVED_STATUSES, true)) {
+			return "authorize";
+		}
+
+		if ($status === "DEVUELTA" && self::classifyStored($row["last_error_invoice"] ?? "") === "registered") {
+			return "authorize";
+		}
+
+		return "resend";
+	}
+
+	/*=============================================
+	49-digit access key: ddmmyyyy(8) tipo(2) ruc(13) ambiente(1)
+	estab(3) pto(3) secuencial(9) codigo(8) emision(1) dv(1)
+	=============================================*/
+	public static function parseAccessKey($key): ?array
+	{
+		if (!is_string($key) || !preg_match('/^\d{49}$/', $key)) {
+			return null;
+		}
+
+		return array(
+			"fecha"      => substr($key, 0, 8),
+			"tipo"       => substr($key, 8, 2),
+			"ruc"        => substr($key, 10, 13),
+			"ambiente"   => substr($key, 23, 1),
+			"estab"      => substr($key, 24, 3),
+			"pto"        => substr($key, 27, 3),
+			"secuencial" => substr($key, 30, 9)
+		);
+	}
+
+	public static function signedXmlFilename($key): ?string
+	{
+		$p = self::parseAccessKey($key);
+
+		return $p === null ? null : "firmado_" . $p["estab"] . $p["pto"] . $p["secuencial"] . ".xml";
+	}
+
+	/*=============================================
+	Not final and older than the alert threshold (measured from creation)
+	=============================================*/
+	public static function isStuck(array $row, int $now, int $minutes): bool
+	{
+		if (in_array(self::normalizeStatus($row["status_invoice"] ?? ""), self::FINAL_STATUSES, true)) {
+			return false;
+		}
+
+		$queued = self::parseUtc($row["queued_at_invoice"] ?? null);
+
+		return $queued !== null && $now - $queued >= $minutes * 60;
+	}
+
+	/*=============================================
+	Show the "Reenviar al SRI" action
+	=============================================*/
+	public static function canResend($status): bool
+	{
+		$status = self::normalizeStatus($status);
+
+		return $status !== "" && !in_array($status, self::FINAL_STATUSES, true);
+	}
+}

@@ -1,0 +1,244 @@
+<?php
+
+/*=============================================
+Shared steps of the electronic-invoice pipeline, used by:
+  - cms/workers/procesar_factura.php   (launched right after signing)
+  - cms/workers/reprocesar_facturas.php (retries stuck invoices)
+
+facturaProcesar() talks to the SRI, completes an authorized invoice
+(XML, RIDE PDF, client email, invoices row) and records every attempt
+(attempts_invoice, last_attempt_invoice, last_error_invoice).
+=============================================*/
+
+$rutaCmsLib = realpath(__DIR__ . "/..");
+
+require_once $rutaCmsLib . "/controllers/curl.controller.php";
+require_once $rutaCmsLib . "/controllers/sri.controller.php";
+require_once $rutaCmsLib . "/controllers/invoiceretry.controller.php";
+require_once $rutaCmsLib . "/GeneratePDFfromXML/facturapdf.php";
+
+// Exit codes shared by both CLIs
+const FACTURA_OK         = 0;
+const FACTURA_DEVUELTA   = 2;
+const FACTURA_NO_AUTORIZ = 3;
+const FACTURA_ERROR      = 10;
+const FACTURA_OCUPADA    = 11; // another process is already working on this key
+
+function facturaRutaCms()
+{
+	return realpath(__DIR__ . "/..");
+}
+
+function facturaRutaLogs()
+{
+	$ruta = facturaRutaCms() . "/xml/logs";
+	if (!file_exists($ruta)) {
+		mkdir($ruta, 0777, true);
+	}
+	return $ruta;
+}
+
+function facturaLog($claveAcceso, $mensaje)
+{
+	file_put_contents(
+		facturaRutaLogs() . "/" . $claveAcceso . ".log",
+		"[" . date("Y-m-d H:i:s") . "] " . $mensaje . PHP_EOL,
+		FILE_APPEND
+	);
+}
+
+/*=============================================
+Update the invoices row (through the API, no session)
+=============================================*/
+function facturaActualizar($claveAcceso, $campos)
+{
+	$url = "invoices?id=" . urlencode($claveAcceso) . "&nameId=access_key_invoice&token=no&except=id_invoice";
+	$respuesta = CurlController::request($url, "PUT", http_build_query($campos));
+
+	if (!$respuesta || $respuesta->status != 200) {
+		facturaLog($claveAcceso, "ADVERTENCIA: no se pudo actualizar la tabla invoices (" . json_encode($campos) . ")");
+		return false;
+	}
+	return true;
+}
+
+/*=============================================
+The invoices row of an access key, as array (null if missing)
+=============================================*/
+function facturaRegistro($claveAcceso)
+{
+	$respuesta = CurlController::request(
+		"invoices?linkTo=access_key_invoice&equalTo=" . urlencode($claveAcceso),
+		"GET",
+		array()
+	);
+
+	if (!$respuesta || $respuesta->status != 200 || empty($respuesta->results)) {
+		return null;
+	}
+	return (array)$respuesta->results[0];
+}
+
+/*=============================================
+Client and issuer emails of an order (for retries, where there is no session)
+=============================================*/
+function facturaCorreos($idOrder)
+{
+	$cliente = "";
+	$emisor  = "";
+
+	$orden = CurlController::request("orders?linkTo=id_order&equalTo=" . (int)$idOrder . "&select=id_client_order,id_office_order", "GET", array());
+	if ($orden && $orden->status == 200 && !empty($orden->results)) {
+
+		$o = $orden->results[0];
+
+		$c = CurlController::request("clients?linkTo=id_client&equalTo=" . (int)$o->id_client_order . "&select=email_client", "GET", array());
+		if ($c && $c->status == 200 && !empty($c->results)) {
+			$cliente = (string)($c->results[0]->email_client ?? "");
+		}
+
+		$f = CurlController::request("offices?linkTo=id_office&equalTo=" . (int)$o->id_office_order . "&select=email_office", "GET", array());
+		if ($f && $f->status == 200 && !empty($f->results)) {
+			$emisor = (string)($f->results[0]->email_office ?? "");
+		}
+	}
+
+	return array($cliente, $emisor);
+}
+
+/*=============================================
+Steps 3-5 for an AUTORIZADO answer: save the authorized XML, generate the
+RIDE PDF, update the row and email the client (email failure is not fatal)
+=============================================*/
+function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor)
+{
+	$rutaCms = facturaRutaCms();
+
+	$rutaAutorizado = $sri->guardarXmlAutorizado($autorizacion, $rutaCms . "/xml/autorizados", $claveAcceso);
+	facturaLog($claveAcceso, "XML autorizado guardado en: " . $rutaAutorizado);
+
+	$parser = generarPdfDesdeXml($rutaAutorizado, true);
+	$rutaPDF = $rutaCms . "/xml/PDF/" . $parser->claveAcceso . ".pdf";
+	facturaLog($claveAcceso, "PDF generado en: " . $rutaPDF);
+
+	$datos = array(
+		"status_invoice"     => "AUTORIZADO",
+		"pdf_invoice"        => "xml/PDF/" . $parser->claveAcceso . ".pdf",
+		"last_error_invoice" => ""
+	);
+
+	// Real SRI date; otherwise the column takes the UTC time of the update
+	$fecha = SriController::fechaAutorizacionLocal($autorizacion["fechaAutorizacion"] ?? null);
+	if ($fecha) {
+		$datos["authorization_date_invoice"] = $fecha;
+	}
+
+	facturaActualizar($claveAcceso, $datos);
+
+	if ($emailCliente && filter_var($emailCliente, FILTER_VALIDATE_EMAIL)) {
+		try {
+			enviarcorreo($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "");
+			facturaLog($claveAcceso, "Correo enviado a: " . $emailCliente);
+		} catch (Throwable $e) {
+			facturaLog($claveAcceso, "ADVERTENCIA: falló el envío de correo: " . $e->getMessage());
+		}
+	} else {
+		facturaLog($claveAcceso, "Cliente sin correo válido, no se envía email.");
+	}
+}
+
+/*=============================================
+One processing attempt of a signed invoice.
+$modo: "resend" = reception first (a 43/70 answer falls through to the
+authorization), "authorize" = the SRI already has the key.
+Returns a FACTURA_* code.
+=============================================*/
+function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor, $modo = "resend")
+{
+	// One process per key (worker at creation, cron, manual resend)
+	$lock = fopen(facturaRutaLogs() . "/" . $claveAcceso . ".lock", "c");
+	if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+		facturaLog($claveAcceso, "Otro proceso está trabajando esta clave, se omite.");
+		return FACTURA_OCUPADA;
+	}
+
+	$registro = facturaRegistro($claveAcceso);
+	$intentos = (int)($registro["attempts_invoice"] ?? 0) + 1;
+
+	// The attempt is recorded before talking to the SRI, so a crash still counts
+	facturaActualizar($claveAcceso, array(
+		"attempts_invoice"     => $intentos,
+		"last_attempt_invoice" => gmdate("Y-m-d H:i:s")
+	));
+
+	facturaLog($claveAcceso, "Inicio de procesamiento (intento " . $intentos . ", modo " . $modo . "). XML: " . $rutaFirmado);
+
+	try {
+
+		$sri = new SriController();
+
+		/*=============================================
+		1. Reception
+		=============================================*/
+		if ($modo != "authorize") {
+
+			$recepcion = $sri->enviarComprobante($rutaFirmado);
+			facturaLog($claveAcceso, "Recepción SRI: " . $recepcion["estado"]);
+
+			if ($recepcion["estado"] != "RECIBIDA") {
+
+				foreach ($recepcion["mensajes"] as $m) {
+					facturaLog($claveAcceso, "  - " . $m);
+				}
+
+				// 43 CLAVE ACCESO REGISTRADA: already received before, go on with the authorization
+				if (InvoiceRetry::classifyMessages($recepcion["estado"], $recepcion["mensajes"]) != "registered") {
+
+					$error = count($recepcion["mensajes"]) ? implode("\n", $recepcion["mensajes"]) : (string)$recepcion["estado"];
+					facturaActualizar($claveAcceso, array("status_invoice" => "DEVUELTA", "last_error_invoice" => $error));
+					facturaLog($claveAcceso, "Proceso terminado: comprobante DEVUELTO por el SRI.");
+					return FACTURA_DEVUELTA;
+				}
+
+				facturaLog($claveAcceso, "La clave ya estaba registrada en el SRI, se continúa con la autorización.");
+			}
+		}
+
+		/*=============================================
+		2. Authorization (internal retries)
+		=============================================*/
+		$autorizacion = $sri->autorizarComprobante($claveAcceso);
+		facturaLog($claveAcceso, "Autorización SRI: " . $autorizacion["estado"]);
+
+		foreach ($autorizacion["mensajes"] as $m) {
+			facturaLog($claveAcceso, "  - " . $m);
+		}
+
+		if ($autorizacion["estado"] != "AUTORIZADO") {
+			facturaActualizar($claveAcceso, array(
+				"status_invoice"     => $autorizacion["estado"],
+				"last_error_invoice" => implode("\n", array_merge(array($autorizacion["estado"]), $autorizacion["mensajes"]))
+			));
+			facturaLog($claveAcceso, "Proceso terminado: comprobante no autorizado.");
+			return FACTURA_NO_AUTORIZ;
+		}
+
+		/*=============================================
+		3-5. Complete
+		=============================================*/
+		facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor);
+
+		facturaLog($claveAcceso, "Proceso completado con éxito.");
+		return FACTURA_OK;
+
+	} catch (Throwable $e) {
+
+		facturaLog($claveAcceso, "ERROR: " . $e->getMessage());
+		facturaActualizar($claveAcceso, array("status_invoice" => "ERROR", "last_error_invoice" => $e->getMessage()));
+		return FACTURA_ERROR;
+
+	} finally {
+		flock($lock, LOCK_UN);
+		fclose($lock);
+	}
+}
