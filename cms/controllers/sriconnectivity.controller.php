@@ -139,18 +139,78 @@ class SriConnectivity
 		return self::runtimeDir() . "/sri_connectivity.lock";
 	}
 
-	/** Fire-and-forget CLI probe, same background pattern as SriWorker. */
-	public static function launchProbe(): void
+	/**
+	 * Claims the right to start a background probe: at most one launch per cooldown, across
+	 * concurrent requests (the claim is taken under an exclusive lock, before any process starts).
+	 */
+	public static function claimLaunch(string $markerFile, int $now, int $cooldown = self::TTL / 2): bool
+	{
+		$handle = @fopen($markerFile, "c+");
+
+		if (!$handle) {
+			return false;
+		}
+
+		try {
+			if (!flock($handle, LOCK_EX | LOCK_NB)) {
+				return false;
+			}
+
+			$last = (int)trim((string)stream_get_contents($handle));
+
+			// a marker from the future (clock change) never blocks forever
+			if ($last > 0 && $last <= $now && $now - $last < $cooldown) {
+				return false;
+			}
+
+			ftruncate($handle, 0);
+			rewind($handle);
+			fwrite($handle, (string)$now);
+			fflush($handle);
+
+			return true;
+		} finally {
+			flock($handle, LOCK_UN);
+			fclose($handle);
+		}
+	}
+
+	public static function launchMarkerFile(): string
+	{
+		return self::runtimeDir() . "/sri_connectivity.launch";
+	}
+
+	/**
+	 * Fire-and-forget CLI probe, same background pattern as SriWorker. Advisory only: a host
+	 * without exec/popen just keeps the last known status, it never raises.
+	 */
+	public static function launchProbe(): bool
 	{
 		require_once __DIR__ . "/phpcli.controller.php";
 
-		$worker = realpath(__DIR__ . "/../workers/sri_connectivity_probe.php");
-		$php = PhpCli::binary();
+		try {
+			$worker = realpath(__DIR__ . "/../workers/sri_connectivity_probe.php");
+			$php = PhpCli::binary();
 
-		if (PHP_OS_FAMILY === "Windows") {
-			pclose(popen('start /B "" ' . escapeshellarg($php) . " " . escapeshellarg($worker), "r"));
-		} else {
-			exec(escapeshellarg($php) . " " . escapeshellarg($worker) . " > " . PhpCli::nullDevice(PHP_OS_FAMILY) . " 2>&1 &");
+			if (PHP_OS_FAMILY === "Windows") {
+				if (!function_exists("popen")) {
+					return false;
+				}
+
+				pclose(popen('start /B "" ' . escapeshellarg($php) . " " . escapeshellarg($worker), "r"));
+			} else {
+				if (!function_exists("exec")) {
+					return false;
+				}
+
+				exec(escapeshellarg($php) . " " . escapeshellarg($worker) . " > " . PhpCli::nullDevice(PHP_OS_FAMILY) . " 2>&1 &");
+			}
+
+			return true;
+		} catch (\Throwable $e) {
+			error_log("SRI connectivity probe could not be launched: " . $e->getMessage());
+
+			return false;
 		}
 	}
 

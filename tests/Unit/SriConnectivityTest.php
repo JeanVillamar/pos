@@ -130,6 +130,23 @@ class SriConnectivityTest extends TestCase
         @unlink($lockFile);
     }
 
+    public function testProbeLaunchesAreRateLimited(): void
+    {
+        $marker = $this->cache . '.launch';
+
+        try {
+            $this->assertTrue(SriConnectivity::claimLaunch($marker, 1000, 30));
+            // concurrent or repeated polls within the cooldown do not start another process
+            $this->assertFalse(SriConnectivity::claimLaunch($marker, 1010, 30));
+            $this->assertTrue(SriConnectivity::claimLaunch($marker, 1031, 30));
+            // a marker from the future (clock change) never blocks forever
+            file_put_contents($marker, '99999');
+            $this->assertTrue(SriConnectivity::claimLaunch($marker, 2000, 30));
+        } finally {
+            @unlink($marker);
+        }
+    }
+
     public function testTcpProbeFailsFastOnAClosedPort(): void
     {
         $start = microtime(true);
