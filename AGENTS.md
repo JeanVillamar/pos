@@ -109,6 +109,7 @@ php --version           # PHP 8.1.34
 - **Firma**: valida el `.p12` con `keytool` antes de ejecutar el firmador.
 - **PDF/RIDE**: el logo se obtiene desde `informations`; no debe imprimirse como `Logo` en información adicional.
 - **Worker**: `cms/workers/procesar_factura.php` autoriza en SRI, genera PDF, envía correo y actualiza `invoices`.
+- **Reintentos**: `cms/workers/reprocesar_facturas.php` (cron cada 5 min, ver `PRODUCCION.md` punto 17) reintenta facturas atascadas con backoff; pasos compartidos en `cms/workers/factura_lib.php`, política en `InvoiceRetry`. Facturación tiene «Reenviar al SRI» y un banner de alerta para admin.
 
 ---
 

@@ -52,7 +52,15 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
 ## MEDIUM
 
 16. **Zona horaria:** la API no fija zona; MySQL en `SYSTEM` (UTC en el contenedor). Fijar `America/Guayaquil` en `api/index.php` y documentar.
-17. **Worker sin reintentos ni alertas:** se lanza con `exec(... &)`; si el SRI cae, la factura queda `PENDIENTE` para siempre. Cron con `flock` que reprocese `invoices` por estado y alerte las antiguas.
+17. **Worker sin reintentos ni alertas — RESUELTO (2026-12-15):** `cms/workers/reprocesar_facturas.php` reintenta las facturas `PENDIENTE`, `ERROR`, `RECIBIDA`, `EN PROCESO` y las `DEVUELTA` sin respuesta del SRI / con clave ya registrada (códigos 43 y 70). Una `DEVUELTA` por contenido (firma, estructura, secuencial) y `NO AUTORIZADO` nunca se reintentan solas. Una sola instancia (`flock`), backoff 1, 2, 5, 10, 30 min y luego cada 60 min; deja de reintentar a las 24 h (`reintentos_factura` en `cms/config/facturacion.config.php`: `backoff_segundos`, `horas_max`, `alerta_minutos`). Si el SRI ya tiene la clave solo consulta la autorización; si no, reenvía recepción y autorización y completa igual que el worker (XML, RIDE, correo). Migración: `migrations/2026-12-15-invoices-retry.sql`. En el CMS, un banner avisa a superadmin/admin de las facturas sin autorizar tras 10 min y Facturación tiene la acción «Reenviar al SRI».
+
+    Programarlo (cada 5 min; el SRI exige transmisión inmediata, no lo dejes más espaciado):
+
+    ```cron
+    */5 * * * * /opt/homebrew/opt/php@8.1/bin/php /ruta/pos/cms/workers/reprocesar_facturas.php >> /ruta/pos/cms/xml/logs/reprocesar.log 2>&1
+    ```
+
+    En macOS puede usarse un LaunchAgent (`~/Library/LaunchAgents/com.pos.reprocesar-facturas.plist`) con `ProgramArguments` = php + script, `StartInterval` = 300 y `StandardOutPath`/`StandardErrorPath` = `cms/xml/logs/reprocesar.log`. Prueba manual: `php cms/workers/reprocesar_facturas.php --dry-run`, o `--id=<id_invoice>` para forzar una factura.
 18. **Errores que filtran detalles:** `Connection::connect` hace `die($e->getMessage())`; respuestas de la API se muestran en la UI.
 19. **Logs sin rotación** (`cms/xml/logs/` crece sin límite). `mkdir(..., 0777)` en `xml/firmados` y `xml/logs`.
 20. **Dependencias:** `api/` sin `composer.lock` (firebase/php-jwt ^5.4 sin fijar, versión antigua); dos versiones de PHPMailer (6.9.2 y 6.9.3); revisar `isRemoteEnabled` de dompdf. Correr `composer audit`.
