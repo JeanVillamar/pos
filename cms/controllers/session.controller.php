@@ -14,6 +14,9 @@ POS_TRUST_PROXY_HTTPS=1 is set explicitly in .env (see PRODUCCION.md).
 =============================================*/
 class SessionConfig
 {
+    /* Session key that records the flags of the last cookie sent: "plain" or "secure" */
+    public const COOKIE_MARK = '_cookie_flags';
+
     /* Whether the request used TLS; $trustProxy opts in to X-Forwarded-Proto. */
     public static function isHttps(array $server, bool $trustProxy): bool
     {
@@ -63,6 +66,33 @@ class SessionConfig
         ini_set('session.use_only_cookies', '1');
 
         session_start();
+
+        $reissue = self::needsReissue($_SESSION, session_id(), $_COOKIE[session_name()] ?? null, $https);
+
+        if ($reissue && !headers_sent()) {
+            $params = self::cookieParams($https);
+            unset($params['lifetime']);
+            setcookie(session_name(), session_id(), $params + ['expires' => 0]);
+        }
+
+        if ($reissue || !isset($_SESSION[self::COOKIE_MARK])) {
+            $_SESSION[self::COOKIE_MARK] = $https ? 'secure' : 'plain';
+        }
+    }
+
+    /*
+     * PHP resumes a session without sending Set-Cookie, so a cookie issued
+     * before this class existed (or before HTTPS) would keep its old flags.
+     */
+    public static function needsReissue(array $session, string $id, $cookieId, bool $https): bool
+    {
+        if ($cookieId !== $id) {
+            return false; // new session: session_start() already sent the hardened cookie
+        }
+
+        $mark = $session[self::COOKIE_MARK] ?? null;
+
+        return $mark === null || ($https && $mark !== 'secure');
     }
 
     /* Issue a fresh session id after a privilege change (login), dropping the old one. */

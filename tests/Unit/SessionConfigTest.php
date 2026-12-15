@@ -88,4 +88,25 @@ class SessionConfigTest extends TestCase
 
         $this->assertSame('yes', shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code)));
     }
+
+    /* PHP resumes a session without sending Set-Cookie, so an older cookie keeps its weak flags */
+    public function testResumedSessionWithoutAHardenedCookieIsReissuedOnce(): void
+    {
+        $this->assertTrue(SessionConfig::needsReissue([], 'abc', 'abc', false));
+        $this->assertFalse(SessionConfig::needsReissue([SessionConfig::COOKIE_MARK => 'plain'], 'abc', 'abc', false));
+    }
+
+    public function testCookieIsReissuedWhenTheSessionMovesToHttps(): void
+    {
+        $this->assertTrue(SessionConfig::needsReissue([SessionConfig::COOKIE_MARK => 'plain'], 'abc', 'abc', true));
+        $this->assertFalse(SessionConfig::needsReissue([SessionConfig::COOKIE_MARK => 'secure'], 'abc', 'abc', true));
+        // Never downgrade a Secure cookie from a plain HTTP request
+        $this->assertFalse(SessionConfig::needsReissue([SessionConfig::COOKIE_MARK => 'secure'], 'abc', 'abc', false));
+    }
+
+    public function testNewSessionsAreNotReissued(): void
+    {
+        $this->assertFalse(SessionConfig::needsReissue([], 'new', null, false));
+        $this->assertFalse(SessionConfig::needsReissue([], 'new', 'rejected-by-strict-mode', false));
+    }
 }
