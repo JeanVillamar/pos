@@ -54,10 +54,7 @@ if(!$adminTable || $adminTable->status == 404){
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<meta name="csrf-token" content="<?php echo htmlspecialchars(CsrfController::token(), ENT_QUOTES, 'UTF-8'); ?>">
-	<link rel="icon" href="https://cdn-icons-png.flaticon.com/512/9966/9966194.png">
-
-	<link rel="preconnect" href="https://fonts.googleapis.com">
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link rel="icon" type="image/svg+xml" href="/views/assets/img/favicon.svg">
 
 	<!--=============================================
 	Validamos si admin existe
@@ -152,7 +149,7 @@ if(!$adminTable || $adminTable->status == 404){
 	<!-- https://fontawesome.com/v5/search -->
 	<link rel="stylesheet" href="/views/assets/plugins/fontawesome-free/css/all.min.css">
 	<!-- https://icons.getbootstrap.com/ -->
-	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.10.3/font/bootstrap-icons.min.css">
+	<link rel="stylesheet" href="/views/assets/plugins/bootstrap-icon/bootstrap-icons.min.css">
 	<!-- https://www.jqueryscript.net/demo/Google-Inbox-Style-Linear-Preloader-Plugin-with-jQuery-CSS3/#google_vignette -->
 	<link rel="stylesheet" href="/views/assets/plugins/material-preloader/material-preloader.css">
 	<!-- https://codeseven.github.io/toastr/demo.html -->
