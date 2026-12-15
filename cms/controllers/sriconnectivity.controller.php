@@ -54,10 +54,12 @@ class SriConnectivity
 			return array("online" => true, "checked_at" => $now);
 		}
 
+		$target = $endpoint["host"] . ":" . $endpoint["port"];
 		$cached = is_file($cacheFile) ? json_decode((string)@file_get_contents($cacheFile), true) : null;
 
-		if (is_array($cached) && isset($cached["online"], $cached["checked_at"]) && is_bool($cached["online"]) && is_int($cached["checked_at"])
-			&& $cached["checked_at"] <= $now && $now - $cached["checked_at"] < $ttl) {
+		// a cached answer is only valid for the endpoint it probed
+		if (is_array($cached) && isset($cached["online"], $cached["checked_at"], $cached["target"]) && is_bool($cached["online"]) && is_int($cached["checked_at"])
+			&& $cached["target"] === $target && $cached["checked_at"] <= $now && $now - $cached["checked_at"] < $ttl) {
 			return array("online" => $cached["online"], "checked_at" => $cached["checked_at"]);
 		}
 
@@ -66,7 +68,7 @@ class SriConnectivity
 
 		$tmp = $cacheFile . "." . getmypid() . ".tmp";
 
-		if (@file_put_contents($tmp, json_encode($result)) !== false) {
+		if (@file_put_contents($tmp, json_encode($result + array("target" => $target))) !== false) {
 			@rename($tmp, $cacheFile);
 		}
 

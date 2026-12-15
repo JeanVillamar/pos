@@ -55,6 +55,17 @@ class SriConnectivityTest extends TestCase
         $this->assertSame(1000, $second['checked_at']);
     }
 
+    public function testCacheOfAnotherEndpointIsNotReused(): void
+    {
+        $calls = 0;
+        $probe = function () use (&$calls) { $calls++; return $calls > 1; };
+
+        // environment 2 offline at 1000, then environment 1 is selected at 1030
+        $this->assertFalse(SriConnectivity::status($this->config('2'), $this->cache, 1000, $probe, 60)['online']);
+        $this->assertTrue(SriConnectivity::status($this->config('1'), $this->cache, 1030, $probe, 60)['online']);
+        $this->assertSame(2, $calls);
+    }
+
     public function testProbeRunsAgainAfterTheTtl(): void
     {
         $answers = [false, true];
