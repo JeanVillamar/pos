@@ -369,6 +369,8 @@ class CreditNoteService
 		return self::result(200, true, "ok", array(
 			"invoice" => SriDocument::documentNumber($ctx["invoice"]->access_key_invoice),
 			"lines"   => $lines,
+			// pre-selected refund method: how the invoice was paid, else efectivo
+			"refund_method" => CashRefund::normalize("", $ctx["order"]->method_order ?? null),
 		));
 	}
 

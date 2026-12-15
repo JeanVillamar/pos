@@ -113,4 +113,16 @@ final class CashRefundTest extends TestCase
             $this->assertTrue(CreditNoteService::requiresOpenCaja($method));
         }
     }
+
+    public function testCajaReportListsEveryMethodAndFlagsTheNonCashOnes(): void
+    {
+        $html = CashRefund::reportHtml([
+            $this->bill(50, 'tarjeta', 'Nota de crédito 001-001-000000001 (factura 001-001-000000009)'),
+        ]);
+
+        $this->assertStringContainsString('Devoluciones (notas de crédito)', $html);
+        $this->assertStringContainsString('Tarjeta: $ 50.00 (no afecta el efectivo)', $html);
+        $this->assertStringContainsString('Transferencia: $ 0.00', $html);
+        $this->assertStringContainsString('Efectivo: $ 0.00</div>', $html);
+    }
 }
