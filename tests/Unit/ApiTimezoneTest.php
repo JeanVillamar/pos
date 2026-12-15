@@ -39,4 +39,15 @@ class ApiTimezoneTest extends TestCase
 
         $this->assertStringNotContainsString('time_zone', strtolower($connection));
     }
+
+    /* date_order is a UTC TIMESTAMP that changes on every update; the signed XML uses date_created_order */
+    public function testOrderDocumentsShowTheSameIssueDateAsTheXml(): void
+    {
+        foreach (['reports.php', 'report_facturas.php'] as $file) {
+            $source = file_get_contents(__DIR__ . '/../../cms/views/pages/reports/' . $file);
+
+            $this->assertStringContainsString('strtotime($order->date_created_order)', $source, $file);
+            $this->assertStringNotContainsString('$order->date_order', $source, $file);
+        }
+    }
 }
