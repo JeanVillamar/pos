@@ -207,6 +207,17 @@ class AjaxGuard{
 	}
 
 	/*=============================================
+	Role of the logged-in admin (never the one posted by the browser)
+	=============================================*/
+
+	public static function role(){
+
+		$admin = $_SESSION["admin"] ?? null;
+
+		return is_object($admin) ? ($admin->rol_admin ?? "") : "";
+	}
+
+	/*=============================================
 	CSRF decision for an AJAX request: 200 allowed, 403 rejected.
 	Safe methods are exempt; any other method needs the session token,
 	sent by the JS in the X-CSRF-Token header (or a csrf_token field).

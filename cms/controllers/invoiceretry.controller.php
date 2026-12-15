@@ -231,6 +231,18 @@ class InvoiceRetry
 	}
 
 	/*=============================================
+	Rows that raise the alert, oldest first
+	=============================================*/
+	public static function stuck(array $rows, int $now, int $minutes): array
+	{
+		$out = array_values(array_filter(array_map(fn($row) => (array)$row, $rows), fn($row) => self::isStuck($row, $now, $minutes)));
+
+		usort($out, fn($a, $b) => strcmp((string)($a["queued_at_invoice"] ?? ""), (string)($b["queued_at_invoice"] ?? "")));
+
+		return $out;
+	}
+
+	/*=============================================
 	Show the "Reenviar al SRI" action
 	=============================================*/
 	public static function canResend($status): bool

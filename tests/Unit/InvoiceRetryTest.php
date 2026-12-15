@@ -227,4 +227,17 @@ final class InvoiceRetryTest extends TestCase
         $this->assertFalse(InvoiceRetry::canResend('NO AUTORIZADO'));
         $this->assertFalse(InvoiceRetry::canResend(null));
     }
+
+    public function testStuckListKeepsOnlyStuckRowsOldestFirst(): void
+    {
+        $now = $this->at('2026-12-15 10:30:00');
+        $rows = [
+            $this->row('PENDIENTE', ['id_invoice' => 3, 'queued_at_invoice' => '2026-12-15 10:25:00']),
+            $this->row('ERROR', ['id_invoice' => 2, 'queued_at_invoice' => '2026-12-15 10:00:00']),
+            $this->row('AUTORIZADO', ['id_invoice' => 1, 'queued_at_invoice' => '2026-12-15 09:00:00']),
+            $this->row('NO AUTORIZADO', ['id_invoice' => 0, 'queued_at_invoice' => '2026-12-14 09:00:00']),
+        ];
+        $stuck = InvoiceRetry::stuck($rows, $now, 10);
+        $this->assertSame([2], array_column($stuck, 'id_invoice'));
+    }
 }
