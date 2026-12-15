@@ -254,4 +254,15 @@ final class InvoiceRetryTest extends TestCase
         $this->assertSame(['action' => 'go', 'mode' => 'resend'], InvoiceRetry::lockedDecision($this->row('PENDIENTE')));
         $this->assertSame(['action' => 'go', 'mode' => 'authorize'], InvoiceRetry::lockedDecision($this->row('RECIBIDA')));
     }
+
+    public function testCandidateStatusesAreTheNonFinalOnes(): void
+    {
+        $statuses = InvoiceRetry::candidateStatuses();
+
+        foreach (['PENDIENTE', 'ERROR', 'RECIBIDA', 'EN PROCESO', 'SIN_RESPUESTA', 'DEVUELTA'] as $s) {
+            $this->assertContains($s, $statuses);
+        }
+        $this->assertNotContains('AUTORIZADO', $statuses);
+        $this->assertNotContains('NO AUTORIZADO', $statuses);
+    }
 }

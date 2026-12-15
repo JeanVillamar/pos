@@ -76,7 +76,31 @@ foreach ($manual !== null ? array($manualTipo) : array(SriDocument::INVOICE, Sri
 	if ($manual !== null) {
 		$r = CurlController::request($meta["table"] . "?linkTo=" . $idColumna . "&equalTo=" . $manual . "&select=" . $columnas, "GET", array());
 	} else {
-		$r = CurlController::request($meta["table"] . "?orderBy=" . $idColumna . "&orderMode=DESC&startAt=0&endAt=500&select=" . $columnas, "GET", array());
+		// Filter by non-final status BEFORE the limit: with one unfiltered "newest 500"
+		// query, finished documents could fill the window and hide older due ones.
+		// One query per status (case-insensitive match), merged oldest first.
+		$r = (object)array("status" => 404, "results" => array());
+		$porId = array();
+
+		foreach (InvoiceRetry::candidateStatuses() as $estado) {
+			$q = CurlController::request(
+				$meta["table"] . "?linkTo=" . SriDocument::column("status_invoice", $tipo) . "&equalTo=" . urlencode($estado)
+				. "&orderBy=" . $idColumna . "&orderMode=DESC&startAt=0&endAt=500&select=" . $columnas,
+				"GET",
+				array()
+			);
+
+			if ($q && $q->status == 200 && !empty($q->results)) {
+				foreach ($q->results as $fila) {
+					$porId[(int)$fila->{$idColumna}] = $fila;
+				}
+			}
+		}
+
+		if (count($porId) > 0) {
+			ksort($porId, SORT_NUMERIC);
+			$r = (object)array("status" => 200, "results" => array_reverse(array_values($porId)));
+		}
 	}
 
 	if (!$r || $r->status != 200 || empty($r->results)) {

@@ -37,6 +37,16 @@ class InvoiceRetry
 	/*=============================================
 	Settings from facturacion.config.php ("reintentos_factura"), with defaults
 	=============================================*/
+	/*=============================================
+	Statuses a document can still leave by retrying (everything not final):
+	the reprocessor queries each one so the API limit applies to due documents
+	only, never to the newest rows of any status
+	=============================================*/
+	public static function candidateStatuses(): array
+	{
+		return array_merge(self::RETRYABLE_STATUSES, array("DEVUELTA"));
+	}
+
 	public static function settings($config): array
 	{
 		$custom = is_array($config) && is_array($config["reintentos_factura"] ?? null) ? $config["reintentos_factura"] : array();
