@@ -2,6 +2,8 @@
 
 use PHPUnit\Framework\TestCase;
 
+require_once __DIR__ . '/../../cms/controllers/escape.helper.php';
+
 /*=============================================
 The browser decodes HTML entities before running an inline handler, so
 pos_html() inside a quoted JS string does not stop a quote from closing

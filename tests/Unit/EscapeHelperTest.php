@@ -78,4 +78,25 @@ class EscapeHelperTest extends TestCase
         $this->assertSame('', pos_css_value('red;background:url(http://evil/x)'));
         $this->assertSame('', pos_css_value('"><script>'));
     }
+
+    public function testCssUrlStaysInsideOneQuotedUrlToken(): void
+    {
+        $css = htmlspecialchars_decode(pos_css_url("https://example.test/a');display:none;/*\\ \"b"), ENT_QUOTES);
+
+        $this->assertDoesNotMatchRegularExpression('/[\'"();\\\\\s]/', $css);
+        $this->assertStringStartsWith('https://example.test/a%27%29%3B', $css);
+
+        $this->assertSame('/views/assets/files/fondo%20(1).webp', str_replace(['%28', '%29'], ['(', ')'], pos_css_url('/views/assets/files/fondo (1).webp')));
+        $this->assertSame('https://example.test/a%20b?x=1&amp;y=2', pos_css_url('https://example.test/a%20b?x=1&y=2'));
+        $this->assertSame('#', pos_css_url('javascript:alert(1)'));
+    }
+
+    public function testBackgroundImagesUseTheCssHelper(): void
+    {
+        foreach (['login/login.php', '404/404.php'] as $view) {
+            $source = file_get_contents(__DIR__ . '/../../cms/views/pages/' . $view);
+
+            $this->assertStringContainsString('pos_css_url($admin->back_admin)', $source, $view);
+        }
+    }
 }

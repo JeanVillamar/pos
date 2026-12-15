@@ -36,6 +36,15 @@ class ClientMarkupEscapeTest extends TestCase
         $this->assertStringNotContainsString('<option value="${Object.values(e)[0]}">', $source);
     }
 
+    public function testObjectAndJsonFieldsAreSerializedWithJsonStringify(): void
+    {
+        $source = file_get_contents(self::JS . 'dynamic-forms/dynamic-forms.js');
+
+        $this->assertSame(1, preg_match('/function fncPairsToJson\(.*?\n\}/s', $source, $match));
+        $this->assertSame(2, substr_count($match[0], 'JSON.stringify('));
+        $this->assertStringNotContainsString('.replace(/"/g', $source);
+    }
+
     public function testModuleEditorEscapesEveryColumnValue(): void
     {
         $this->assertDoesNotMatchRegularExpression('/\$\{e\./', file_get_contents(self::JS . 'modules/modules.js'));

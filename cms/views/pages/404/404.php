@@ -1,5 +1,5 @@
 <div class="container-fluid backgroundImage" <?php if (!empty($admin->back_admin)): ?>
-	style="background-image: url('<?php echo pos_url($admin->back_admin) ?>')"
+	style="background-image: url('<?php echo pos_css_url($admin->back_admin) ?>')"
 <?php endif ?>>
 
 	

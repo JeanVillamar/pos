@@ -51,14 +51,16 @@ Quitar un objeto
 
 function removeObject(column, position, event){
 
-	if(position == "_0"){
+	var row = $(event.target).closest(".itemObject");
+
+	if(row.closest(".itemsObject").find(".itemObject").length <= 1){
 
 		fncToastr("error", "Debe existir un item de objeto");
 
 		return;
 	}
 
-	$(event.target).parent().parent().parent().parent().remove();
+	row.remove();
 
 	changeItemObject(column);
 
@@ -73,18 +75,21 @@ function changeItemObject(column){
 	var propertyObject = $(".propertyObject."+column);
 	var valueObject = $(".valueObject."+column);
 
-	var object = '{';
+	$("#"+column).val(fncPairsToJson(propertyObject, valueObject));
+}
 
-	propertyObject.each((i)=>{
+/*=============================================
+Convertir campos propiedad/valor a JSON (en el orden del formulario)
+=============================================*/
 
-		object +='"'+ $(propertyObject[i]).val()+'":"'+$(valueObject[i]).val().replace(/"/g,'\\"')+'",';
-		
-	})
+function fncPairsToJson(properties, values){
 
-	object = object.slice(0, -1);
-	object += '}';
-	
-	$("#"+column).val(object);
+	var pairs = properties.toArray().map((property,i)=>
+		JSON.stringify($(property).val())+":"+JSON.stringify($(values[i]).val())
+	);
+
+	return "{"+pairs.join(",")+"}";
+
 }
 
 /*=============================================
@@ -104,16 +109,17 @@ Quitar un objeto
 =============================================*/
 
 function removeJson(column, position,event){
-	console.log("position", position);
 
-	if(position == "_0"){
+	var row = $(event.target).closest(".itemJson");
+
+	if(row.closest(".jsonGroup").find(".itemJson").length <= 1){
 
 		fncToastr("error", "Debe existir un item de objeto");
 
 		return;
 	}
 
-	$(event.target).parent().parent().parent().parent().remove();
+	row.remove();
 
 	changeItemJson(column);
 
@@ -144,7 +150,7 @@ function removeJsonGroup(column, position, event){
 
 	}
 
-	$(event.target).parent().parent().remove();
+	$(event.target).closest(".jsonGroup").remove();
 
 	changeItemJson(column);
 
@@ -158,30 +164,18 @@ function changeItemJson(column){
 
 	var jsonGroup = $(".jsonGroup."+column);
 
-	var jSon = '[';
+	var groups = [];
 
 	jsonGroup.each((f)=>{
 
 		var propertyJson = $("."+$(jsonGroup[f]).attr("position")+"propertyJson."+column);
 		var valueJson = $("."+$(jsonGroup[f]).attr("position")+"valueJson."+column);
 
-		jSon += '{';
-
-		propertyJson.each((i)=>{
-
-			jSon +='"'+$(propertyJson[i]).val()+'":"'+$(valueJson[i]).val().replace(/"/g,'\\"')+'",';
-			
-		})
-
-		jSon = jSon.slice(0, -1);
-		jSon += '},';
+		groups.push(fncPairsToJson(propertyJson, valueJson));
 
 	})
 
-	jSon = jSon.slice(0, -1);
-	jSon += ']';
-	
-	$("#"+column).val(jSon);
+	$("#"+column).val("["+groups.join(",")+"]");
 }
 
 /*=============================================

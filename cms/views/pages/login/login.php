@@ -24,7 +24,7 @@ if(isset($_GET["scode"])){
 
 
 <div class="container-fluid backgroundImage" <?php if (!empty($admin->back_admin)): ?>
-	style="background-image: url('<?php echo pos_url($admin->back_admin) ?>')"
+	style="background-image: url('<?php echo pos_css_url($admin->back_admin) ?>')"
 <?php else: ?>
 	style="background-color:  #f0f0f5 !important"
 <?php endif ?>>
