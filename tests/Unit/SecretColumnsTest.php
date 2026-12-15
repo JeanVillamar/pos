@@ -45,4 +45,17 @@ class SecretColumnsTest extends TestCase
     {
         $this->assertSame(SensitiveColumns::forTable('admins'), SensitiveColumns::forTable('Admins'));
     }
+
+    /* MySQL matches column names case-insensitively */
+    public function testGenericFormSkipsSecretColumnsInAnyCase(): void
+    {
+        foreach (['token_admin', 'TOKEN_admin', 'Scode_Admin', 'KEYS_FOLDER'] as $column) {
+            $this->assertTrue(SecretColumns::skipInGenericForm($column), $column);
+        }
+
+        // Only the exact name reaches the branch that hashes or encrypts the value
+        $this->assertFalse(SecretColumns::skipInGenericForm('password_admin'));
+        $this->assertTrue(SecretColumns::skipInGenericForm('PASSWORD_admin'));
+        $this->assertFalse(SecretColumns::skipInGenericForm('title_product'));
+    }
 }

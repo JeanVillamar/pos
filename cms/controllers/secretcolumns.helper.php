@@ -23,7 +23,8 @@ class SecretColumns{
 	/* True for secret columns the generic form must skip entirely. */
 	static public function skipInGenericForm($column){
 
-		return in_array($column, self::ALL, true) && !in_array($column, self::WRITE_ONLY, true);
+		// MySQL ignores the case of column names; the write-only branches match the exact name
+		return in_array(strtolower(trim((string)$column)), self::ALL, true) && !in_array($column, self::WRITE_ONLY, true);
 
 	}
 
