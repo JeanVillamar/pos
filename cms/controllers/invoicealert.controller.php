@@ -21,13 +21,13 @@ class InvoiceAlert
 		$minutos = InvoiceRetry::settings($config)["alerta_minutos"];
 
 		// One query per non-final status: authorized rows can never fill the window and
-		// hide an old unauthorized invoice (the limit applies to candidates only)
+		// hide an old unauthorized invoice (the limit applies to candidates only), oldest queued first so overdue ones always make the window
 		$rows = array();
 
 		foreach (InvoiceRetry::candidateStatuses() as $estado) {
 			$r = CurlController::request(
 				"invoices?linkTo=status_invoice&equalTo=" . rawurlencode($estado)
-				. "&orderBy=id_invoice&orderMode=DESC&startAt=0&endAt=100&select=id_invoice,status_invoice,attempts_invoice,last_error_invoice,queued_at_invoice",
+				. "&orderBy=queued_at_invoice&orderMode=ASC&startAt=0&endAt=100&select=id_invoice,status_invoice,attempts_invoice,last_error_invoice,queued_at_invoice",
 				"GET",
 				array()
 			);
