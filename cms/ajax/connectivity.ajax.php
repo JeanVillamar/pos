@@ -5,25 +5,32 @@ require_once "../controllers/sriconnectivity.controller.php";
 
 /*=============================================
 SRI reachability for the cashier's notice. Read-only GET (no CSRF), any logged-in admin.
-The probe is cached, so polling never stalls on the network.
+Never probes the network: it reads the cache and, when it is stale, launches ONE background
+CLI probe, returning the last known status meanwhile.
 =============================================*/
 
 AjaxGuard::enforce(AjaxGuard::ANY);
 
-// Release the session lock: a slow probe must not block the other requests of the user
 session_write_close();
 
 $ruta = __DIR__ . "/../config/facturacion.config.php";
 $config = file_exists($ruta) ? require $ruta : array();
 
-$status = SriConnectivity::status($config, SriConnectivity::cacheFile(), time());
+$state = SriConnectivity::read($config, SriConnectivity::cacheFile(), time());
+
+if (SriConnectivity::shouldLaunch($state)) {
+	SriConnectivity::launchProbe();
+}
 
 header("Content-Type: application/json");
 header("Cache-Control: no-store");
 
 echo json_encode(array(
 	"status" => 200,
-	"online" => $status["online"],
-	"checked_at" => $status["checked_at"],
-	"message" => SriConnectivity::MESSAGE
+	"configured" => $state["configured"],
+	// null (unknown / not configured) never shows the warning
+	"online" => $state["online"],
+	"stale" => $state["stale"],
+	"checked_at" => $state["checked_at"],
+	"message" => SriConnectivity::message($config)
 ));

@@ -65,6 +65,12 @@ $config = file_exists(__DIR__ . "/../config/facturacion.config.php") ? require _
 $politica = InvoiceRetry::settings($config);
 $ahora = time();
 
+// Keep the cashier's connectivity notice fresh (cheap: one short TCP connect, already a CLI)
+if ($manual === null && !$dryRun) {
+	require_once __DIR__ . "/../controllers/sriconnectivity.controller.php";
+	SriConnectivity::runLocked($config, SriConnectivity::cacheFile(), SriConnectivity::lockFile(), $ahora);
+}
+
 // Columns read per document, written with the invoices names and translated to each table
 $columnasBase = array("id_invoice", "id_order_invoce", "access_key_invoice", "status_invoice", "attempts_invoice", "last_attempt_invoice", "last_error_invoice", "queued_at_invoice", "recipient_email_invoice");
 

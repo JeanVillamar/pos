@@ -93,8 +93,9 @@ Summernote
 /* The Summernote bs4 build marks its dropdowns with data-toggle (Bootstrap 4 API). The page only
 loads the local Bootstrap 5 bundle (no CDN), whose data-api reads data-bs-toggle: translate on click. */
 $(document).on('click', '.note-editor [data-toggle="dropdown"]', function(){
-  if(window.bootstrap && bootstrap.Dropdown){
-    // mark it as a Bootstrap 5 toggle so Bootstrap's own outside-click/Escape handling closes it
+  // Only the first click: afterwards the element carries data-bs-toggle and Bootstrap handles
+  // clicks, outside click and Escape itself (toggling here again would cancel its own listener).
+  if(window.bootstrap && bootstrap.Dropdown && !bootstrap.Dropdown.getInstance(this)){
     this.setAttribute('data-bs-toggle', 'dropdown');
     bootstrap.Dropdown.getOrCreateInstance(this).toggle();
   }

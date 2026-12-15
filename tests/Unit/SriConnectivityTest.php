@@ -41,56 +41,93 @@ class SriConnectivityTest extends TestCase
         $this->assertNull(SriConnectivity::endpoint(['ambiente' => '1', 'sri' => ['1' => ['recepcion' => 'garbage']]]));
     }
 
-    public function testProbeResultIsCachedForTheTtl(): void
+    public function testMissingCacheIsUnknownAndStale(): void
     {
-        $calls = 0;
-        $probe = function () use (&$calls) { $calls++; return false; };
+        $state = SriConnectivity::read($this->config(), $this->cache, 1000, 60);
 
-        $first = SriConnectivity::status($this->config(), $this->cache, 1000, $probe, 60);
-        $second = SriConnectivity::status($this->config(), $this->cache, 1030, $probe, 60);
-
-        $this->assertFalse($first['online']);
-        $this->assertFalse($second['online']);
-        $this->assertSame(1, $calls);
-        $this->assertSame(1000, $second['checked_at']);
+        $this->assertTrue($state['configured']);
+        $this->assertNull($state['online']);
+        $this->assertTrue($state['stale']);
+        $this->assertTrue(SriConnectivity::shouldLaunch($state));
     }
 
-    public function testCacheOfAnotherEndpointIsNotReused(): void
+    public function testFreshCacheIsServedWithoutLaunching(): void
     {
-        $calls = 0;
-        $probe = function () use (&$calls) { $calls++; return $calls > 1; };
+        SriConnectivity::refresh($this->config(), $this->cache, 1000, fn() => false);
+        $state = SriConnectivity::read($this->config(), $this->cache, 1030, 60);
 
-        // environment 2 offline at 1000, then environment 1 is selected at 1030
-        $this->assertFalse(SriConnectivity::status($this->config('2'), $this->cache, 1000, $probe, 60)['online']);
-        $this->assertTrue(SriConnectivity::status($this->config('1'), $this->cache, 1030, $probe, 60)['online']);
-        $this->assertSame(2, $calls);
+        $this->assertFalse($state['online']);
+        $this->assertFalse($state['stale']);
+        $this->assertSame(1000, $state['checked_at']);
+        $this->assertFalse(SriConnectivity::shouldLaunch($state));
     }
 
-    public function testProbeRunsAgainAfterTheTtl(): void
+    public function testStaleCacheKeepsTheLastKnownStatusAndAsksForAProbe(): void
     {
-        $answers = [false, true];
-        $probe = function () use (&$answers) { return array_shift($answers); };
+        SriConnectivity::refresh($this->config(), $this->cache, 1000, fn() => false);
+        $state = SriConnectivity::read($this->config(), $this->cache, 1061, 60);
 
-        $this->assertFalse(SriConnectivity::status($this->config(), $this->cache, 1000, $probe, 60)['online']);
-        $this->assertTrue(SriConnectivity::status($this->config(), $this->cache, 1061, $probe, 60)['online']);
+        $this->assertFalse($state['online']);
+        $this->assertTrue($state['stale']);
+        $this->assertTrue(SriConnectivity::shouldLaunch($state));
     }
 
-    public function testCacheFromTheFutureOrCorruptedIsIgnored(): void
+    public function testCacheOfAnotherEndpointIsUnknown(): void
     {
-        $probe = fn() => true;
+        SriConnectivity::refresh($this->config('2'), $this->cache, 1000, fn() => false);
+        $state = SriConnectivity::read($this->config('1'), $this->cache, 1010, 60);
 
-        file_put_contents($this->cache, json_encode(['online' => false, 'checked_at' => 5000]));
-        $this->assertTrue(SriConnectivity::status($this->config(), $this->cache, 1000, $probe, 60)['online']);
+        $this->assertNull($state['online']);
+        $this->assertTrue($state['stale']);
+    }
+
+    public function testCacheFromTheFutureOrCorruptedIsUnknown(): void
+    {
+        file_put_contents($this->cache, json_encode(['online' => false, 'checked_at' => 5000, 'target' => 'celcer.sri.gob.ec:443']));
+        $this->assertNull(SriConnectivity::read($this->config(), $this->cache, 1000, 60)['online']);
 
         file_put_contents($this->cache, '{not json');
-        $this->assertTrue(SriConnectivity::status($this->config(), $this->cache, 2000, $probe, 60)['online']);
+        $state = SriConnectivity::read($this->config(), $this->cache, 2000, 60);
+        $this->assertNull($state['online']);
+        $this->assertTrue($state['stale']);
     }
 
-    public function testUnknownEndpointNeverRaisesAnAlarm(): void
+    public function testNoEndpointIsNotConfiguredAndNeverProbed(): void
     {
-        $probe = function () { $this->fail('must not probe without an endpoint'); };
+        $state = SriConnectivity::read([], $this->cache, 1000, 60);
 
-        $this->assertTrue(SriConnectivity::status([], $this->cache, 1000, $probe, 60)['online']);
+        $this->assertFalse($state['configured']);
+        $this->assertNull($state['online']);
+        $this->assertFalse(SriConnectivity::shouldLaunch($state));
+
+        $probe = function () { $this->fail('must not probe without an endpoint'); };
+        $this->assertFalse(SriConnectivity::refresh([], $this->cache, 1000, $probe));
+        $this->assertFileDoesNotExist($this->cache);
+    }
+
+    public function testRefreshWritesTheCacheWithItsTarget(): void
+    {
+        $this->assertTrue(SriConnectivity::refresh($this->config(), $this->cache, 1000, fn() => true));
+
+        $saved = json_decode(file_get_contents($this->cache), true);
+        $this->assertSame(['online' => true, 'checked_at' => 1000, 'target' => 'celcer.sri.gob.ec:443'], $saved);
+    }
+
+    public function testRunLockedSkipsWhenAnotherProbeHoldsTheLock(): void
+    {
+        $lockFile = $this->cache . '.lock';
+        $held = fopen($lockFile, 'c');
+        flock($held, LOCK_EX | LOCK_NB);
+
+        $probe = function () { $this->fail('must not probe while another probe holds the lock'); };
+        $this->assertFalse(SriConnectivity::runLocked($this->config(), $this->cache, $lockFile, 1000, $probe));
+
+        flock($held, LOCK_UN);
+        fclose($held);
+
+        $this->assertTrue(SriConnectivity::runLocked($this->config(), $this->cache, $lockFile, 1000, fn() => true));
+        $this->assertTrue(SriConnectivity::read($this->config(), $this->cache, 1001, 60)['online']);
+        @unlink($lockFile);
     }
 
     public function testTcpProbeFailsFastOnAClosedPort(): void
@@ -109,9 +146,17 @@ class SriConnectivityTest extends TestCase
         $this->assertTrue(SriConnectivity::tcpProbe('127.0.0.1', $port, 2));
     }
 
-    public function testMessageExplainsInvoicesAreKeptAndSentLater(): void
+    public function testMessageDoesNotPromiseAutomaticSendingUnconditionally(): void
     {
-        $this->assertStringContainsString('Sin conexión con el SRI', SriConnectivity::MESSAGE);
-        $this->assertStringContainsString('se enviarán automáticamente', SriConnectivity::MESSAGE);
+        $message = SriConnectivity::message([]);
+
+        $this->assertStringContainsString('Sin conexión con el SRI', $message);
+        $this->assertStringContainsString('hasta 24 h', $message);
+        $this->assertStringContainsString('Reenviar al SRI', $message);
+    }
+
+    public function testMessageReadsTheHoursFromTheRetryPolicy(): void
+    {
+        $this->assertStringContainsString('hasta 48 h', SriConnectivity::message(['reintentos_factura' => ['horas_max' => 48]]));
     }
 }

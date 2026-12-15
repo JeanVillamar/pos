@@ -13,7 +13,7 @@ bootstrap alert for every role while the SRI is unreachable.
 
   function render(data){
 
-    if(data && data.online === false){
+    if(data && data.configured !== false && data.online === false){
 
       var alert = document.createElement("div");
       alert.className = "alert alert-warning rounded m-3 sriOffline";
