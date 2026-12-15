@@ -232,8 +232,8 @@ $(document).on("click",".myModule",function(){
 
 						<div class="row">
 
-						    <input type="hidden" name="id_column_${i}" value="${e.id_column}">
-						    <input type="hidden" name="original_title_column_${i}" value="${e.title_column}">
+						    <input type="hidden" name="id_column_${i}" value="${fncEscapeHtml(e.id_column)}">
+						    <input type="hidden" name="original_title_column_${i}" value="${fncEscapeHtml(e.title_column)}">
 
 							<div class="col-4 mb-3">
 
@@ -243,7 +243,7 @@ $(document).on("click",".myModule",function(){
 								class="form-control rounded form-control-sm"
 								id="title_column_${i}"
 								name="title_column_${i}"
-								value="${e.title_column}"
+								value="${fncEscapeHtml(e.title_column)}"
 								required>
 
 								<div class="valid-feedback">Válido</div>
@@ -260,7 +260,7 @@ $(document).on("click",".myModule",function(){
 								class="form-control rounded form-control-sm"
 								id="alias_column_${i}"
 								name="alias_column_${i}"
-								value="${e.alias_column}"
+								value="${fncEscapeHtml(e.alias_column)}"
 								required>
 
 								<div class="valid-feedback">Válido</div>
@@ -331,7 +331,7 @@ $(document).on("click",".myModule",function(){
 
 							<div class="col-1 mb-3">
 
-								<button type="button" class="btn btn-sm btn-default border rounded ${mt} deleteColumn" index="${i}" idItem="${e.id_column}">
+								<button type="button" class="btn btn-sm btn-default border rounded ${mt} deleteColumn" index="${i}" idItem="${fncEscapeHtml(e.id_column)}">
 									<i class="bi bi-trash"></i>
 								</button>
 

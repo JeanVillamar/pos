@@ -582,7 +582,7 @@ class PosController{
 												$html .= '<h6 class="font-weight-bold  mb-0 text-muted"><strong>'.pos_html(urldecode($product->title_product)).'</strong></h6>
 												<small>$  '.number_format($price_purchase,2). '</small>
 												<INPUT type="text"
-												name="precios[' . $product->sku_product . ']"
+												name="precios[' . pos_html($product->sku_product) . ']"
 												value="' . number_format($price_purchase, 2, '.', '') . '"
 												class="form-control form-control-sm modifyPriceProduct"
 												key="' . $product->id_product . '"
