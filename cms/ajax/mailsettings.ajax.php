@@ -75,17 +75,12 @@ try{
 		}catch(Throwable $e){
 
 			error_log("mailsettings: ".$e->getMessage());
-			respond(422, "No se pudo leer la contraseña guardada. Vuelve a escribirla y guarda.");
+			respond(422, MailSettings::problem($e));
 		}
 
 		if($config === null){
 
 			respond(409, "Guarda primero la cuenta de correo.");
-		}
-
-		if(!MailSettings::isPublicHost($config["host"], array("MailSettings", "resolve"))){
-
-			respond(422, "No se encontró el servidor SMTP en internet. Revisa el nombre.");
 		}
 
 		require_once "../mail/vendor/autoload.php";

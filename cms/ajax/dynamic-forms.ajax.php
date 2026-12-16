@@ -162,6 +162,8 @@ if(isset($_POST["matrix_column"])){
 
 if(isset($_POST["table"])){
 
+	AjaxGuard::enforceTable($_POST["table"]);
+
 	$ajax = new DynamicFormsController();
 	$ajax -> table = $_POST["table"];
 	$ajax -> id_column = $_POST["id_column"];

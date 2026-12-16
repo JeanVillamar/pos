@@ -21,6 +21,14 @@ class FacturaMailer
     {
         $this->mailer->isSMTP();
         $this->mailer->Host       = $cfg['host'];
+
+        // Connect to an address that was already checked; the certificate must
+        // still belong to the host name (see MailSettings::pin)
+        if (!empty($cfg['connect'])) {
+            $this->mailer->Host = $cfg['connect'];
+            $this->mailer->SMTPOptions = ['ssl' => ['peer_name' => $cfg['host']]];
+        }
+
         $this->mailer->SMTPAuth   = true;
         $this->mailer->Username   = $cfg['user'];
         $this->mailer->Password   = $cfg['pass'];

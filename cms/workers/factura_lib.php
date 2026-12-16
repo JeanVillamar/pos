@@ -154,7 +154,9 @@ function facturaCorreos($fila, $rutaFirmado = null)
 }
 
 /*=============================================
-Office that issued a document ($fila uses the invoices column names), 0 if unknown
+Office that issued a document ($fila uses the invoices column names), 0 if its
+order no longer exists. A failed lookup throws while the document can still be
+retried: guessing would email it from the wrong account.
 =============================================*/
 function facturaSucursal($fila)
 {
@@ -165,7 +167,15 @@ function facturaSucursal($fila)
 
 	$orden = CurlController::request("orders?linkTo=id_order&equalTo=" . (int)($fila["id_order_invoce"] ?? 0) . "&select=id_office_order", "GET", array());
 
-	return ($orden && $orden->status == 200 && !empty($orden->results)) ? (int)$orden->results[0]->id_office_order : 0;
+	if ($orden && $orden->status == 200 && !empty($orden->results)) {
+		return (int)$orden->results[0]->id_office_order;
+	}
+
+	if ($orden && $orden->status == 404) {
+		return 0;
+	}
+
+	throw new RuntimeException("No se pudo consultar la sucursal del comprobante.");
 }
 
 /*=============================================
@@ -239,7 +249,7 @@ function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $ema
 				MailSettings::recordResult($idOffice, MailSettings::explain($e->getMessage(), $smtp["host"] === MailSettings::GMAIL["host"] ? "gmail" : "other"));
 			} elseif ($idOffice > 0) {
 				// The own account exists but could not be used (no row: nothing is updated)
-				MailSettings::recordResult($idOffice, "No se pudo leer la contraseña guardada. Vuelve a escribirla.");
+				MailSettings::recordResult($idOffice, MailSettings::problem($e));
 			}
 		}
 	} else {

@@ -4,6 +4,11 @@ require_once __DIR__ . "/curl.controller.php";
 require_once __DIR__ . "/secret.controller.php";
 require_once __DIR__ . "/ajaxguard.controller.php";
 
+/* Problem with an account whose message can be shown to the user */
+class MailSettingsException extends RuntimeException
+{
+}
+
 /*=============================================
 Own SMTP account of each office (table mail_settings), used to email its
 invoices and credit notes. An office without a row uses the general account
@@ -159,6 +164,27 @@ class MailSettings
 	}
 
 	/*=============================================
+	Resolve the server again when sending and connect to that same address: the
+	answer checked when the account was saved may have changed since then.
+	"host" stays as the name the TLS certificate must match.
+	=============================================*/
+	public static function pin(array $config, callable $resolve): array
+	{
+		$ips = array();
+
+		if (!self::isPublicHost($config["host"], function ($host) use ($resolve, &$ips) {
+			return $ips = $resolve($host);
+		})) {
+			throw new MailSettingsException("No se encontró el servidor SMTP en internet. Revisa el nombre.");
+		}
+
+		// resolve() lists IPv4 first
+		$config["connect"] = strpos($ips[0], ":") === false ? $ips[0] : "[" . $ips[0] . "]";
+
+		return $config;
+	}
+
+	/*=============================================
 	Encrypt the password together with the account it belongs to. The generic
 	CMS forms let an admin edit any column of any table, so a host changed
 	there must make the password unusable instead of sending it elsewhere.
@@ -178,7 +204,7 @@ class MailSettings
 		$account = self::account($row->host_mail_setting, $row->port_mail_setting, $row->user_mail_setting, $row->id_office_mail_setting);
 
 		if (!is_array($data) || ($data["account"] ?? null) !== $account || !is_string($data["password"] ?? null)) {
-			throw new RuntimeException("La cuenta de correo cambió fuera de la página Correo: vuelve a escribir la contraseña.");
+			throw new MailSettingsException("La cuenta de correo cambió fuera de la página Correo: vuelve a escribir la contraseña.");
 		}
 
 		return base64_decode($data["password"]);
@@ -220,7 +246,7 @@ class MailSettings
 		}
 
 		if ($status !== 200 || empty($response->results[0])) {
-			throw new RuntimeException("No se pudo leer la cuenta de correo de la sucursal.");
+			throw new MailSettingsException("No se pudo leer la cuenta de correo de la sucursal.");
 		}
 
 		return $response->results[0];
@@ -243,7 +269,23 @@ class MailSettings
 
 		$row = self::rowFrom(CurlController::request("mail_settings?secret=smtp&office=" . ApiUrl::int($idOffice), "GET", array()));
 
-		return $row === null ? null : self::smtpConfig($row, self::open($row));
+		return $row === null ? null : self::pin(self::smtpConfig($row, self::open($row)), array(self::class, "resolve"));
+	}
+
+	/*=============================================
+	Columns to write for a valid form. Keeping the password leaves the account
+	columns out: another admin may have just replaced both, and the old server
+	next to the new password would be unusable.
+	=============================================*/
+	public static function columns(array $result, $idOffice): array
+	{
+		$fields = $result["fields"] + array("last_error_mail_setting" => "");
+
+		if ($result["password"] === null) {
+			return array_diff_key($fields, array_flip(array("host_mail_setting", "port_mail_setting", "user_mail_setting")));
+		}
+
+		return $fields + array("password_mail_setting" => self::seal($fields, $idOffice, $result["password"]));
 	}
 
 	/*=============================================
@@ -258,12 +300,7 @@ class MailSettings
 			return $result["error"];
 		}
 
-		$fields = $result["fields"] + array("last_error_mail_setting" => "");
-
-		if ($result["password"] !== null) {
-			$fields["password_mail_setting"] = self::seal($fields, $idOffice, $result["password"]);
-		}
-
+		$fields = self::columns($result, $idOffice);
 		$auth = "token=" . ApiUrl::value($token) . "&table=admins&suffix=admin";
 
 		if ($stored === null) {
@@ -294,6 +331,12 @@ class MailSettings
 	public static function recordResult($idOffice, string $message): void
 	{
 		CurlController::request("mail_settings?id=" . (int)$idOffice . "&nameId=id_office_mail_setting&token=no&except=id_mail_setting", "PUT", http_build_query(array("last_error_mail_setting" => mb_substr($message, 0, 300))));
+	}
+
+	/* Why an account could not be used, for the user */
+	public static function problem(Throwable $e): string
+	{
+		return $e instanceof MailSettingsException ? $e->getMessage() : "No se pudo leer la contraseña guardada. Vuelve a escribirla.";
 	}
 
 	/*=============================================

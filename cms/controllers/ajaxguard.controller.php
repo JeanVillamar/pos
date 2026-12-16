@@ -22,6 +22,10 @@ class AjaxGuard{
 	// Tables that hold builder metadata or credentials: editors never reach them
 	const EDITOR_DENIED_TABLES = array("admins", "informations", "modules", "pages", "folders", "columns", "mail_settings");
 
+	// Tables with their own endpoint, which checks the office: closed to the
+	// generic ones for every role
+	const DEDICATED_TABLES = array("mail_settings");
+
 	const ROLES = array("superadmin", "admin", "editor");
 
 	/*=============================================
@@ -108,6 +112,11 @@ class AjaxGuard{
 			return 403;
 		}
 
+		if(self::isDedicated($table)){
+
+			return 403;
+		}
+
 		if(in_array($admin->rol_admin, array("superadmin", "admin"), true)){
 
 			return 200;
@@ -127,6 +136,12 @@ class AjaxGuard{
 		}
 
 		return 403;
+	}
+
+	/* MySQL may ignore the case of table names */
+	public static function isDedicated($table){
+
+		return is_string($table) && in_array(strtolower($table), self::DEDICATED_TABLES, true);
 	}
 
 	/*=============================================

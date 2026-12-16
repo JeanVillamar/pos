@@ -1,5 +1,6 @@
 <?php
 
+require_once __DIR__ . '/ajaxguard.controller.php';
 require_once __DIR__ . '/secret.controller.php';
 require_once __DIR__ . '/password.helper.php';
 require_once __DIR__ . '/secretcolumns.helper.php';
@@ -13,6 +14,12 @@ class DynamicController{
 	public function manage(){
 
 		if(isset($_POST["module"])){
+
+			// The module comes from the browser
+			if(AjaxGuard::isDedicated(json_decode($_POST["module"])->title_module ?? null)){
+
+				return;
+			}
 
 			echo '<script>
 

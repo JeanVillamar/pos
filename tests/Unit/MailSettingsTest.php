@@ -9,6 +9,20 @@ class MailSettingsTest extends TestCase
 {
     private const PUBLIC_DNS = ['203.0.114.10'];
 
+    private $allowPrivate;
+
+    /* An installation with a LAN mail server sets this in .env */
+    protected function setUp(): void
+    {
+        $this->allowPrivate = getenv('POS_SMTP_ALLOW_PRIVATE');
+        putenv('POS_SMTP_ALLOW_PRIVATE');
+    }
+
+    protected function tearDown(): void
+    {
+        putenv($this->allowPrivate === false ? 'POS_SMTP_ALLOW_PRIVATE' : 'POS_SMTP_ALLOW_PRIVATE=' . $this->allowPrivate);
+    }
+
     private function input(array $changes = []): array
     {
         return $changes + [
@@ -172,5 +186,39 @@ class MailSettingsTest extends TestCase
         } finally {
             putenv($previous === false ? 'POS_APP_KEY' : 'POS_APP_KEY=' . $previous);
         }
+    }
+
+    /* DNS may change after saving: the address that was checked is the one used */
+    public function testTheConnectionGoesToTheCheckedAddress(): void
+    {
+        $config = ['host' => 'mail.negocio.com', 'port' => 587];
+
+        $this->assertSame('203.0.114.10', MailSettings::pin($config, fn () => self::PUBLIC_DNS)['connect']);
+        $this->assertSame('[2606:4700::1]', MailSettings::pin($config, fn () => ['2606:4700::1'])['connect']);
+        $this->assertSame('mail.negocio.com', MailSettings::pin($config, fn () => self::PUBLIC_DNS)['host']);
+
+        foreach ([['127.0.0.1'], ['203.0.114.10', '10.0.0.1'], []] as $ips) {
+            try {
+                MailSettings::pin($config, fn () => $ips);
+                $this->fail(json_encode($ips));
+            } catch (MailSettingsException $e) {
+                $this->assertStringContainsString('servidor SMTP', MailSettings::problem($e));
+            }
+        }
+
+        putenv('POS_SMTP_ALLOW_PRIVATE=1');
+        $this->assertSame('192.168.1.5', MailSettings::pin($config, fn () => ['192.168.1.5'])['connect']);
+    }
+
+    public function testUnexpectedProblemsAreNotShown(): void
+    {
+        $this->assertStringNotContainsString('secreto', MailSettings::problem(new RuntimeException('secreto')));
+    }
+
+    /* Two admins at once: the old host must not be written next to a new password */
+    public function testKeepingThePasswordDoesNotRewriteTheAccount(): void
+    {
+        $kept = MailSettings::columns($this->check(['password' => ''], $this->stored()), 3);
+        $this->assertSame(['provider_mail_setting', 'from_mail_setting', 'last_error_mail_setting'], array_keys($kept));
     }
 }
