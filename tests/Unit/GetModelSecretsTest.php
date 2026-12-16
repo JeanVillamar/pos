@@ -335,4 +335,33 @@ class GetModelSecretsTest extends TestCase
         $this->assertSame('jwt', $result['token_admin']);
         $this->assertSame('999', $result['token_exp_admin']);
     }
+
+    public function testMailPasswordOnlyLeavesTheApiEncrypted(): void
+    {
+        $db = Connection::connect();
+        $office = 999999;
+        $delete = $db->prepare('DELETE FROM mail_settings WHERE id_office_mail_setting = ?');
+        $delete->execute([$office]);
+        $read = fn () => GetModel::mailByOffice($office);
+
+        try {
+            $this->assertNull($read());
+            $db->prepare("INSERT INTO mail_settings (id_office_mail_setting, provider_mail_setting, host_mail_setting, port_mail_setting, user_mail_setting, from_mail_setting, password_mail_setting) VALUES (?, 'other', 'mail.example.test', 587, 'u', 'a@example.test', 'enc:v1:abc')")->execute([$office]);
+
+            $this->assertSame('enc:v1:abc', $read()[0]->password_mail_setting);
+
+            $generic = GetModel::getDataFilter('mail_settings', '*', 'id_office_mail_setting', (string) $office, null, null, null, null);
+            $this->assertSame('u', $generic[0]->user_mail_setting);
+            $this->assertObjectNotHasProperty('password_mail_setting', $generic[0]);
+
+            $db->prepare("UPDATE mail_settings SET password_mail_setting = 'plain' WHERE id_office_mail_setting = ?")->execute([$office]);
+            $this->assertFalse($read());
+
+            foreach ([0, -1, '', 'x', null, [1], '1,2'] as $invalid) {
+                $this->assertNull(GetModel::mailByOffice($invalid));
+            }
+        } finally {
+            $delete->execute([$office]);
+        }
+    }
 }

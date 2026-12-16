@@ -561,4 +561,23 @@ class GetModel{
 
 	}
 
+	// SMTP account of an office. The background workers that send the emails have no
+	// session, so this route takes no token: it only hands out the ciphertext, useless
+	// without the CMS app_key, and refuses a row whose password is not encrypted.
+	static public function mailByOffice($office){
+
+		if(!is_scalar($office) || !preg_match('/^[1-9][0-9]{0,9}$/D', (string)$office)){ return null; }
+
+		return self::trusted(function() use ($office){
+
+			$rows = self::getDataFilter("mail_settings", "*", "id_office_mail_setting", (string)$office, null, null, null, null);
+
+			if($rows === false){ return false; }
+
+			return !empty($rows) && strpos((string)$rows[0]->password_mail_setting, "enc:v1:") === 0 ? $rows : (empty($rows) ? null : false);
+
+		});
+
+	}
+
 }

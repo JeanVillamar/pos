@@ -20,7 +20,7 @@ class AjaxGuard{
 	const BUILDER = "builder";
 
 	// Tables that hold builder metadata or credentials: editors never reach them
-	const EDITOR_DENIED_TABLES = array("admins", "informations", "modules", "pages", "folders", "columns");
+	const EDITOR_DENIED_TABLES = array("admins", "informations", "modules", "pages", "folders", "columns", "mail_settings");
 
 	const ROLES = array("superadmin", "admin", "editor");
 

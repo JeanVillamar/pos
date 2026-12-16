@@ -18,6 +18,7 @@ require_once $rutaCmsLib . "/controllers/sri.controller.php";
 require_once $rutaCmsLib . "/controllers/invoiceretry.controller.php";
 require_once $rutaCmsLib . "/controllers/sridocument.controller.php";
 require_once $rutaCmsLib . "/controllers/documentrecipient.controller.php";
+require_once $rutaCmsLib . "/controllers/mailsettings.controller.php";
 require_once $rutaCmsLib . "/GeneratePDFfromXML/facturapdf.php";
 
 // Exit codes shared by both CLIs
@@ -153,11 +154,26 @@ function facturaCorreos($fila, $rutaFirmado = null)
 }
 
 /*=============================================
+Office that issued a document ($fila uses the invoices column names), 0 if unknown
+=============================================*/
+function facturaSucursal($fila)
+{
+	// credit_notes stores its office; invoices only know their order
+	if (!empty($fila["id_office_invoice"])) {
+		return (int)$fila["id_office_invoice"];
+	}
+
+	$orden = CurlController::request("orders?linkTo=id_order&equalTo=" . (int)($fila["id_order_invoce"] ?? 0) . "&select=id_office_order", "GET", array());
+
+	return ($orden && $orden->status == 200 && !empty($orden->results)) ? (int)$orden->results[0]->id_office_order : 0;
+}
+
+/*=============================================
 Steps 3-5 for an AUTORIZADO answer: save the authorized XML, generate the
 RIDE PDF, update the row and email the client (email failure is not fatal).
 Returns false when the AUTORIZADO update could not be stored (nothing emailed).
 =============================================*/
-function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor)
+function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor, $idOffice = 0)
 {
 	$rutaCms = facturaRutaCms();
 
@@ -201,16 +217,27 @@ function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $ema
 	}
 
 	if ($emailCliente && filter_var($emailCliente, FILTER_VALIDATE_EMAIL)) {
+		$smtp = null;
 		try {
+			$smtp = MailSettings::forOffice($idOffice);
+
 			if ($esNotaCredito) {
 				require_once $rutaCms . "/mail/notacredito.mail.php";
-				enviarcorreoNotaCredito($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "");
+				enviarcorreoNotaCredito($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "", $smtp);
 			} else {
-				enviarcorreo($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "");
+				enviarcorreo($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "", $smtp);
 			}
 			facturaLog($claveAcceso, "Correo enviado a: " . $emailCliente);
+
+			if ($smtp !== null) {
+				MailSettings::recordResult($idOffice, "");
+			}
 		} catch (Throwable $e) {
 			facturaLog($claveAcceso, "ADVERTENCIA: falló el envío de correo: " . $e->getMessage());
+
+			if ($smtp !== null) {
+				MailSettings::recordResult($idOffice, MailSettings::explain($e->getMessage(), $smtp["host"] === MailSettings::GMAIL["host"] ? "gmail" : "other"));
+			}
 		}
 	} else {
 		facturaLog($claveAcceso, "Cliente sin correo válido, no se envía email.");
@@ -364,7 +391,7 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 		3-5. Complete
 		=============================================*/
 		$autorizadoPorSri = true;
-		if (!facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor)) {
+		if (!facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor, facturaSucursal($registro))) {
 			facturaLog($claveAcceso, "ERROR: el SRI autorizó pero no se pudo guardar el estado AUTORIZADO; se reintentará.");
 			return FACTURA_ERROR;
 		}

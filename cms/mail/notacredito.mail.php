@@ -9,10 +9,10 @@ require_once __DIR__ . '/mail.php';
 require_once __DIR__ . '/../controllers/creditnotepdf.controller.php';
 require_once __DIR__ . '/../controllers/escape.helper.php';
 
-function enviarcorreoNotaCredito(string $rutaPDF, string $rutaXML, string $mailClient, string $mailTransmitter): void
+function enviarcorreoNotaCredito(string $rutaPDF, string $rutaXML, string $mailClient, string $mailTransmitter, ?array $smtpPropio = null): void
 {
     $config = require __DIR__ . '/../config/facturacion.config.php';
-    $smtpConfig = $config['smtp'] ?? null;
+    $smtpConfig = $smtpPropio ?? $config['smtp'] ?? null;
 
     if (!$smtpConfig) {
         throw new Exception("No existe configuración SMTP en cms/config/facturacion.config.php.");
@@ -50,6 +50,6 @@ function enviarcorreoNotaCredito(string $rutaPDF, string $rutaXML, string $mailC
     ) {
         echo "Nota de crédito enviada a {$mailClient}\n";
     } else {
-        fwrite(STDERR, "Error al enviar la nota de crédito a {$mailClient}\n");
+        throw new RuntimeException($mailer->error());
     }
 }

@@ -1,0 +1,145 @@
+<?php
+
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/../../cms/controllers/mailsettings.controller.php';
+
+/* Rules of the per-office SMTP account */
+class MailSettingsTest extends TestCase
+{
+    private const PUBLIC_DNS = ['203.0.114.10'];
+
+    private function input(array $changes = []): array
+    {
+        return $changes + [
+            'provider' => 'other', 'host' => 'mail.negocio.com', 'port' => '587',
+            'user' => 'facturas@negocio.com', 'from' => 'facturas@negocio.com', 'password' => 'clave-larga',
+        ];
+    }
+
+    private function stored(array $changes = []): object
+    {
+        return (object) ($changes + [
+            'host_mail_setting' => 'mail.negocio.com', 'port_mail_setting' => 587,
+            'user_mail_setting' => 'facturas@negocio.com', 'from_mail_setting' => 'facturas@negocio.com',
+        ]);
+    }
+
+    private function check(array $changes = [], ?object $stored = null, array $ips = self::PUBLIC_DNS): array
+    {
+        return MailSettings::validate($this->input($changes), $stored, fn () => $ips);
+    }
+
+    public function testGmailOnlyNeedsTheAddressAndTheAppPassword(): void
+    {
+        $result = MailSettings::validate(['provider' => 'gmail', 'user' => ' Ventas@gmail.com ', 'password' => 'abcd efgh ijkl mnop', 'host' => 'evil.test', 'port' => '25'], null, fn () => self::PUBLIC_DNS);
+
+        $this->assertSame('', $result['error']);
+        $this->assertSame('smtp.gmail.com', $result['fields']['host_mail_setting']);
+        $this->assertSame(587, $result['fields']['port_mail_setting']);
+        $this->assertSame('Ventas@gmail.com', $result['fields']['from_mail_setting']);
+        $this->assertSame('abcdefghijklmnop', $result['password']);
+    }
+
+    public function testOwnServerKeepsItsData(): void
+    {
+        $result = $this->check(['port' => '465', 'password' => ' con espacios ']);
+
+        $this->assertSame('', $result['error']);
+        $this->assertSame(465, $result['fields']['port_mail_setting']);
+        $this->assertSame(' con espacios ', $result['password']);
+    }
+
+    /** @dataProvider invalidInputs */
+    public function testInvalidDataIsRejected(array $changes): void
+    {
+        $this->assertNotSame('', $this->check($changes)['error']);
+    }
+
+    public static function invalidInputs(): array
+    {
+        return [
+            'provider' => [['provider' => 'x']], 'host with path' => [['host' => 'a.com/x']],
+            'host with scheme' => [['host' => 'ssl://a.com']], 'two hosts' => [['host' => 'a.com;b.com']],
+            'port 25' => [['port' => '25']], 'port text' => [['port' => '587x']],
+            'from' => [['from' => "a@b.com\r\nBcc: c@d.com"]], 'user newline' => [['user' => "a\r\nb"]],
+            'empty user' => [['user' => '']], 'array' => [['host' => ['a']]],
+            'no password' => [['password' => '']], 'ciphertext' => [['password' => 'enc:v1:AAAA']],
+        ];
+    }
+
+    /** @dataProvider internalAddresses */
+    public function testInternalServersAreRejected(array $ips): void
+    {
+        $this->assertNotSame('', $this->check([], null, $ips)['error']);
+    }
+
+    public static function internalAddresses(): array
+    {
+        return [[['127.0.0.1']], [['192.168.1.5']], [['10.0.0.1']], [['169.254.169.254']], [['::1']], [['203.0.114.10', '10.0.0.1']], [[]]];
+    }
+
+    public function testABlankPasswordKeepsTheStoredOne(): void
+    {
+        $result = $this->check(['password' => '', 'from' => 'otro@negocio.com'], $this->stored());
+
+        $this->assertSame('', $result['error']);
+        $this->assertNull($result['password']);
+    }
+
+    /** @dataProvider connectionChanges */
+    public function testChangingTheConnectionNeedsThePasswordAgain(array $changes): void
+    {
+        $this->assertNotSame('', $this->check($changes + ['password' => ''], $this->stored())['error']);
+        $this->assertSame('', $this->check($changes, $this->stored())['error']);
+    }
+
+    public static function connectionChanges(): array
+    {
+        return [[['host' => 'otro.negocio.com']], [['port' => '465']], [['user' => 'otro@negocio.com']]];
+    }
+
+    public function testConfigAlwaysEncryptsTheConnection(): void
+    {
+        $row = $this->stored(['password_mail_setting' => 'x']);
+        $this->assertSame('tls', MailSettings::smtpConfig($row, 'clave')['secure']);
+        $row->port_mail_setting = 465;
+        $config = MailSettings::smtpConfig($row, 'clave');
+
+        $this->assertSame('ssl', $config['secure']);
+        $this->assertSame('clave', $config['pass']);
+        $this->assertSame('facturas@negocio.com', $config['from']);
+    }
+
+    public function testOnlyTheOfficeWithoutASettingUsesTheGeneralAccount(): void
+    {
+        $this->assertNull(MailSettings::rowFrom((object) ['status' => 404]));
+        $this->assertSame('a', MailSettings::rowFrom((object) ['status' => 200, 'results' => [(object) ['host_mail_setting' => 'a']]])->host_mail_setting);
+
+        $this->expectException(RuntimeException::class);
+        MailSettings::rowFrom((object) ['status' => 500]);
+    }
+
+    public function testWhoMayManageAnOffice(): void
+    {
+        $admin = fn ($role, $office) => (object) ['rol_admin' => $role, 'id_office_admin' => $office, 'token_admin' => 't', 'permissions_admin' => '{"correo":"on"}'];
+
+        $this->assertTrue(MailSettings::canManage($admin('admin', 0), 3));
+        $this->assertTrue(MailSettings::canManage($admin('superadmin', 3), 3));
+        $this->assertFalse(MailSettings::canManage($admin('admin', 1), 3));
+        $this->assertFalse(MailSettings::canManage($admin('editor', 3), 3));
+        $this->assertFalse(MailSettings::canManage($admin('admin', null), 3));
+        $this->assertFalse(MailSettings::canManage($admin('admin', 0), 0));
+        $this->assertFalse(MailSettings::canManage(null, 3));
+    }
+
+    public function testErrorsAreExplainedWithoutServerDetails(): void
+    {
+        $auth = MailSettings::explain('SMTP Error: Could not authenticate. 535 user facturas secret-host', 'gmail');
+        $this->assertStringContainsString('contraseña de aplicación', $auth);
+        $this->assertStringNotContainsString('secret-host', $auth);
+        $this->assertStringContainsString('conectar', MailSettings::explain('SMTP Error: Could not connect to SMTP host.', 'other'));
+        $this->assertStringContainsString('remitente', MailSettings::explain('The following From address failed: a@b.c', 'other'));
+        $this->assertNotSame('', MailSettings::explain('???', 'other'));
+    }
+}

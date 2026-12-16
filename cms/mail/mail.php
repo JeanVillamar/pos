@@ -11,7 +11,7 @@ if (!class_exists('CurlController')) {
     require_once __DIR__ . '/../controllers/curl.controller.php';
 }
 
-function enviarcorreo(string $rutaPDF, string $rutaXML, string $mailClient, string $mailtransmitter): void
+function enviarcorreo(string $rutaPDF, string $rutaXML, string $mailClient, string $mailtransmitter, ?array $smtpPropio = null): void
 {
     $rutaConfig = __DIR__ . '/../config/facturacion.config.php';
 
@@ -20,7 +20,8 @@ function enviarcorreo(string $rutaPDF, string $rutaXML, string $mailClient, stri
     }
 
     $config = require $rutaConfig;
-    $smtpConfig = $config['smtp'] ?? null;
+    // Cuenta propia de la sucursal (MailSettings); si no tiene, la general
+    $smtpConfig = $smtpPropio ?? $config['smtp'] ?? null;
 
     if (!$smtpConfig) {
         throw new Exception("No existe configuración SMTP en cms/config/facturacion.config.php.");
@@ -84,7 +85,7 @@ function enviarcorreo(string $rutaPDF, string $rutaXML, string $mailClient, stri
     ) {
         echo "Comprobante enviado a {$mailClient}\n";
     } else {
-        fwrite(STDERR, "Error al enviar comprobante a {$mailClient}\n");
+        throw new RuntimeException($mailer->error());
     }
 }
 

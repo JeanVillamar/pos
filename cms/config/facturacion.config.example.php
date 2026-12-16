@@ -58,7 +58,8 @@ return [
 	// Certificado .p12, clave, datos del emisor y logo:
 	// se configuran en la tabla informations desde el CMS.
 
-	// Configuración SMTP para envío del comprobante al cliente
+	// Cuenta SMTP general para enviar el comprobante al cliente. Cada sucursal
+	// puede usar la suya desde la página Correo del CMS.
 	"smtp" => [
 		"host"     => "smtp.gmail.com",
 		"user"     => "CAMBIAR@gmail.com",
