@@ -1,14 +1,20 @@
 <?php
 
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../cms/controllers/creditnote.controller.php';
 require_once __DIR__ . '/../../cms/controllers/creditnotexml.controller.php';
-require_once __DIR__ . '/../../cms/controllers/creditnotepdf.controller.php';
+
+// The PDF library is a private submodule, absent in GitHub Actions
+if (is_file(__DIR__ . '/../../cms/GeneratePDFfromXML/code128.php')) {
+    require_once __DIR__ . '/../../cms/controllers/creditnotepdf.controller.php';
+}
 
 /*=============================================
 RIDE of a credit note: parser of the authorized XML and the PDF it renders.
 =============================================*/
+#[Group('pdf-submodule')]
 final class CreditNotePdfTest extends TestCase
 {
     private string $dir;
