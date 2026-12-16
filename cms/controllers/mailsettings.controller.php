@@ -8,6 +8,8 @@ require_once __DIR__ . "/orderlock.controller.php";
 /* Problem with an account whose message can be shown to the user */
 class MailSettingsException extends RuntimeException
 {
+	// Is this message now the warning stored with the account?
+	public $recorded = false;
 }
 
 /* The API did not say which account applies: nothing is wrong with the account */
@@ -39,8 +41,8 @@ class MailSettings
 	// Addresses of the server to try when one does not answer
 	const MAX_ADDRESSES = 3;
 
-	// Attempts of a document that may wait for an unreadable account
-	const LOOKUP_ATTEMPTS = 5;
+	// Times a document waits for an account that cannot be read
+	const MAX_WAITS = 5;
 
 	// Saving and recording results read before writing: one at a time
 	// (one PHP host, like OrderLock)
@@ -346,10 +348,18 @@ class MailSettings
 	Should a document wait for the next retry instead of finishing without its
 	email? Only while the account could not be read, and not forever: an
 	authorized invoice must not stay open because of its email.
+	Returns the exception to throw, whose message counts the waits in
+	last_error ($lastError is the stored one), or null to go on.
 	=============================================*/
-	public static function waitForLookup(Throwable $e, int $attempt): bool
+	public static function waitForLookup(Throwable $e, string $lastError): ?MailLookupException
 	{
-		return $e instanceof MailLookupException && $attempt < self::LOOKUP_ATTEMPTS;
+		$waits = preg_match('/\(espera ([0-9]{1,3}) de /', $lastError, $match) ? (int)$match[1] : 0;
+
+		if (!$e instanceof MailLookupException || $waits >= self::MAX_WAITS) {
+			return null;
+		}
+
+		return new MailLookupException($e->getMessage() . " (espera " . ($waits + 1) . " de " . self::MAX_WAITS . ")");
 	}
 
 	/* Every account without its password, the main one first */
@@ -389,8 +399,9 @@ class MailSettings
 			return self::pin(self::smtpConfig($row, self::open($row)), array(self::class, "resolve"));
 		} catch (Throwable $e) {
 			error_log("mailsettings: " . $e->getMessage());
-			self::recordResult((int)$row->id_mail_setting, self::revision($row), self::problem($e));
-			throw new MailSettingsException(self::problem($e));
+			$problem = new MailSettingsException(self::problem($e));
+			$problem->recorded = self::recordResult((int)$row->id_mail_setting, self::revision($row), $problem->getMessage());
+			throw $problem;
 		}
 	}
 

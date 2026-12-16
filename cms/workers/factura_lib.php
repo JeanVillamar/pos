@@ -160,7 +160,7 @@ retried: guessing would email it from the wrong account.
 =============================================*/
 function facturaSucursal($fila)
 {
-	// credit_notes stores its office; invoices only know their order
+	// Stored with the document; older rows only know their order
 	if (!empty($fila["id_office_invoice"])) {
 		return (int)$fila["id_office_invoice"];
 	}
@@ -175,7 +175,7 @@ function facturaSucursal($fila)
 		return 0;
 	}
 
-	throw new RuntimeException("No se pudo consultar la sucursal del comprobante.");
+	throw new MailLookupException("No se pudo consultar la sucursal del comprobante.");
 }
 
 /*=============================================
@@ -204,10 +204,10 @@ Steps 3-5 for an AUTORIZADO answer: save the authorized XML, generate the
 RIDE PDF, update the row and email the client (email failure is not fatal).
 Returns false when the AUTORIZADO update could not be stored (nothing emailed).
 The email account is read before that update: once the row says AUTORIZADO
-nothing retries the document, so a failed lookup throws while it still can
-($intento limits it, see MailSettings::waitForLookup).
+nothing retries the document, so a failed lookup throws while it still can, a
+limited number of times (MailSettings::waitForLookup). $registro is the row.
 =============================================*/
-function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor, $idOffice = 0, $intento = 1)
+function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor, $registro)
 {
 	$rutaCms = facturaRutaCms();
 
@@ -233,15 +233,19 @@ function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $ema
 	facturaLog($claveAcceso, "PDF generado en: " . $rutaPDF);
 
 	$conCorreo = $emailCliente && filter_var($emailCliente, FILTER_VALIDATE_EMAIL);
+	$idOffice = 0;
 	$smtp = null;
 	$sinCuenta = null;
 
 	if ($conCorreo) {
 		try {
+			$idOffice = facturaSucursal($registro);
 			$smtp = MailSettings::forOffice($idOffice);
 		} catch (Throwable $e) {
-			if (MailSettings::waitForLookup($e, $intento)) {
-				throw $e;
+			$espera = MailSettings::waitForLookup($e, (string)($registro["last_error_invoice"] ?? ""));
+
+			if ($espera !== null) {
+				throw $espera;
 			}
 			$sinCuenta = $e;
 		}
@@ -443,7 +447,7 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 		3-5. Complete
 		=============================================*/
 		$autorizadoPorSri = true;
-		if (!facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor, facturaSucursal($registro), $intentos)) {
+		if (!facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor, $registro)) {
 			facturaLog($claveAcceso, "ERROR: el SRI autorizó pero no se pudo guardar el estado AUTORIZADO; se reintentará.");
 			return FACTURA_ERROR;
 		}

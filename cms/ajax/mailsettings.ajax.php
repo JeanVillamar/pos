@@ -81,7 +81,9 @@ try{
 
 		}catch(Throwable $e){
 
-			respond(422, MailSettings::problem($e));
+			$stored = $e instanceof MailSettingsException && $e->recorded;
+
+			respond(422, MailSettings::problem($e), $stored ? array("warning" => $e->getMessage()) : array());
 		}
 
 		if($config === null){
@@ -102,7 +104,7 @@ try{
 		// "warning" is the one now stored with the account, for its card
 		$recorded = MailSettings::recordResult($account, $config["revision"], $message);
 
-		respond($sent ? 200 : 422, $sent ? "Correo de prueba enviado. Revisa también la carpeta de spam." : $message, $recorded ? array("warning" => $message) : array());
+		respond($sent ? 200 : 422, ($sent ? "Correo de prueba enviado. Revisa también la carpeta de spam." : $message).($recorded ? "" : " No se pudo actualizar el aviso de esta página."), $recorded ? array("warning" => $message) : array());
 	}
 
 }catch(Throwable $e){

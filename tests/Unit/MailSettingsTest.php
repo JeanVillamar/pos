@@ -206,8 +206,8 @@ class MailSettingsTest extends TestCase
                 try {
                     MailSettings::open($changed);
                     $this->fail($column);
-                } catch (RuntimeException $e) {
-                    $this->assertStringNotContainsString('clave-', $e->getMessage());
+                } catch (MailSettingsException $e) {
+                    $this->assertStringContainsString('vuelve a escribir', $e->getMessage());
                 }
             }
         } finally {
@@ -283,11 +283,19 @@ class MailSettingsTest extends TestCase
             MailSettings::rowFrom((object) ['status' => 0]);
             $this->fail();
         } catch (MailLookupException $e) {
-            $this->assertTrue(MailSettings::waitForLookup($e, 1));
-            $this->assertFalse(MailSettings::waitForLookup($e, MailSettings::LOOKUP_ATTEMPTS));
+            // The waits are counted in the stored error, apart from the attempts with the SRI
+            $stored = 'RECIBIDA: otro error';
+
+            for ($wait = 1; $wait <= MailSettings::MAX_WAITS; $wait++) {
+                $error = MailSettings::waitForLookup($e, $stored);
+                $this->assertInstanceOf(MailLookupException::class, $error);
+                $stored = 'AUTORIZADO_EN_SRI: ' . $error->getMessage();
+            }
+
+            $this->assertNull(MailSettings::waitForLookup($e, $stored));
         }
 
-        $this->assertFalse(MailSettings::waitForLookup(new MailSettingsException('clave'), 1));
-        $this->assertFalse(MailSettings::waitForLookup(new RuntimeException('x'), 1));
+        $this->assertNull(MailSettings::waitForLookup(new MailSettingsException('clave'), ''));
+        $this->assertNull(MailSettings::waitForLookup(new RuntimeException('x'), ''));
     }
 }

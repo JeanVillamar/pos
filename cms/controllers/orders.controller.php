@@ -310,6 +310,8 @@ class OrdersController
 			=============================================*/
 			$invoiceFields = [
 				"id_order_invoce"      => $_POST["idOrderPay"],
+				// decides the email account, even if the order is deleted later
+				"id_office_invoice"    => (int)$officesResponse->results[0]->id_office,
 				"access_key_invoice"   => $xmlGenerado['claveAcceso'],
 				"status_invoice"       => "PENDIENTE",
 				// retries deliver to the buyer this document was signed for
