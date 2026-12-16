@@ -68,10 +68,14 @@ jobs:
           done
 
       - name: Pruebas
+        shell: bash # with pipefail, so tee does not hide a failure
         run: |
           cp cms/config/facturacion.config.example.php cms/config/facturacion.config.php
           # cms/GeneratePDFfromXML is a private submodule this job cannot read
-          vendor/bin/phpunit --fail-on-skipped --exclude-group pdf-submodule
+          vendor/bin/phpunit --fail-on-skipped --exclude-group pdf-submodule | tee phpunit.log
+          # Connection::connect() exits with status 0 when the database fails, which
+          # would end the run early and green: ask for the final summary too
+          grep -q '^OK' phpunit.log
 
   audit:
     name: Dependencias vulnerables
