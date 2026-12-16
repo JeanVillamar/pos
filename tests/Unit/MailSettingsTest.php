@@ -137,11 +137,13 @@ class MailSettingsTest extends TestCase
     /* The main account is used by every office: the admin of one cannot touch it */
     public function testOnlyGeneralAdminsManageTheAccounts(): void
     {
-        $admin = fn ($role, $office) => (object) ['rol_admin' => $role, 'id_office_admin' => $office, 'token_admin' => 't', 'permissions_admin' => '{"correo":"on"}'];
+        $admin = fn ($role, $assigned, $working = 0) => (object) ['rol_admin' => $role, 'assigned_office_admin' => $assigned, 'id_office_admin' => $working, 'token_admin' => 't', 'permissions_admin' => '{"correo":"on"}'];
 
         $this->assertTrue(MailSettings::canManage($admin('admin', 0)));
-        $this->assertTrue(MailSettings::canManage($admin('superadmin', 3)));
-        $this->assertFalse(MailSettings::canManage($admin('admin', 3)));
+        $this->assertTrue(MailSettings::canManage($admin('admin', 0, 3)), 'a general admin working in an office');
+        $this->assertTrue(MailSettings::canManage($admin('superadmin', 3, 3)));
+        $this->assertFalse(MailSettings::canManage($admin('admin', 3, 3)));
+        $this->assertFalse(MailSettings::canManage($admin('admin', 3, 0)), 'the selected office is not the assigned one');
         $this->assertFalse(MailSettings::canManage($admin('admin', null)));
         $this->assertFalse(MailSettings::canManage($admin('editor', 0)));
         $this->assertFalse(MailSettings::canManage(null));
@@ -220,6 +222,8 @@ class MailSettingsTest extends TestCase
 
         $this->assertSame('203.0.114.10', MailSettings::pin($config, fn () => self::PUBLIC_DNS)['connect']);
         $this->assertSame('[2606:4700::1]', MailSettings::pin($config, fn () => ['2606:4700::1'])['connect']);
+        // Every address was checked: the next one is tried when the first is down
+        $this->assertSame('203.0.114.10;[2606:4700::1]', MailSettings::pin($config, fn () => ['203.0.114.10', '2606:4700::1'])['connect']);
         $this->assertSame('mail.negocio.com', MailSettings::pin($config, fn () => self::PUBLIC_DNS)['host']);
 
         foreach ([['127.0.0.1'], ['203.0.114.10', '10.0.0.1'], []] as $ips) {
@@ -245,5 +249,45 @@ class MailSettingsTest extends TestCase
     {
         $kept = MailSettings::columns($this->check(['password' => ''], $this->stored()));
         $this->assertSame(['provider_mail_setting', 'from_mail_setting', 'last_error_mail_setting'], array_keys($kept));
+    }
+
+    /* The main account disappeared while the form of an extra one was open */
+    public function testAnAccountIsNeverSavedAsTheOtherKind(): void
+    {
+        $this->assertSame('', MailSettings::kindError('main', true));
+        $this->assertSame('', MailSettings::kindError('extra', false));
+
+        foreach ([['extra', true], ['main', false], [null, true], [['main'], true]] as [$kind, $isMain]) {
+            $this->assertNotSame('', MailSettings::kindError($kind, $isMain), json_encode($kind));
+        }
+    }
+
+    /* A late result must not be written on the account that replaced it */
+    public function testTheRevisionChangesWithTheAccountButNotWithItsWarning(): void
+    {
+        $row = $this->stored(['id_mail_setting' => 4, 'password_mail_setting' => 'enc:v1:a', 'last_error_mail_setting' => '']);
+        $revision = MailSettings::revision($row);
+
+        $this->assertSame($revision, MailSettings::smtpConfig($row, 'clave')['revision']);
+        $this->assertSame($revision, MailSettings::revision((object) (['last_error_mail_setting' => 'x'] + (array) $row)));
+
+        foreach (['password_mail_setting' => 'enc:v1:b', 'from_mail_setting' => 'b@negocio.com', 'host_mail_setting' => 'x.com'] as $column => $value) {
+            $this->assertNotSame($revision, MailSettings::revision((object) ([$column => $value] + (array) $row)), $column);
+        }
+    }
+
+    /* The API did not answer: the document can wait, but not forever */
+    public function testOnlyAFailedLookupDelaysTheDocument(): void
+    {
+        try {
+            MailSettings::rowFrom((object) ['status' => 0]);
+            $this->fail();
+        } catch (MailLookupException $e) {
+            $this->assertTrue(MailSettings::waitForLookup($e, 1));
+            $this->assertFalse(MailSettings::waitForLookup($e, MailSettings::LOOKUP_ATTEMPTS));
+        }
+
+        $this->assertFalse(MailSettings::waitForLookup(new MailSettingsException('clave'), 1));
+        $this->assertFalse(MailSettings::waitForLookup(new RuntimeException('x'), 1));
     }
 }

@@ -3,22 +3,9 @@
 /*=============================================
 Asignar sucursal a un administrador general
 =============================================*/
-// si el administrador es superadmin y no tiene asignada una sucursal, se le asigna la sucursal que viene en la url (GET["offices"])
-// $_SESSION["admin"]->id_office_admin == 0 significa que el administrador no tiene asignada una sucursal
-if($_SESSION["admin"]->id_office_admin == 0 && isset($_GET["offices"])){
-
-    $_SESSION["admin"]->id_office_admin = explode("_",$_GET["offices"])[0];
-    $_SESSION["admin"]->title_office = explode("_",$_GET["offices"])[1];
-
-}
-
-if(isset($_GET["offices"]) && $_SESSION["admin"]->id_office_admin > 0){
-    //si la sucursal ya fue seleccionada, se asigna a la sesión
-    //$_GET["offices"] contiene el id de la sucursal y el nombre de la sucursal separados por un guion bajo
-    $_SESSION["admin"]->id_office_admin = explode("_",$_GET["offices"])[0];
-    $_SESSION["admin"]->title_office = explode("_",$_GET["offices"])[1];
-   
-}
+// $_GET["offices"] trae "id_nombre" de la sucursal elegida. Solo lo aplica un administrador general:
+// quien tiene una sucursal asignada no puede salir de ella (ver AjaxGuard::chooseOffice)
+AjaxGuard::chooseOffice($_SESSION["admin"], $_GET["offices"] ?? null);
 
 // variable para actualizar el stock
 $updateStock = false;

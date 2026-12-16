@@ -96,13 +96,12 @@ if ($hasMain && count($offices) > 1 && count($taken) < count($offices)) {
 							<p class="small text-muted">Mientras no la configures, se usa la cuenta del sistema.</p>
 						<?php endif ?>
 
-						<?php if ($lastError !== ""): ?>
-							<div class="alert alert-warning small">Último envío fallido: <?php echo pos_html($lastError) ?></div>
-						<?php endif ?>
+						<div class="alert alert-warning small mailWarning <?php echo $lastError === "" ? "d-none" : "" ?>">Último envío fallido: <span><?php echo pos_html($lastError) ?></span></div>
 
 						<form method="POST" class="mailSettingsForm" account="<?php echo $id ?>">
 
 							<?php echo CsrfController::field() ?>
+							<input type="hidden" name="kind" value="<?php echo $isMain ? "main" : "extra" ?>">
 
 							<?php if (!$isMain): ?>
 								<fieldset class="mb-3">
@@ -135,7 +134,7 @@ if ($hasMain && count($offices) > 1 && count($taken) < count($offices)) {
 								</select>
 							</div>
 
-							<div class="mailOther <?php echo $gmail ? "d-none" : "" ?>">
+							<fieldset class="mailOther <?php echo $gmail ? "d-none" : "" ?>" <?php echo $gmail ? "disabled" : "" ?>>
 
 								<div class="row">
 									<div class="col-8 mb-3">
@@ -157,7 +156,7 @@ if ($hasMain && count($offices) > 1 && count($taken) < count($offices)) {
 									<input type="email" class="form-control rounded" id="from<?php echo $id ?>" name="from" maxlength="254" placeholder="facturas@tunegocio.com" value="<?php echo $gmail ? "" : pos_html($setting->from_mail_setting) ?>">
 								</div>
 
-							</div>
+							</fieldset>
 
 							<div class="mb-3">
 								<label class="form-label" for="user<?php echo $id ?>"><span class="mailGmail <?php echo $gmail ? "" : "d-none" ?>">Correo de Gmail</span><span class="mailOther <?php echo $gmail ? "d-none" : "" ?>">Usuario (casi siempre el mismo correo)</span></label>

@@ -839,6 +839,28 @@ class PosController{
   */
  public function deleteOrder(){
 
+     // Same lock as the payment: an order being invoiced must not disappear, its
+     // invoice would lose the office that decides the email account
+     $lock = OrderLock::acquire($this->idOrderDelete);
+
+     if($lock === null){
+
+         echo "error";
+         return;
+     }
+
+     try{
+
+         $this->deleteOrderLocked();
+
+     }finally{
+
+         OrderLock::release($lock);
+     }
+ }
+
+ private function deleteOrderLocked(){
+
      $url = "orders?linkTo=id_order,status_order&equalTo=".ApiUrl::int($this->idOrderDelete).",Completada";
      $method = "GET";
      $fields = array();

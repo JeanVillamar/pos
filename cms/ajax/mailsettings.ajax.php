@@ -23,11 +23,11 @@ if(($_SERVER["REQUEST_METHOD"] ?? "") !== "POST"){
 
 require_once "../controllers/mailsettings.controller.php";
 
-function respond($status, $message){
+function respond($status, $message, $extra = array()){
 
 	http_response_code($status);
 	header("Content-Type: application/json");
-	echo json_encode(array("ok" => $status === 200, "message" => $message));
+	echo json_encode(array("ok" => $status === 200, "message" => $message) + $extra);
 	exit;
 }
 
@@ -98,9 +98,11 @@ try{
 			->send();
 
 		$message = $sent ? "" : MailSettings::explain($mailer->error(), $config["host"] === MailSettings::GMAIL["host"] ? "gmail" : "other");
-		MailSettings::recordResult($account, $message);
 
-		respond($sent ? 200 : 422, $sent ? "Correo de prueba enviado. Revisa también la carpeta de spam." : $message);
+		// "warning" is the one now stored with the account, for its card
+		$recorded = MailSettings::recordResult($account, $config["revision"], $message);
+
+		respond($sent ? 200 : 422, $sent ? "Correo de prueba enviado. Revisa también la carpeta de spam." : $message, $recorded ? array("warning" => $message) : array());
 	}
 
 }catch(Throwable $e){

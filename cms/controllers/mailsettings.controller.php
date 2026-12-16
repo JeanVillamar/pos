@@ -3,9 +3,15 @@
 require_once __DIR__ . "/curl.controller.php";
 require_once __DIR__ . "/secret.controller.php";
 require_once __DIR__ . "/ajaxguard.controller.php";
+require_once __DIR__ . "/orderlock.controller.php";
 
 /* Problem with an account whose message can be shown to the user */
 class MailSettingsException extends RuntimeException
+{
+}
+
+/* The API did not say which account applies: nothing is wrong with the account */
+class MailLookupException extends MailSettingsException
 {
 }
 
@@ -24,13 +30,26 @@ class MailSettings
 	// Port => encryption. Both are always encrypted: plain SMTP is not offered
 	const PORTS = array(587 => "tls", 465 => "ssl", 2525 => "tls");
 
+	const BUSY = "Las cuentas se están guardando en este momento. Intenta de nuevo en unos segundos.";
+
 	const GMAIL = array("host" => "smtp.gmail.com", "port" => 587);
 
 	const TIMEOUT_SECONDS = 20;
 
+	// Addresses of the server to try when one does not answer
+	const MAX_ADDRESSES = 3;
+
+	// Attempts of a document that may wait for an unreadable account
+	const LOOKUP_ATTEMPTS = 5;
+
+	// Saving and recording results read before writing: one at a time
+	// (one PHP host, like OrderLock)
+	const LOCK = "mail-settings";
+
 	/*=============================================
-	Superadmin, or an admin of the whole business (office 0): the accounts are
-	shared by every office
+	Superadmin, or an admin of the whole business: the accounts are shared by
+	every office. The office assigned to the admin counts, not the one chosen
+	to work in.
 	=============================================*/
 	public static function canManage($admin): bool
 	{
@@ -38,9 +57,7 @@ class MailSettings
 			return false;
 		}
 
-		$own = $admin->id_office_admin ?? null;
-
-		return $admin->rol_admin === "superadmin" || ($own !== null && (int)$own === 0);
+		return $admin->rol_admin === "superadmin" || AjaxGuard::isGeneral($admin);
 	}
 
 	/*=============================================
@@ -220,9 +237,10 @@ class MailSettings
 	}
 
 	/*=============================================
-	Resolve the server again when sending and connect to that same address: the
-	answer checked when the account was saved may have changed since then.
-	"host" stays as the name the TLS certificate must match.
+	Resolve the server again when sending and connect to those same addresses:
+	the answer checked when the account was saved may have changed since then.
+	"connect" is a PHPMailer host list (the next one is tried if it cannot
+	connect); "host" stays as the name the TLS certificate must match.
 	=============================================*/
 	public static function pin(array $config, callable $resolve): array
 	{
@@ -235,7 +253,10 @@ class MailSettings
 		}
 
 		// resolve() lists IPv4 first
-		$config["connect"] = strpos($ips[0], ":") === false ? $ips[0] : "[" . $ips[0] . "]";
+		$config["connect"] = implode(";", array_map(
+			fn ($ip) => strpos($ip, ":") === false ? $ip : "[" . $ip . "]",
+			array_slice($ips, 0, self::MAX_ADDRESSES)
+		));
 
 		return $config;
 	}
@@ -272,6 +293,17 @@ class MailSettings
 	}
 
 	/*=============================================
+	Identifies what was read of an account. The stored password changes every
+	time it is saved, even if it is the same one.
+	=============================================*/
+	public static function revision($row): string
+	{
+		return hash("sha256", json_encode(array_map(fn ($column) => (string)($row->$column ?? ""), array(
+			"host_mail_setting", "port_mail_setting", "user_mail_setting", "from_mail_setting", "password_mail_setting"
+		))));
+	}
+
+	/*=============================================
 	Configuration for FacturaMailer
 	=============================================*/
 	public static function smtpConfig($row, string $password): array
@@ -280,6 +312,7 @@ class MailSettings
 
 		return array(
 			"account" => (int)($row->id_mail_setting ?? 0),
+			"revision" => self::revision($row),
 			"host" => $row->host_mail_setting,
 			"user" => $row->user_mail_setting,
 			"pass" => $password,
@@ -303,10 +336,20 @@ class MailSettings
 		}
 
 		if ($status !== 200 || empty($response->results[0])) {
-			throw new MailSettingsException("No se pudo leer la cuenta de correo.");
+			throw new MailLookupException("No se pudo leer la cuenta de correo.");
 		}
 
 		return $response->results[0];
+	}
+
+	/*=============================================
+	Should a document wait for the next retry instead of finishing without its
+	email? Only while the account could not be read, and not forever: an
+	authorized invoice must not stay open because of its email.
+	=============================================*/
+	public static function waitForLookup(Throwable $e, int $attempt): bool
+	{
+		return $e instanceof MailLookupException && $attempt < self::LOOKUP_ATTEMPTS;
 	}
 
 	/* Every account without its password, the main one first */
@@ -346,16 +389,12 @@ class MailSettings
 			return self::pin(self::smtpConfig($row, self::open($row)), array(self::class, "resolve"));
 		} catch (Throwable $e) {
 			error_log("mailsettings: " . $e->getMessage());
-			self::recordResult($row->id_mail_setting, self::problem($e));
+			self::recordResult((int)$row->id_mail_setting, self::revision($row), self::problem($e));
 			throw new MailSettingsException(self::problem($e));
 		}
 	}
 
-	/*=============================================
-	Columns to write for a valid form. Keeping the password leaves the account
-	columns out: another admin may have just replaced both, and the old server
-	next to the new password would be unusable.
-	=============================================*/
+	/* Columns to write for a valid form */
 	public static function columns(array $result): array
 	{
 		$fields = $result["fields"] + array("last_error_mail_setting" => "");
@@ -368,10 +407,41 @@ class MailSettings
 	}
 
 	/*=============================================
+	The form says which kind of account it showed ("main" or "extra"). If another
+	admin added or removed the main one meanwhile, saving it as the other kind
+	would change which account the offices use.
+	=============================================*/
+	public static function kindError($kind, bool $isMain): string
+	{
+		return $kind === ($isMain ? "main" : "extra") ? "" : "Las cuentas cambiaron mientras editabas. Recarga la página.";
+	}
+
+	/* Run alone: the checks of $task still hold when it writes. null = busy */
+	private static function exclusive(callable $task)
+	{
+		$lock = OrderLock::acquireNamed(self::LOCK);
+
+		if ($lock === null) {
+			return null;
+		}
+
+		try {
+			return $task();
+		} finally {
+			OrderLock::release($lock);
+		}
+	}
+
+	/*=============================================
 	Create ($id = 0) or update an account. The first one is the main account;
 	the others need their offices. Returns "" or an error.
 	=============================================*/
 	public static function save(int $id, array $input, string $token): string
+	{
+		return self::exclusive(fn () => self::saveLocked($id, $input, $token)) ?? self::BUSY;
+	}
+
+	private static function saveLocked(int $id, array $input, string $token): string
 	{
 		$accounts = self::accounts();
 		$stored = self::find($accounts, $id);
@@ -381,6 +451,12 @@ class MailSettings
 		}
 
 		$isMain = $stored !== null ? !empty($stored->main_mail_setting) : empty($accounts[0]->main_mail_setting);
+		$kindError = self::kindError($input["kind"] ?? null, $isMain);
+
+		if ($kindError !== "") {
+			return $kindError;
+		}
+
 		$result = self::validate($input, $stored, array(self::class, "resolve"));
 
 		if ($result["error"] !== "") {
@@ -427,6 +503,11 @@ class MailSettings
 	/* Delete an account: its offices go back to the main one. Returns "" or an error. */
 	public static function remove(int $id, string $token): string
 	{
+		return self::exclusive(fn () => self::removeLocked($id, $token)) ?? self::BUSY;
+	}
+
+	private static function removeLocked(int $id, string $token): string
+	{
 		if (self::find(self::accounts(), $id) === null) {
 			return "";
 		}
@@ -436,10 +517,40 @@ class MailSettings
 		return ($response->status ?? 0) == 200 ? "" : "No se pudo quitar la cuenta de correo.";
 	}
 
-	/* Keep the result of the last delivery, shown in the Correo page ("" = fine) */
-	public static function recordResult($idAccount, string $message): void
+	/*=============================================
+	Keep the result of the last delivery, shown in the Correo page ("" = fine).
+	$revision is the account that was used: if it was edited meanwhile, the
+	result says nothing about the new one and is dropped.
+	Returns whether it was stored; a failure never affects the email.
+	=============================================*/
+	public static function recordResult(int $idAccount, string $revision, string $message): bool
 	{
-		CurlController::request("mail_settings?id=" . (int)$idAccount . "&nameId=id_mail_setting&token=no&except=id_mail_setting", "PUT", http_build_query(array("last_error_mail_setting" => mb_substr($message, 0, 300))));
+		try {
+			$stored = self::exclusive(function () use ($idAccount, $revision, $message) {
+
+				$row = self::rowFrom(CurlController::request("mail_settings?secret=smtp&account=" . $idAccount, "GET", array()));
+
+				if ($row === null || self::revision($row) !== $revision) {
+					return false;
+				}
+
+				$response = CurlController::request("mail_settings?id=" . $idAccount . "&nameId=id_mail_setting&token=no&except=id_mail_setting", "PUT", http_build_query(array("last_error_mail_setting" => mb_substr($message, 0, 300))));
+
+				if (($response->status ?? 0) != 200) {
+					throw new MailLookupException("the API refused the update");
+				}
+
+				return true;
+			});
+		} catch (Throwable $e) {
+			$stored = null;
+		}
+
+		if ($stored === null) {
+			error_log("mailsettings: the result of account " . $idAccount . " could not be stored");
+		}
+
+		return $stored === true;
 	}
 
 	/* Why an account could not be used, for the user */
