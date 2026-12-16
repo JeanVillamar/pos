@@ -9,6 +9,12 @@ require_once __DIR__ . '/../controllers/session.controller.php';
 require_once __DIR__ . '/../controllers/escape.helper.php';
 SessionConfig::start();
 require_once __DIR__ . '/../controllers/csrf.controller.php';
+$trustedRequest = CsrfController::guardPageRequest($_SERVER["REQUEST_METHOD"] ?? "GET");
+
+if (!$trustedRequest) {
+	http_response_code(403);
+}
+
 date_default_timezone_set('America/Guayaquil');
 /*=============================================
 Capturar parámetros de la url (para saber si estamos en una página o no)
@@ -235,6 +241,12 @@ if(!$adminTable || $adminTable->status == 404){
 
 </head>
 <body>
+
+	<?php if (!$trustedRequest): ?>
+
+		<div class="alert alert-danger m-3 rounded" role="alert">Tu sesión expiró o la solicitud no es válida. No se guardó ningún cambio: vuelve a abrir la página e intenta de nuevo.</div>
+
+	<?php endif ?>
 
 	<?php 
 

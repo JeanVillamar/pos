@@ -165,6 +165,8 @@ Modal para recuperar contraseña
 
     <form method="post" class="needs-validation" novalidate>
 
+      <?php echo CsrfController::field() ?>
+
       <!-- Modal Header -->
       <div class="modal-header">
         <h4 class="modal-title">Recuperar la contraseña</h4>

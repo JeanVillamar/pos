@@ -173,6 +173,6 @@ BD: u590035688_pos2
 
 - Endpoint de **healthcheck** para API/firmador/impresora.  
 - ~~**Bloqueo transaccional** (o `GET FOR UPDATE`) en generación de secuencial.~~ ✅ Ya implementado (`SecuencialModel::obtenerProximoNumero`, `FOR UPDATE` + transacción).
-- **PRs** de hardening: ✅ credenciales/token a `.env`, ✅ queries con interpolación directa parametrizadas con PDO — pendiente: CSRF en CMS, cabezales de seguridad.
+- **PRs** de hardening: ✅ credenciales/token a `.env`, ✅ queries con interpolación directa parametrizadas con PDO — ✅ CSRF en CMS — pendiente: cabezales de seguridad.
 - **Tests** básicos (PHPUnit o Pest) para lógica crítica: impuestos, secuencial, totales.
 - Migrar `vendor/` de los 3 subproyectos (`api`, `cms/mail`, `cms/extensions`) a `composer install` documentado en el README en vez de versionarlos en el repo (ya sacados del tracking de git; cada uno tiene su propio `composer.json`).

@@ -219,7 +219,7 @@ kill -9 <PID>
 - [ ] Crear script único de arranque (start.sh)
 - [ ] Documentar endpoints de API
 - [ ] Tests automatizados
-- [ ] CSRF en formularios del CMS
+- [x] CSRF en formularios del CMS (todo `<form method="POST">` nuevo lleva `CsrfController::field()`)
 - [ ] Migrar de `php -S` a PHP-FPM + Nginx/Apache antes de producción
 - [ ] HTTPS antes de salir de producción
 
