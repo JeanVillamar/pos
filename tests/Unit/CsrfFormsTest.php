@@ -21,7 +21,7 @@ class CsrfFormsTest extends TestCase
                 continue;
             }
 
-            preg_match_all('/<form\b[^>]*method=["\']post["\'].*?(?=<\/form>|<form\b|\z)/is', file_get_contents($file->getPathname()), $found);
+            preg_match_all('/<form\b[^>]*\bmethod\s*=\s*["\']?post\b.*?(?=<\/form>|<form\b|\z)/is', file_get_contents($file->getPathname()), $found);
 
             foreach ($found[0] as $form) {
                 $forms++;
@@ -45,5 +45,15 @@ class CsrfFormsTest extends TestCase
         $this->assertIsInt($guard);
         $this->assertGreaterThan($session, $guard);
         $this->assertLessThan(strpos($template, 'CurlController::request('), $guard);
+    }
+
+    /* The notice says nothing changed, so no page or logout may run after it */
+    public function testARejectedRequestStopsAtTheNotice(): void
+    {
+        $template = file_get_contents(self::VIEWS . '/template.php');
+        $body = substr($template, strpos($template, '<body>'));
+
+        $this->assertMatchesRegularExpression('/^<body>\s*<\?php if \(!\$trustedRequest\): \?>.*?<\/html>\s*<\?php return; endif \?>/s', $body);
+        $this->assertLessThan(strpos($body, 'include '), strpos($body, 'return; endif'));
     }
 }

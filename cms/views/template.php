@@ -244,9 +244,15 @@ if(!$adminTable || $adminTable->status == 404){
 
 	<?php if (!$trustedRequest): ?>
 
-		<div class="alert alert-danger m-3 rounded" role="alert">Tu sesión expiró o la solicitud no es válida. No se guardó ningún cambio: vuelve a abrir la página e intenta de nuevo.</div>
+		<div class="alert alert-danger m-3 rounded" role="alert">
+			Tu sesión expiró o la solicitud no es válida. No se guardó ningún cambio.
+			<a href="/" class="alert-link">Vuelve al inicio</a> e intenta de nuevo.
+		</div>
 
-	<?php endif ?>
+</body>
+</html>
+
+	<?php return; endif ?>
 
 	<?php 
 
