@@ -1,5 +1,10 @@
 {
     "require": {
-        "firebase/php-jwt": "^5.4"
+        "firebase/php-jwt": "^7.0"
+    },
+    "config": {
+        "platform": {
+            "php": "8.1.34"
+        }
     }
 }
