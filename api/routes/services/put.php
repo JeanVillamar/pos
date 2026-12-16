@@ -2,6 +2,7 @@
 
 require_once "models/connection.php";
 require_once "controllers/put.controller.php";
+require_once "models/immutablecolumns.php";
 
 if(isset($_GET["id"]) && isset($_GET["nameId"])){
 
@@ -23,6 +24,20 @@ if(isset($_GET["id"]) && isset($_GET["nameId"])){
 
 		array_push($columns, $value);
 		
+	}
+
+	// The office of a document is written once (see ImmutableColumns)
+	if(ImmutableColumns::touched($table, $columns)){
+
+		$json = array(
+		 	'status' => 400,
+		 	'results' => "Error: This column cannot be changed"
+		);
+
+		echo json_encode($json, http_response_code($json["status"]));
+
+		return;
+
 	}
 
 	array_push($columns, $_GET["nameId"]);

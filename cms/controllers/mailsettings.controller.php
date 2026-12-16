@@ -4,6 +4,7 @@ require_once __DIR__ . "/curl.controller.php";
 require_once __DIR__ . "/secret.controller.php";
 require_once __DIR__ . "/ajaxguard.controller.php";
 require_once __DIR__ . "/orderlock.controller.php";
+require_once __DIR__ . "/invoiceretry.controller.php";
 
 /* Problem with an account whose message can be shown to the user */
 class MailSettingsException extends RuntimeException
@@ -353,7 +354,7 @@ class MailSettings
 	=============================================*/
 	public static function waitForLookup(Throwable $e, string $lastError): ?MailLookupException
 	{
-		$waits = preg_match('/\(espera ([0-9]{1,3}) de /', $lastError, $match) ? (int)$match[1] : 0;
+		$waits = preg_match(InvoiceRetry::MAIL_WAIT_PATTERN, $lastError, $match) ? (int)$match[1] : 0;
 
 		if (!$e instanceof MailLookupException || $waits >= self::MAX_WAITS) {
 			return null;

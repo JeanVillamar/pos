@@ -39,7 +39,7 @@ if(!is_string($idInvoice) || !ctype_digit($idInvoice) || (int)$idInvoice < 1){
 }
 
 $idInvoice = (int)$idInvoice;
-$columns = "id_invoice,id_order_invoce,status_invoice,attempts_invoice,last_error_invoice";
+$columns = "id_invoice,id_order_invoce,id_office_invoice,status_invoice,attempts_invoice,last_error_invoice";
 
 $row = CurlController::request("invoices?linkTo=id_invoice&equalTo=".$idInvoice."&select=".$columns, "GET", array());
 
@@ -49,9 +49,16 @@ if(!$row || $row->status != 200 || empty($row->results)){
 }
 
 // Same scope as issuing: an admin only resends invoices of their own office
-$order = CurlController::request("orders?linkTo=id_order&equalTo=".(int)$row->results[0]->id_order_invoce."&select=id_office_order", "GET", array());
+$idOffice = (int)$row->results[0]->id_office_invoice;
 
-if(!$order || $order->status != 200 || empty($order->results) || (int)$order->results[0]->id_office_order !== (int)($_SESSION["admin"]->id_office_admin ?? 0)){
+// Stored with the invoice; older rows only know their order
+if($idOffice === 0){
+
+	$order = CurlController::request("orders?linkTo=id_order&equalTo=".(int)$row->results[0]->id_order_invoce."&select=id_office_order", "GET", array());
+	$idOffice = ($order && $order->status == 200 && !empty($order->results)) ? (int)$order->results[0]->id_office_order : 0;
+}
+
+if($idOffice === 0 || $idOffice !== (int)($_SESSION["admin"]->id_office_admin ?? 0)){
 
 	respond(403, array("ok" => false, "message" => "La factura pertenece a otra sucursal"));
 }
