@@ -17,6 +17,9 @@ class DependencyVersionsTest extends TestCase
             'php-jwt' => ['api', 'firebase/php-jwt', '7.0.0'],
             // SVG and font-face file disclosure, oversized image DoS
             'dompdf' => ['cms/extensions', 'dompdf/dompdf', '3.1.6'],
+            // Header and address injection, STARTTLS buffer, attachment names
+            'phpmailer (invoices)' => ['cms/mail', 'phpmailer/phpmailer', '7.4.0'],
+            'phpmailer (accounts)' => ['cms/extensions', 'phpmailer/phpmailer', '7.4.0'],
         ];
     }
 

@@ -66,7 +66,7 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
     En macOS puede usarse un LaunchAgent (`~/Library/LaunchAgents/com.pos.reprocesar-facturas.plist`) con `ProgramArguments` = php + script, `StartInterval` = 300 y `StandardOutPath`/`StandardErrorPath` = `cms/xml/logs/reprocesar.log`. Prueba manual: `php cms/workers/reprocesar_facturas.php --dry-run`, o `--id=<id_invoice>` para forzar una factura.
 18. **Errores que filtran detalles:** `Connection::connect` hace `die($e->getMessage())`; respuestas de la API se muestran en la UI.
 19. **Logs sin rotación** (`cms/xml/logs/` crece sin límite). `mkdir(..., 0777)` en `xml/firmados` y `xml/logs`.
-20. **Dependencias:** ✅ `firebase/php-jwt` 7 (con `api/composer.lock`) y `dompdf` 3.1.6, sin avisos de seguridad; `tests/Unit/DependencyVersionsTest.php` falla si un lock vuelve a una versión vulnerable. **Pendiente:** PHPMailer (6.9.2 en `cms/extensions` y 6.9.3 en `cms/mail`) tiene avisos corregidos en la 7.4.0; revisar `isRemoteEnabled` de dompdf.
+20. **Dependencias:** ✅ `firebase/php-jwt` 7 (con `api/composer.lock`), `dompdf` 3.1.6 y PHPMailer 7.5 (`cms/mail` y `cms/extensions`), sin avisos de seguridad; `tests/Unit/DependencyVersionsTest.php` falla si un lock vuelve a una versión vulnerable. **Pendiente:** revisar `isRemoteEnabled` de dompdf.
 
     `vendor/` no se versiona: tras cada `git pull` hay que instalar lo que fijan los `composer.lock` (usar `install`, no `update`). Composer borra cada librería antes de poner la nueva, así que **detener antes el CMS, la API y el cron de facturas**, y volver a levantarlos solo si el comando termina sin error. Desde la raíz del proyecto:
 
@@ -80,7 +80,7 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
     )
     ```
 
-    Si no aparece `Dependencias instaladas`, algo falló: corregirlo y repetir antes de levantar el sistema.
+    Si no aparece `Dependencias instaladas`, algo falló: corregirlo y repetir antes de levantar el sistema. Si el error es `The .git directory is missing`, la copia instalada es antigua: borrar la carpeta `vendor/` de ese proyecto (se regenera sola) y repetir.
 
     Para revisar avisos nuevos en los tres proyectos (termina con error si alguno tiene):
 
