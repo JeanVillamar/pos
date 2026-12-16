@@ -68,7 +68,15 @@ try{
 			respond(422, "Escribe un correo válido para recibir la prueba.");
 		}
 
-		$config = MailSettings::forOffice($idOffice);
+		try{
+
+			$config = MailSettings::forOffice($idOffice);
+
+		}catch(Throwable $e){
+
+			error_log("mailsettings: ".$e->getMessage());
+			respond(422, "No se pudo leer la contraseña guardada. Vuelve a escribirla y guarda.");
+		}
 
 		if($config === null){
 
@@ -91,7 +99,7 @@ try{
 		$message = $sent ? "" : MailSettings::explain($mailer->error(), $config["host"] === MailSettings::GMAIL["host"] ? "gmail" : "other");
 		MailSettings::recordResult($idOffice, $message);
 
-		respond($sent ? 200 : 422, $sent ? "Correo de prueba enviado a ".$to.". Revisa también la carpeta de spam." : $message);
+		respond($sent ? 200 : 422, $sent ? "Correo de prueba enviado. Revisa también la carpeta de spam." : $message);
 	}
 
 }catch(Throwable $e){

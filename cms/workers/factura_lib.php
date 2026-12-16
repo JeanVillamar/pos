@@ -237,6 +237,9 @@ function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $ema
 
 			if ($smtp !== null) {
 				MailSettings::recordResult($idOffice, MailSettings::explain($e->getMessage(), $smtp["host"] === MailSettings::GMAIL["host"] ? "gmail" : "other"));
+			} elseif ($idOffice > 0) {
+				// The own account exists but could not be used (no row: nothing is updated)
+				MailSettings::recordResult($idOffice, "No se pudo leer la contraseña guardada. Vuelve a escribirla.");
 			}
 		}
 	} else {

@@ -157,7 +157,7 @@ PWA, cola en IndexedDB, sincronización entre equipos y secuenciales por caja si
 2. Entrar a **Correo** como superadmin o admin. Un admin con sucursal asignada solo ve la suya.
 3. **Gmail:** correo y contraseña de aplicación (requiere la verificación en dos pasos). **Otro:** servidor, puerto (587, 465 o 2525, siempre cifrados), correo que envía, usuario y contraseña; los da el hosting. Microsoft 365 y Outlook pueden exigir OAuth, que no está implementado.
 4. Guardar y usar **Enviar prueba**. Si un envío falla, la página muestra el motivo y el detalle queda en `cms/xml/logs/<clave>.log`. El correo fallido no se reintenta solo.
-5. La clave se cifra con `app_key`: si `app_key` cambia, hay que volver a escribirla.
+5. La clave se cifra con `app_key` junto con su sucursal, servidor, puerto y usuario: si `app_key` o uno de esos datos cambia fuera de la página Correo, hay que volver a escribirla.
 6. El servidor SMTP debe estar en internet. Para uno propio dentro de la red local, definir `POS_SMTP_ALLOW_PRIVATE=1` en `.env`.
 
 ## Subir la firma electrónica (.p12) de forma segura

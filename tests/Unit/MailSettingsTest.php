@@ -64,7 +64,7 @@ class MailSettingsTest extends TestCase
             'port 25' => [['port' => '25']], 'port text' => [['port' => '587x']],
             'from' => [['from' => "a@b.com\r\nBcc: c@d.com"]], 'user newline' => [['user' => "a\r\nb"]],
             'empty user' => [['user' => '']], 'array' => [['host' => ['a']]],
-            'no password' => [['password' => '']], 'ciphertext' => [['password' => 'enc:v1:AAAA']],
+            'no password' => [['password' => '']], 'long password' => [['password' => str_repeat('a', 501)]],
         ];
     }
 
@@ -141,5 +141,36 @@ class MailSettingsTest extends TestCase
         $this->assertStringContainsString('conectar', MailSettings::explain('SMTP Error: Could not connect to SMTP host.', 'other'));
         $this->assertStringContainsString('remitente', MailSettings::explain('The following From address failed: a@b.c', 'other'));
         $this->assertNotSame('', MailSettings::explain('???', 'other'));
+    }
+
+    /* The generic CMS forms can edit any column of the row without MailSettings */
+    public function testTheStoredPasswordOnlyOpensForItsOwnAccount(): void
+    {
+        $previous = getenv('POS_APP_KEY');
+        putenv('POS_APP_KEY=' . str_repeat('k', 40));
+
+        try {
+            $row = $this->stored(['id_office_mail_setting' => 3]);
+            $row->password_mail_setting = MailSettings::seal((array) $row, 3, 'clave');
+
+            $this->assertStringStartsWith('enc:v1:', $row->password_mail_setting);
+            $this->assertSame('clave', MailSettings::open($row));
+            $row->from_mail_setting = 'otro@negocio.com';
+            $this->assertSame('clave', MailSettings::open($row));
+
+            foreach (['host_mail_setting' => 'evil.example.com', 'port_mail_setting' => 465, 'user_mail_setting' => 'x', 'id_office_mail_setting' => 1] as $column => $value) {
+                $changed = clone $row;
+                $changed->$column = $value;
+
+                try {
+                    MailSettings::open($changed);
+                    $this->fail($column);
+                } catch (RuntimeException $e) {
+                    $this->assertStringNotContainsString('clave-', $e->getMessage());
+                }
+            }
+        } finally {
+            putenv($previous === false ? 'POS_APP_KEY' : 'POS_APP_KEY=' . $previous);
+        }
     }
 }

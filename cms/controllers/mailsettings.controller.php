@@ -89,8 +89,7 @@ class MailSettings
 			return $fail("Elige el proveedor de correo.");
 		}
 
-		// SecretController stores a value that already looks encrypted as it is
-		if (strlen($password) > 500 || SecretController::isEncrypted($password)) {
+		if (strlen($password) > 500) {
 			return $fail("La contraseña no es válida.");
 		}
 
@@ -160,6 +159,37 @@ class MailSettings
 	}
 
 	/*=============================================
+	Encrypt the password together with the account it belongs to. The generic
+	CMS forms let an admin edit any column of any table, so a host changed
+	there must make the password unusable instead of sending it elsewhere.
+	=============================================*/
+	public static function seal(array $fields, $idOffice, string $password): string
+	{
+		return SecretController::encrypt(json_encode(array(
+			"account" => self::account($fields["host_mail_setting"], $fields["port_mail_setting"], $fields["user_mail_setting"], $idOffice),
+			"password" => base64_encode($password)
+		)));
+	}
+
+	/* Password of a row, only if the row still is the account it was sealed for */
+	public static function open($row): string
+	{
+		$data = json_decode(SecretController::decrypt($row->password_mail_setting), true);
+		$account = self::account($row->host_mail_setting, $row->port_mail_setting, $row->user_mail_setting, $row->id_office_mail_setting);
+
+		if (!is_array($data) || ($data["account"] ?? null) !== $account || !is_string($data["password"] ?? null)) {
+			throw new RuntimeException("La cuenta de correo cambió fuera de la página Correo: vuelve a escribir la contraseña.");
+		}
+
+		return base64_decode($data["password"]);
+	}
+
+	private static function account($host, $port, $user, $idOffice): array
+	{
+		return array((int)$idOffice, (string)$host, (int)$port, (string)$user);
+	}
+
+	/*=============================================
 	Configuration for FacturaMailer
 	=============================================*/
 	public static function smtpConfig($row, string $password): array
@@ -213,7 +243,7 @@ class MailSettings
 
 		$row = self::rowFrom(CurlController::request("mail_settings?secret=smtp&office=" . ApiUrl::int($idOffice), "GET", array()));
 
-		return $row === null ? null : self::smtpConfig($row, SecretController::decrypt($row->password_mail_setting));
+		return $row === null ? null : self::smtpConfig($row, self::open($row));
 	}
 
 	/*=============================================
@@ -231,7 +261,7 @@ class MailSettings
 		$fields = $result["fields"] + array("last_error_mail_setting" => "");
 
 		if ($result["password"] !== null) {
-			$fields["password_mail_setting"] = SecretController::encrypt($result["password"]);
+			$fields["password_mail_setting"] = self::seal($fields, $idOffice, $result["password"]);
 		}
 
 		$auth = "token=" . ApiUrl::value($token) . "&table=admins&suffix=admin";
