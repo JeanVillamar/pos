@@ -5,6 +5,8 @@
 		<div class="card border-0 rounded shadow p-5">
 			
 			<form method="POST" class="needs-validation" novalidate>
+
+				<?php echo CsrfController::field() ?>
 				
 				<h3 class="pt-3 text-center">Instalación Dashboard</h3>
 

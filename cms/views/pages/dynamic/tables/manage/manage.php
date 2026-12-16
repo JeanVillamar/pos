@@ -36,6 +36,8 @@ $block2 = count($module->columns) - $block1;
 	
 	<form method="POST" class="needs-validation" novalidate>
 
+		<?php echo CsrfController::field() ?>
+
 		<?php 
 
 			require_once "controllers/dynamic.controller.php";
