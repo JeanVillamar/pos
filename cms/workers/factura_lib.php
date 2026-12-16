@@ -179,6 +179,27 @@ function facturaSucursal($fila)
 }
 
 /*=============================================
+Name of the office for the emails, "" when the business has only one. It only
+labels the message: a failed lookup must not stop it.
+=============================================*/
+function facturaNombreSucursal($idOffice)
+{
+	$sucursales = CurlController::request("offices?select=id_office,title_office", "GET", array());
+
+	if (!$sucursales || $sucursales->status != 200 || count($sucursales->results) < 2) {
+		return "";
+	}
+
+	foreach ($sucursales->results as $sucursal) {
+		if ((int)$sucursal->id_office === (int)$idOffice) {
+			return urldecode((string)$sucursal->title_office);
+		}
+	}
+
+	return "";
+}
+
+/*=============================================
 Steps 3-5 for an AUTORIZADO answer: save the authorized XML, generate the
 RIDE PDF, update the row and email the client (email failure is not fatal).
 Returns false when the AUTORIZADO update could not be stored (nothing emailed).
@@ -230,26 +251,24 @@ function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $ema
 		$smtp = null;
 		try {
 			$smtp = MailSettings::forOffice($idOffice);
+			$sucursal = facturaNombreSucursal($idOffice);
 
 			if ($esNotaCredito) {
 				require_once $rutaCms . "/mail/notacredito.mail.php";
-				enviarcorreoNotaCredito($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "", $smtp);
+				enviarcorreoNotaCredito($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "", $smtp, $idOffice, $sucursal);
 			} else {
-				enviarcorreo($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "", $smtp);
+				enviarcorreo($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "", $smtp, $idOffice, $sucursal);
 			}
 			facturaLog($claveAcceso, "Correo enviado a: " . $emailCliente);
 
 			if ($smtp !== null) {
-				MailSettings::recordResult($idOffice, "");
+				MailSettings::recordResult($smtp["account"], "");
 			}
 		} catch (Throwable $e) {
 			facturaLog($claveAcceso, "ADVERTENCIA: falló el envío de correo: " . $e->getMessage());
 
 			if ($smtp !== null) {
-				MailSettings::recordResult($idOffice, MailSettings::explain($e->getMessage(), $smtp["host"] === MailSettings::GMAIL["host"] ? "gmail" : "other"));
-			} elseif ($idOffice > 0) {
-				// The own account exists but could not be used (no row: nothing is updated)
-				MailSettings::recordResult($idOffice, MailSettings::problem($e));
+				MailSettings::recordResult($smtp["account"], MailSettings::explain($e->getMessage(), $smtp["host"] === MailSettings::GMAIL["host"] ? "gmail" : "other"));
 			}
 		}
 	} else {

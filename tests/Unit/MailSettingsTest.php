@@ -4,7 +4,7 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../cms/controllers/mailsettings.controller.php';
 
-/* Rules of the per-office SMTP account */
+/* Rules of the SMTP accounts of the business */
 class MailSettingsTest extends TestCase
 {
     private const PUBLIC_DNS = ['203.0.114.10'];
@@ -125,7 +125,7 @@ class MailSettingsTest extends TestCase
         $this->assertSame('facturas@negocio.com', $config['from']);
     }
 
-    public function testOnlyTheOfficeWithoutASettingUsesTheGeneralAccount(): void
+    public function testOnlyAMissingAccountUsesTheOneOfTheSystem(): void
     {
         $this->assertNull(MailSettings::rowFrom((object) ['status' => 404]));
         $this->assertSame('a', MailSettings::rowFrom((object) ['status' => 200, 'results' => [(object) ['host_mail_setting' => 'a']]])->host_mail_setting);
@@ -134,17 +134,42 @@ class MailSettingsTest extends TestCase
         MailSettings::rowFrom((object) ['status' => 500]);
     }
 
-    public function testWhoMayManageAnOffice(): void
+    /* The main account is used by every office: the admin of one cannot touch it */
+    public function testOnlyGeneralAdminsManageTheAccounts(): void
     {
         $admin = fn ($role, $office) => (object) ['rol_admin' => $role, 'id_office_admin' => $office, 'token_admin' => 't', 'permissions_admin' => '{"correo":"on"}'];
 
-        $this->assertTrue(MailSettings::canManage($admin('admin', 0), 3));
-        $this->assertTrue(MailSettings::canManage($admin('superadmin', 3), 3));
-        $this->assertFalse(MailSettings::canManage($admin('admin', 1), 3));
-        $this->assertFalse(MailSettings::canManage($admin('editor', 3), 3));
-        $this->assertFalse(MailSettings::canManage($admin('admin', null), 3));
-        $this->assertFalse(MailSettings::canManage($admin('admin', 0), 0));
-        $this->assertFalse(MailSettings::canManage(null, 3));
+        $this->assertTrue(MailSettings::canManage($admin('admin', 0)));
+        $this->assertTrue(MailSettings::canManage($admin('superadmin', 3)));
+        $this->assertFalse(MailSettings::canManage($admin('admin', 3)));
+        $this->assertFalse(MailSettings::canManage($admin('admin', null)));
+        $this->assertFalse(MailSettings::canManage($admin('editor', 0)));
+        $this->assertFalse(MailSettings::canManage(null));
+    }
+
+    public function testAnExtraAccountNeedsItsOwnOffices(): void
+    {
+        $accounts = [
+            (object) ['id_mail_setting' => 1, 'main_mail_setting' => 1, 'offices_mail_setting' => ''],
+            (object) ['id_mail_setting' => 2, 'main_mail_setting' => null, 'offices_mail_setting' => '4,5'],
+        ];
+        $offices = fn ($input, $id = 0) => MailSettings::offices($input, $accounts, $id, [3, 4, 5]);
+
+        $this->assertSame('3', $offices(['3'])['offices']);
+        $this->assertSame('3,4', $offices(['4', '3', '3'], 2)['offices']);
+
+        // none, taken by another account, unknown, malformed
+        foreach ([[], null, ['4'], ['9'], ['3 OR 1'], [['3']]] as $invalid) {
+            $this->assertNotSame('', $offices($invalid)['error'], json_encode($invalid));
+        }
+    }
+
+    public function testTheBranchIsToldApartInTheSender(): void
+    {
+        $this->assertSame('Frio Polo - Sucursal Norte', MailSettings::senderName('Frio Polo', 'Sucursal Norte'));
+        $this->assertSame('Frio Polo', MailSettings::senderName('Frio Polo', ''));
+        $this->assertSame('FRIO POLO', MailSettings::senderName('FRIO POLO', 'Frio Polo'));
+        $this->assertSame('Frio Polo Norte', MailSettings::senderName('FRIO POLO', 'Frio Polo Norte'));
     }
 
     public function testErrorsAreExplainedWithoutServerDetails(): void
@@ -164,15 +189,15 @@ class MailSettingsTest extends TestCase
         putenv('POS_APP_KEY=' . str_repeat('k', 40));
 
         try {
-            $row = $this->stored(['id_office_mail_setting' => 3]);
-            $row->password_mail_setting = MailSettings::seal((array) $row, 3, 'clave');
+            $row = $this->stored();
+            $row->password_mail_setting = MailSettings::seal((array) $row, 'clave');
 
             $this->assertStringStartsWith('enc:v1:', $row->password_mail_setting);
             $this->assertSame('clave', MailSettings::open($row));
             $row->from_mail_setting = 'otro@negocio.com';
             $this->assertSame('clave', MailSettings::open($row));
 
-            foreach (['host_mail_setting' => 'evil.example.com', 'port_mail_setting' => 465, 'user_mail_setting' => 'x', 'id_office_mail_setting' => 1] as $column => $value) {
+            foreach (['host_mail_setting' => 'evil.example.com', 'port_mail_setting' => 465, 'user_mail_setting' => 'x'] as $column => $value) {
                 $changed = clone $row;
                 $changed->$column = $value;
 
@@ -218,7 +243,7 @@ class MailSettingsTest extends TestCase
     /* Two admins at once: the old host must not be written next to a new password */
     public function testKeepingThePasswordDoesNotRewriteTheAccount(): void
     {
-        $kept = MailSettings::columns($this->check(['password' => ''], $this->stored()), 3);
+        $kept = MailSettings::columns($this->check(['password' => ''], $this->stored()));
         $this->assertSame(['provider_mail_setting', 'from_mail_setting', 'last_error_mail_setting'], array_keys($kept));
     }
 }

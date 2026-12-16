@@ -151,13 +151,15 @@ PWA, cola en IndexedDB, sincronización entre equipos y secuenciales por caja si
 - Cobro doble de una orden → una sola factura (hoy cubierto solo manualmente).
 - CI con `phpunit` + `php -l`.
 
-## Correo propio de cada sucursal
+## Correo del negocio
 
-1. Aplicar `migrations/2026-12-19-mail-settings.sql` y desplegar `api/` y `cms/` juntos. Sin la migración se sigue usando la cuenta general.
-2. Entrar a **Correo** como superadmin o admin. Un admin con sucursal asignada solo ve la suya.
-3. **Gmail:** correo y contraseña de aplicación (requiere la verificación en dos pasos). **Otro:** servidor, puerto (587, 465 o 2525, siempre cifrados), correo que envía, usuario y contraseña; los da el hosting. Microsoft 365 y Outlook pueden exigir OAuth, que no está implementado.
-4. Guardar y usar **Enviar prueba**: el motivo de un fallo se ve en la página. Si falla el correo de un comprobante, el detalle queda en `cms/xml/logs/<clave>.log`; la página Correo solo lo avisa cuando la sucursal tiene cuenta propia. El correo fallido no se reintenta solo.
-5. La clave se cifra con `app_key` junto con su sucursal, servidor, puerto y usuario: si `app_key` o uno de esos datos cambia fuera de la página Correo, hay que volver a escribirla.
+1. Aplicar `migrations/2026-12-19-mail-settings.sql` y desplegar `api/` y `cms/` juntos. Sin la migración, o sin cuenta principal, se usa la del archivo de configuración.
+2. Entrar a **Correo** como superadmin o admin general (sin sucursal asignada) y configurar la **cuenta principal**: sirve para todas las sucursales.
+   - **Gmail:** correo y contraseña de aplicación (requiere la verificación en dos pasos).
+   - **Otro:** servidor, puerto (587, 465 o 2525, siempre cifrados), correo que envía, usuario y contraseña; los da el hosting. Microsoft 365 y Outlook pueden exigir OAuth, que no está implementado.
+3. Solo si hay un segundo negocio: **Agregar cuenta para otro negocio** y marcar sus sucursales.
+4. Usar **Enviar prueba**: el motivo de un fallo se ve en la página. Si falla el correo de un comprobante, el detalle queda en `cms/xml/logs/<clave>.log`; la página Correo solo lo avisa en las cuentas configuradas ahí. El correo fallido no se reintenta solo.
+5. La clave se cifra con `app_key` junto con su servidor, puerto y usuario: si `app_key` o uno de esos datos cambia fuera de la página Correo, hay que volver a escribirla.
 6. El servidor SMTP debe estar en internet. Para uno propio dentro de la red local, definir `POS_SMTP_ALLOW_PRIVATE=1` en `.env`.
 
 ## Subir la firma electrónica (.p12) de forma segura

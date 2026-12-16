@@ -10,9 +10,10 @@ class MailSettingsException extends RuntimeException
 }
 
 /*=============================================
-Own SMTP account of each office (table mail_settings), used to email its
-invoices and credit notes. An office without a row uses the general account
-of cms/config/facturacion.config.php.
+SMTP accounts of the business (table mail_settings), used to email its
+invoices and credit notes. The main account serves every office; an extra one
+only the offices assigned to it (a second business). Without a main account,
+the one of cms/config/facturacion.config.php is used.
 
 The password is stored encrypted (SecretController) and never sent back to
 the browser. Changing the server, port or user needs it again: otherwise an
@@ -28,17 +29,72 @@ class MailSettings
 	const TIMEOUT_SECONDS = 20;
 
 	/*=============================================
-	Superadmin/admin of the office, or with no office (general)
+	Superadmin, or an admin of the whole business (office 0): the accounts are
+	shared by every office
 	=============================================*/
-	public static function canManage($admin, $idOffice): bool
+	public static function canManage($admin): bool
 	{
-		if (AjaxGuard::decide($admin, AjaxGuard::BUILDER) != 200 || (int)$idOffice < 1) {
+		if (AjaxGuard::decide($admin, AjaxGuard::BUILDER) != 200) {
 			return false;
 		}
 
 		$own = $admin->id_office_admin ?? null;
 
-		return $own !== null && in_array((int)$own, array(0, (int)$idOffice), true);
+		return $admin->rol_admin === "superadmin" || ($own !== null && (int)$own === 0);
+	}
+
+	/*=============================================
+	Offices chosen for an extra account. $accounts are the stored rows, $id the
+	one being edited (0 = new) and $known the ids of the existing offices.
+	Returns error ("" = valid) and offices ("3,8").
+	=============================================*/
+	public static function offices($input, array $accounts, int $id, array $known): array
+	{
+		$fail = fn ($message) => array("error" => $message, "offices" => "");
+		$chosen = array();
+
+		foreach (is_array($input) ? $input : array() as $office) {
+			if (!is_string($office) || !ctype_digit($office) || !in_array((int)$office, array_map("intval", $known), true)) {
+				return $fail("Una de las sucursales elegidas no existe. Recarga la página.");
+			}
+			$chosen[(int)$office] = (int)$office;
+		}
+
+		if (empty($chosen)) {
+			return $fail("Elige al menos una sucursal para esta cuenta.");
+		}
+
+		foreach ($accounts as $account) {
+			if ((int)$account->id_mail_setting !== $id && array_intersect($chosen, self::officesOf($account))) {
+				return $fail("Una de las sucursales elegidas ya usa otra cuenta adicional.");
+			}
+		}
+
+		sort($chosen);
+
+		return array("error" => "", "offices" => implode(",", $chosen));
+	}
+
+	/* Ids of the offices assigned to an account */
+	public static function officesOf($account): array
+	{
+		return array_map("intval", array_filter(explode(",", (string)($account->offices_mail_setting ?? ""))));
+	}
+
+	/*=============================================
+	Sender name of an email: the brand, plus the branch when it adds something
+	=============================================*/
+	public static function senderName(string $brand, string $branch): string
+	{
+		$brand = trim($brand);
+		$branch = trim($branch);
+
+		if ($branch === "" || mb_strtolower($branch) === mb_strtolower($brand)) {
+			return $brand;
+		}
+
+		// "Frio Polo Norte" already says "Frio Polo"
+		return mb_stripos($branch, $brand) === 0 ? $branch : $brand . " - " . $branch;
 	}
 
 	/*=============================================
@@ -189,10 +245,10 @@ class MailSettings
 	CMS forms let an admin edit any column of any table, so a host changed
 	there must make the password unusable instead of sending it elsewhere.
 	=============================================*/
-	public static function seal(array $fields, $idOffice, string $password): string
+	public static function seal(array $fields, string $password): string
 	{
 		return SecretController::encrypt(json_encode(array(
-			"account" => self::account($fields["host_mail_setting"], $fields["port_mail_setting"], $fields["user_mail_setting"], $idOffice),
+			"account" => self::account($fields["host_mail_setting"], $fields["port_mail_setting"], $fields["user_mail_setting"]),
 			"password" => base64_encode($password)
 		)));
 	}
@@ -201,7 +257,7 @@ class MailSettings
 	public static function open($row): string
 	{
 		$data = json_decode(SecretController::decrypt($row->password_mail_setting), true);
-		$account = self::account($row->host_mail_setting, $row->port_mail_setting, $row->user_mail_setting, $row->id_office_mail_setting);
+		$account = self::account($row->host_mail_setting, $row->port_mail_setting, $row->user_mail_setting);
 
 		if (!is_array($data) || ($data["account"] ?? null) !== $account || !is_string($data["password"] ?? null)) {
 			throw new MailSettingsException("La cuenta de correo cambió fuera de la página Correo: vuelve a escribir la contraseña.");
@@ -210,9 +266,9 @@ class MailSettings
 		return base64_decode($data["password"]);
 	}
 
-	private static function account($host, $port, $user, $idOffice): array
+	private static function account($host, $port, $user): array
 	{
-		return array((int)$idOffice, (string)$host, (int)$port, (string)$user);
+		return array((string)$host, (int)$port, (string)$user);
 	}
 
 	/*=============================================
@@ -223,6 +279,7 @@ class MailSettings
 		$port = (int)$row->port_mail_setting;
 
 		return array(
+			"account" => (int)($row->id_mail_setting ?? 0),
 			"host" => $row->host_mail_setting,
 			"user" => $row->user_mail_setting,
 			"pass" => $password,
@@ -234,7 +291,7 @@ class MailSettings
 	}
 
 	/*=============================================
-	Row of an API answer. null = the office has no own account; any other
+	Row of an API answer. null = there is no such account; any other
 	failure throws, so a document is never sent from the wrong account.
 	=============================================*/
 	public static function rowFrom($response)
@@ -246,30 +303,52 @@ class MailSettings
 		}
 
 		if ($status !== 200 || empty($response->results[0])) {
-			throw new MailSettingsException("No se pudo leer la cuenta de correo de la sucursal.");
+			throw new MailSettingsException("No se pudo leer la cuenta de correo.");
 		}
 
 		return $response->results[0];
 	}
 
-	/* Stored settings of an office, without the password */
-	public static function stored($idOffice)
+	/* Every account without its password, the main one first */
+	public static function accounts(): array
 	{
-		return self::rowFrom(CurlController::request("mail_settings?linkTo=id_office_mail_setting&equalTo=" . ApiUrl::int($idOffice), "GET", array()));
+		$response = CurlController::request("mail_settings?orderBy=id_mail_setting&orderMode=ASC", "GET", array());
+		$accounts = self::rowFrom($response) === null ? array() : $response->results;
+
+		usort($accounts, fn ($a, $b) => (int)$b->main_mail_setting <=> (int)$a->main_mail_setting);
+
+		return $accounts;
 	}
 
 	/*=============================================
-	SMTP configuration of an office, null when it uses the general account
+	SMTP configuration for the documents of an office (its extra account or the
+	main one), null when the one of the system applies
 	=============================================*/
 	public static function forOffice($idOffice): ?array
 	{
-		if ((int)$idOffice < 1) {
+		return self::read("office=" . ApiUrl::int($idOffice));
+	}
+
+	public static function forAccount($idAccount): ?array
+	{
+		return self::read("account=" . ApiUrl::int($idAccount));
+	}
+
+	private static function read(string $which): ?array
+	{
+		$row = self::rowFrom(CurlController::request("mail_settings?secret=smtp&" . $which, "GET", array()));
+
+		if ($row === null) {
 			return null;
 		}
 
-		$row = self::rowFrom(CurlController::request("mail_settings?secret=smtp&office=" . ApiUrl::int($idOffice), "GET", array()));
-
-		return $row === null ? null : self::pin(self::smtpConfig($row, self::open($row)), array(self::class, "resolve"));
+		try {
+			return self::pin(self::smtpConfig($row, self::open($row)), array(self::class, "resolve"));
+		} catch (Throwable $e) {
+			error_log("mailsettings: " . $e->getMessage());
+			self::recordResult($row->id_mail_setting, self::problem($e));
+			throw new MailSettingsException(self::problem($e));
+		}
 	}
 
 	/*=============================================
@@ -277,7 +356,7 @@ class MailSettings
 	columns out: another admin may have just replaced both, and the old server
 	next to the new password would be unusable.
 	=============================================*/
-	public static function columns(array $result, $idOffice): array
+	public static function columns(array $result): array
 	{
 		$fields = $result["fields"] + array("last_error_mail_setting" => "");
 
@@ -285,52 +364,82 @@ class MailSettings
 			return array_diff_key($fields, array_flip(array("host_mail_setting", "port_mail_setting", "user_mail_setting")));
 		}
 
-		return $fields + array("password_mail_setting" => self::seal($fields, $idOffice, $result["password"]));
+		return $fields + array("password_mail_setting" => self::seal($fields, $result["password"]));
 	}
 
 	/*=============================================
-	Create or update the account of an office. Returns "" or an error.
+	Create ($id = 0) or update an account. The first one is the main account;
+	the others need their offices. Returns "" or an error.
 	=============================================*/
-	public static function save($idOffice, array $input, string $token): string
+	public static function save(int $id, array $input, string $token): string
 	{
-		$stored = self::stored($idOffice);
+		$accounts = self::accounts();
+		$stored = self::find($accounts, $id);
+
+		if ($id > 0 && $stored === null) {
+			return "Esa cuenta ya no existe. Recarga la página.";
+		}
+
+		$isMain = $stored !== null ? !empty($stored->main_mail_setting) : empty($accounts[0]->main_mail_setting);
 		$result = self::validate($input, $stored, array(self::class, "resolve"));
 
 		if ($result["error"] !== "") {
 			return $result["error"];
 		}
 
-		$fields = self::columns($result, $idOffice);
+		$fields = self::columns($result);
+
+		if (!$isMain) {
+			$response = CurlController::request("offices?select=id_office", "GET", array());
+			$known = ($response->status ?? 0) == 200 ? array_column($response->results, "id_office") : array();
+			$offices = self::offices($input["offices"] ?? null, $accounts, $id, $known);
+
+			if ($offices["error"] !== "") {
+				return $offices["error"];
+			}
+
+			$fields["offices_mail_setting"] = $offices["offices"];
+		}
+
 		$auth = "token=" . ApiUrl::value($token) . "&table=admins&suffix=admin";
 
 		if ($stored === null) {
-			$fields += array("id_office_mail_setting" => (int)$idOffice, "date_created_mail_setting" => date("Y-m-d"));
+			$fields += array("date_created_mail_setting" => date("Y-m-d")) + ($isMain ? array("main_mail_setting" => 1) : array());
 			$response = CurlController::request("mail_settings?" . $auth, "POST", $fields);
 		} else {
-			$response = CurlController::request("mail_settings?id=" . (int)$stored->id_mail_setting . "&nameId=id_mail_setting&" . $auth, "PUT", http_build_query($fields));
+			$response = CurlController::request("mail_settings?id=" . $id . "&nameId=id_mail_setting&" . $auth, "PUT", http_build_query($fields));
 		}
 
 		return ($response->status ?? 0) == 200 ? "" : "No se pudo guardar la cuenta de correo. Vuelve a iniciar sesión e intenta de nuevo.";
 	}
 
-	/* Back to the general account. Returns "" or an error. */
-	public static function remove($idOffice, string $token): string
+	private static function find(array $accounts, int $id)
 	{
-		$stored = self::stored($idOffice);
+		foreach ($accounts as $account) {
+			if ((int)$account->id_mail_setting === $id) {
+				return $account;
+			}
+		}
 
-		if ($stored === null) {
+		return null;
+	}
+
+	/* Delete an account: its offices go back to the main one. Returns "" or an error. */
+	public static function remove(int $id, string $token): string
+	{
+		if (self::find(self::accounts(), $id) === null) {
 			return "";
 		}
 
-		$response = CurlController::request("mail_settings?id=" . (int)$stored->id_mail_setting . "&nameId=id_mail_setting&token=" . ApiUrl::value($token) . "&table=admins&suffix=admin", "DELETE", array());
+		$response = CurlController::request("mail_settings?id=" . $id . "&nameId=id_mail_setting&token=" . ApiUrl::value($token) . "&table=admins&suffix=admin", "DELETE", array());
 
 		return ($response->status ?? 0) == 200 ? "" : "No se pudo quitar la cuenta de correo.";
 	}
 
 	/* Keep the result of the last delivery, shown in the Correo page ("" = fine) */
-	public static function recordResult($idOffice, string $message): void
+	public static function recordResult($idAccount, string $message): void
 	{
-		CurlController::request("mail_settings?id=" . (int)$idOffice . "&nameId=id_office_mail_setting&token=no&except=id_mail_setting", "PUT", http_build_query(array("last_error_mail_setting" => mb_substr($message, 0, 300))));
+		CurlController::request("mail_settings?id=" . (int)$idAccount . "&nameId=id_mail_setting&token=no&except=id_mail_setting", "PUT", http_build_query(array("last_error_mail_setting" => mb_substr($message, 0, 300))));
 	}
 
 	/* Why an account could not be used, for the user */

@@ -336,32 +336,45 @@ class GetModelSecretsTest extends TestCase
         $this->assertSame('999', $result['token_exp_admin']);
     }
 
+    /* Uses an extra account, so the main one of a real database is not touched */
     public function testMailPasswordOnlyLeavesTheApiEncrypted(): void
     {
         $db = Connection::connect();
-        $office = 999999;
-        $delete = $db->prepare('DELETE FROM mail_settings WHERE id_office_mail_setting = ?');
-        $delete->execute([$office]);
-        $read = fn () => GetModel::mailByOffice($office);
+        $user = 'mail-test-900003';
+        $delete = $db->prepare('DELETE FROM mail_settings WHERE user_mail_setting = ?');
+        $delete->execute([$user]);
 
         try {
-            $this->assertNull($read());
-            $db->prepare("INSERT INTO mail_settings (id_office_mail_setting, provider_mail_setting, host_mail_setting, port_mail_setting, user_mail_setting, from_mail_setting, password_mail_setting) VALUES (?, 'other', 'mail.example.test', 587, 'u', 'a@example.test', 'enc:v1:abc')")->execute([$office]);
+            $db->prepare("INSERT INTO mail_settings (offices_mail_setting, provider_mail_setting, host_mail_setting, port_mail_setting, user_mail_setting, from_mail_setting, password_mail_setting) VALUES ('999998,999999', 'other', 'mail.example.test', 587, ?, 'a@example.test', 'enc:v1:abc')")->execute([$user]);
+            $id = (int) $db->lastInsertId();
 
-            $this->assertSame('enc:v1:abc', $read()[0]->password_mail_setting);
+            $this->assertSame('enc:v1:abc', GetModel::mailAccount(['office' => '999999'])[0]->password_mail_setting);
+            $this->assertSame($id, (int) GetModel::mailAccount(['account' => (string) $id])[0]->id_mail_setting);
 
-            $generic = GetModel::getDataFilter('mail_settings', '*', 'id_office_mail_setting', (string) $office, null, null, null, null);
-            $this->assertSame('u', $generic[0]->user_mail_setting);
+            $generic = GetModel::getDataFilter('mail_settings', '*', 'user_mail_setting', $user, null, null, null, null);
+            $this->assertSame('587', (string) $generic[0]->port_mail_setting);
             $this->assertObjectNotHasProperty('password_mail_setting', $generic[0]);
 
-            $db->prepare("UPDATE mail_settings SET password_mail_setting = 'plain' WHERE id_office_mail_setting = ?")->execute([$office]);
-            $this->assertFalse($read());
+            $db->prepare("UPDATE mail_settings SET password_mail_setting = 'plain' WHERE user_mail_setting = ?")->execute([$user]);
+            $this->assertFalse(GetModel::mailAccount(['office' => '999999']));
 
-            foreach ([0, -1, '', 'x', null, [1], '1,2'] as $invalid) {
-                $this->assertNull(GetModel::mailByOffice($invalid));
+            foreach ([[], ['office' => '-1'], ['office' => 'x'], ['office' => ['1']], ['office' => '1,2'], ['account' => '0'], ['account' => '']] as $invalid) {
+                $this->assertNull(GetModel::mailAccount($invalid), json_encode($invalid));
             }
         } finally {
-            $delete->execute([$office]);
+            $delete->execute([$user]);
         }
+    }
+
+    public function testAnOfficeUsesItsExtraAccountOrTheMainOne(): void
+    {
+        $main = (object) ['id_mail_setting' => 2, 'main_mail_setting' => 1, 'offices_mail_setting' => ''];
+        $extra = (object) ['id_mail_setting' => 1, 'main_mail_setting' => null, 'offices_mail_setting' => '4,15'];
+
+        $this->assertSame($extra, GetModel::mailAccountOf([$main, $extra], 15));
+        $this->assertSame($main, GetModel::mailAccountOf([$extra, $main], 5));
+        $this->assertSame($main, GetModel::mailAccountOf([$extra, $main], 0));
+        $this->assertNull(GetModel::mailAccountOf([$extra], 5));
+        $this->assertNull(GetModel::mailAccountOf([], 5));
     }
 }

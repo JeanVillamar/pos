@@ -3,12 +3,13 @@
 require_once "../controllers/ajaxguard.controller.php";
 
 /*=============================================
-SMTP account of an office: superadmin/admin only, POST with CSRF token
+SMTP accounts of the business: general admins only, POST with CSRF token
 (AjaxGuard answers 401/403 before anything else runs).
 
+"account" is the id of the account, 0 for a new one.
   action=save    store the account (validated by MailSettings)
   action=test    send a fixed message to "to" with the stored account
-  action=remove  go back to the general account
+  action=remove  delete the account
 =============================================*/
 
 date_default_timezone_set("America/Guayaquil");
@@ -30,13 +31,19 @@ function respond($status, $message){
 	exit;
 }
 
-$idOffice = $_POST["idOffice"] ?? "";
+if(!MailSettings::canManage($_SESSION["admin"])){
 
-if(!is_string($idOffice) || !ctype_digit($idOffice) || !MailSettings::canManage($_SESSION["admin"], $idOffice)){
-
-	respond(403, "No puedes configurar el correo de esta sucursal");
+	respond(403, "Solo el administrador general puede configurar el correo.");
 }
 
+$account = $_POST["account"] ?? "";
+
+if(!is_string($account) || !preg_match('/^[0-9]{1,10}$/D', $account)){
+
+	respond(400, "Cuenta inválida");
+}
+
+$account = (int)$account;
 $action = $_POST["action"] ?? "";
 $token = AjaxGuard::token();
 
@@ -47,16 +54,16 @@ try{
 
 	if($action === "save"){
 
-		$error = MailSettings::save($idOffice, $_POST, $token);
+		$error = MailSettings::save($account, $_POST, $token);
 
 		respond($error === "" ? 200 : 422, $error === "" ? "Cuenta guardada. Envía un correo de prueba para comprobarla." : $error);
 	}
 
 	if($action === "remove"){
 
-		$error = MailSettings::remove($idOffice, $token);
+		$error = MailSettings::remove($account, $token);
 
-		respond($error === "" ? 200 : 422, $error === "" ? "Se usará la cuenta general del sistema." : $error);
+		respond($error === "" ? 200 : 422, $error === "" ? "Cuenta eliminada." : $error);
 	}
 
 	if($action === "test"){
@@ -70,11 +77,10 @@ try{
 
 		try{
 
-			$config = MailSettings::forOffice($idOffice);
+			$config = MailSettings::forAccount($account);
 
 		}catch(Throwable $e){
 
-			error_log("mailsettings: ".$e->getMessage());
 			respond(422, MailSettings::problem($e));
 		}
 
@@ -92,7 +98,7 @@ try{
 			->send();
 
 		$message = $sent ? "" : MailSettings::explain($mailer->error(), $config["host"] === MailSettings::GMAIL["host"] ? "gmail" : "other");
-		MailSettings::recordResult($idOffice, $message);
+		MailSettings::recordResult($account, $message);
 
 		respond($sent ? 200 : 422, $sent ? "Correo de prueba enviado. Revisa también la carpeta de spam." : $message);
 	}

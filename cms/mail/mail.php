@@ -11,7 +11,9 @@ if (!class_exists('CurlController')) {
     require_once __DIR__ . '/../controllers/curl.controller.php';
 }
 
-function enviarcorreo(string $rutaPDF, string $rutaXML, string $mailClient, string $mailtransmitter, ?array $smtpPropio = null): void
+require_once __DIR__ . '/../controllers/mailsettings.controller.php';
+
+function enviarcorreo(string $rutaPDF, string $rutaXML, string $mailClient, string $mailtransmitter, ?array $smtpPropio = null, int $idSucursal = 0, string $sucursal = ''): void
 {
     $rutaConfig = __DIR__ . '/../config/facturacion.config.php';
 
@@ -20,7 +22,7 @@ function enviarcorreo(string $rutaPDF, string $rutaXML, string $mailClient, stri
     }
 
     $config = require $rutaConfig;
-    // Cuenta propia de la sucursal (MailSettings); si no tiene, la general
+    // Cuenta configurada en la página Correo (MailSettings); si no hay, la del sistema
     $smtpConfig = $smtpPropio ?? $config['smtp'] ?? null;
 
     if (!$smtpConfig) {
@@ -29,7 +31,7 @@ function enviarcorreo(string $rutaPDF, string $rutaXML, string $mailClient, stri
 
     $parser = new FacturaXMLParser($rutaXML);
     $factura = $parser->datos;
-    $emisor = obtenerInformationCorreo($factura['ruc'] ?? '');
+    $emisor = obtenerInformationCorreo($factura['ruc'] ?? '', $idSucursal);
     $marca = primerValorCorreo($emisor, [
         'name_comercial_information',
         'name_information'
@@ -45,7 +47,8 @@ function enviarcorreo(string $rutaPDF, string $rutaXML, string $mailClient, stri
     $logoCid = $logoPath ? 'logo_emisor_factura' : null;
     $cliente = trim($factura['razonSocialComprador'] ?? '') ?: 'cliente';
     $numeroFactura = $factura['nFactura'] ?? '';
-    $asunto = "Factura electrónica {$numeroFactura} - {$marca}";
+    $remitente = MailSettings::senderName($marca, $sucursal);
+    $asunto = "Factura electrónica {$numeroFactura} - {$remitente}";
     $datosCorreo = [
         'marca' => $marca,
         'razonSocial' => $razonSocial,
@@ -67,10 +70,10 @@ function enviarcorreo(string $rutaPDF, string $rutaXML, string $mailClient, stri
     $altText = construirTextoFactura($factura, $parser->claveAcceso, $datosCorreo);
 
     $mailer = new FacturaMailer($smtpConfig);
-    $mailer->setSenderName($marca);
+    $mailer->setSenderName($remitente);
 
     if (filter_var($emailEmisor, FILTER_VALIDATE_EMAIL)) {
-        $mailer->addReplyTo($emailEmisor, $marca);
+        $mailer->addReplyTo($emailEmisor, $remitente);
     }
 
     if ($logoPath && $logoCid) {
@@ -89,7 +92,9 @@ function enviarcorreo(string $rutaPDF, string $rutaXML, string $mailClient, stri
     }
 }
 
-function obtenerInformationCorreo($ruc): array
+/* Issuer data for the email: the row of the office, or any with the same RUC
+   (two businesses of one person share the RUC) */
+function obtenerInformationCorreo($ruc, int $idSucursal = 0): array
 {
     if (!$ruc || !class_exists('CurlController')) {
         return [];
@@ -103,6 +108,12 @@ function obtenerInformationCorreo($ruc): array
 
     if (!$response || $response->status !== 200 || empty($response->results[0])) {
         return [];
+    }
+
+    foreach ($response->results as $information) {
+        if ((int)($information->id_office_information ?? 0) === $idSucursal) {
+            return (array)$information;
+        }
     }
 
     return (array)$response->results[0];

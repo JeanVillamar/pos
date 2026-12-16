@@ -1,5 +1,5 @@
 /*=============================================
-Correo page: SMTP account of each office. Everything is validated by
+Correo page: SMTP accounts of the business. Everything is validated by
 ajax/mailsettings.ajax.php; the CSRF header is added by $.ajaxSetup.
 =============================================*/
 
@@ -42,17 +42,17 @@ ajax/mailsettings.ajax.php; the CSRF header is added by $.ajaxSetup.
 		event.preventDefault();
 		var form = $(this);
 		var data = form.serializeArray();
-		data.push({ name: "action", value: "save" }, { name: "idOffice", value: form.attr("idOffice") });
+		data.push({ name: "action", value: "save" }, { name: "account", value: form.attr("account") });
 		send(form.find("[type=submit]"), data, reload);
 	});
 
 	$(document).on("click", ".mailRemove", function () {
-		send($(this), { action: "remove", idOffice: $(this).closest("form").attr("idOffice") }, reload);
+		send($(this), { action: "remove", account: $(this).closest("form").attr("account") }, reload);
 	});
 
 	$(document).on("click", ".mailTestSend", function () {
 		var box = $(this).closest(".mailTest");
-		send($(this), { action: "test", idOffice: box.attr("idOffice"), to: box.find("input").val() });
+		send($(this), { action: "test", account: box.attr("account"), to: box.find("input").val() });
 	});
 
 })();

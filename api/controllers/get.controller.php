@@ -112,7 +112,7 @@ class GetController{
 	Narrow secret lookups (the generic GET endpoints never return secrets):
 	  admins?secret=chatgpt&token=<session token>
 	  informations?secret=certificate&ruc=<10 to 13 digits>&office=<id_office>&token=<session token>
-	  mail_settings?secret=smtp&office=<id_office>   (encrypted password, read by the workers)
+	  mail_settings?secret=smtp&office=<id_office> or &account=<id>   (encrypted password, read by the workers)
 	=============================================*/
 
 	static public function getSecret($table, $query){
@@ -130,7 +130,7 @@ class GetController{
 
 		}else if($table === "mail_settings" && $kind === "smtp"){
 
-			$response = GetModel::mailByOffice($query["office"] ?? "");
+			$response = GetModel::mailAccount($query);
 
 		}
 

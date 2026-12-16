@@ -1,15 +1,16 @@
 <?php
 
 /*=============================================
-Correo: SMTP account that each office uses to email its invoices and credit
-notes (superadmin/admin; an admin bound to an office only sees that one).
-Saved through ajax/mailsettings.ajax.php. The password is never printed.
+Correo: SMTP accounts that email the invoices and credit notes of the business
+(superadmin and general admins). The main one serves every office; extra ones,
+only the offices assigned to them. Saved through ajax/mailsettings.ajax.php.
+The passwords are never printed.
 =============================================*/
 
 require_once "controllers/mailsettings.controller.php";
 require_once "controllers/escape.helper.php";
 
-if (AjaxGuard::decide($_SESSION["admin"] ?? null, AjaxGuard::BUILDER) != 200) {
+if (!MailSettings::canManage($_SESSION["admin"] ?? null)) {
 
 	include "pages/404/404.php";
 	return;
@@ -17,7 +18,25 @@ if (AjaxGuard::decide($_SESSION["admin"] ?? null, AjaxGuard::BUILDER) != 200) {
 
 $offices = CurlController::request("offices?select=id_office,title_office&orderBy=id_office&orderMode=ASC", "GET", array());
 $offices = ($offices && $offices->status == 200) ? $offices->results : array();
-$offices = array_filter($offices, fn ($office) => MailSettings::canManage($_SESSION["admin"], $office->id_office));
+
+$failed = false;
+$accounts = array();
+
+try {
+	$accounts = MailSettings::accounts();
+} catch (RuntimeException $e) {
+	$failed = true;
+}
+
+$hasMain = !empty($accounts[0]->main_mail_setting);
+$taken = array_merge(array(), ...array_map(array("MailSettings", "officesOf"), $accounts));
+
+// Cards: the main account (even if empty), the extra ones and a blank extra one
+$cards = $hasMain ? $accounts : array_merge(array(null), $accounts);
+
+if ($hasMain && count($offices) > 1 && count($taken) < count($offices)) {
+	$cards[] = null;
+}
 
 ?>
 
@@ -36,56 +55,77 @@ $offices = array_filter($offices, fn ($office) => MailSettings::canManage($_SESS
 	</div>
 
 	<p class="text-muted small ps-2">
-		Cuenta desde la que cada sucursal envía sus facturas y notas de crédito. Si una sucursal no tiene cuenta propia, se usa la general del sistema.
+		Cuenta desde la que se envían las facturas y notas de crédito. Basta con la principal: la usan todas las sucursales y el mensaje indica de cuál viene.
 	</p>
 
 	<div class="row">
 
-		<?php if (empty($offices)): ?>
-			<div class="col-12 text-muted">No hay sucursales que puedas configurar.</div>
-		<?php endif ?>
+		<?php if ($failed): ?>
+			<div class="col-12"><div class="alert alert-danger">No se pudo leer la configuración de correo. Recarga la página.</div></div>
+		<?php $cards = array(); endif ?>
 
-		<?php foreach ($offices as $office): ?>
+		<?php foreach ($cards as $position => $setting): ?>
 
 			<?php
 
-			$id = (int)$office->id_office;
-			$setting = null;
-			$failed = false;
-
-			try {
-				$setting = MailSettings::stored($id);
-			} catch (RuntimeException $e) {
-				$failed = true;
-			}
-
+			$id = (int)($setting->id_mail_setting ?? 0);
+			$isMain = $position === 0;
+			$isNew = !$isMain && !$setting;
 			$gmail = !$setting || $setting->provider_mail_setting === "gmail";
 			$lastError = $setting->last_error_mail_setting ?? "";
+			$own = $setting ? MailSettings::officesOf($setting) : array();
 
 			?>
 
-			<div class="col-12 col-xl-6 mb-4">
+			<?php if ($isNew): ?>
+				<div class="col-12 mb-3">
+					<button type="button" class="btn btn-light border rounded" data-bs-toggle="collapse" data-bs-target="#mailNew">Agregar cuenta para otro negocio</button>
+				</div>
+			<?php endif ?>
+
+			<div class="col-12 col-xl-6 mb-4 <?php echo $isNew ? "collapse" : "" ?>" <?php echo $isNew ? 'id="mailNew"' : "" ?>>
 				<div class="card rounded h-100">
 					<div class="card-body">
 
 						<div class="d-flex justify-content-between mb-3">
-							<h6 class="mb-0"><?php echo pos_html(urldecode((string)$office->title_office)) ?></h6>
-							<span class="badge <?php echo $setting ? "bg-success" : "bg-secondary" ?>"><?php echo $setting ? "Cuenta propia" : "Cuenta general" ?></span>
+							<h6 class="mb-0"><?php echo $isMain ? "Cuenta principal" : ($isNew ? "Nueva cuenta adicional" : "Cuenta adicional") ?></h6>
+							<span class="badge <?php echo $setting ? "bg-success" : "bg-secondary" ?>"><?php echo $setting ? "Configurada" : "Sin configurar" ?></span>
 						</div>
 
-						<?php if ($failed): ?>
-
-							<div class="alert alert-danger mb-0">No se pudo leer la configuración de esta sucursal. Recarga la página.</div>
-
-						<?php else: ?>
+						<?php if ($isMain && !$setting): ?>
+							<p class="small text-muted">Mientras no la configures, se usa la cuenta del sistema.</p>
+						<?php endif ?>
 
 						<?php if ($lastError !== ""): ?>
 							<div class="alert alert-warning small">Último envío fallido: <?php echo pos_html($lastError) ?></div>
 						<?php endif ?>
 
-						<form method="POST" class="mailSettingsForm" idOffice="<?php echo $id ?>">
+						<form method="POST" class="mailSettingsForm" account="<?php echo $id ?>">
 
 							<?php echo CsrfController::field() ?>
+
+							<?php if (!$isMain): ?>
+								<fieldset class="mb-3">
+									<legend class="form-label fs-6">Sucursales que la usan</legend>
+									<?php foreach ($offices as $office): ?>
+										<?php
+
+										$idOffice = (int)$office->id_office;
+										$mine = in_array($idOffice, $own, true);
+
+										// Already assigned to another extra account
+										if (!$mine && in_array($idOffice, $taken, true)) {
+											continue;
+										}
+
+										?>
+										<div class="form-check">
+											<input type="checkbox" class="form-check-input" id="office<?php echo $id."_".$idOffice ?>" name="offices[]" value="<?php echo $idOffice ?>" <?php echo $mine ? "checked" : "" ?>>
+											<label class="form-check-label" for="office<?php echo $id."_".$idOffice ?>"><?php echo pos_html(urldecode((string)$office->title_office)) ?></label>
+										</div>
+									<?php endforeach ?>
+								</fieldset>
+							<?php endif ?>
 
 							<div class="mb-3">
 								<label class="form-label" for="provider<?php echo $id ?>">Proveedor</label>
@@ -136,7 +176,7 @@ $offices = array_filter($offices, fn ($office) => MailSettings::canManage($_SESS
 							<button type="submit" class="btn btn-default backColor rounded">Guardar</button>
 
 							<?php if ($setting): ?>
-								<button type="button" class="btn btn-light border rounded mailRemove">Usar la cuenta general</button>
+								<button type="button" class="btn btn-light border rounded mailRemove">Quitar cuenta</button>
 							<?php endif ?>
 
 						</form>
@@ -146,13 +186,11 @@ $offices = array_filter($offices, fn ($office) => MailSettings::canManage($_SESS
 							<hr>
 
 							<label class="form-label" for="to<?php echo $id ?>">Enviar un correo de prueba a</label>
-							<div class="input-group mailTest" idOffice="<?php echo $id ?>">
+							<div class="input-group mailTest" account="<?php echo $id ?>">
 								<input type="email" class="form-control" id="to<?php echo $id ?>" maxlength="254" value="<?php echo pos_html($_SESSION["admin"]->email_admin ?? "") ?>">
 								<button type="button" class="btn btn-dark mailTestSend">Enviar prueba</button>
 							</div>
 							<div class="form-text">Se usa la cuenta ya guardada.</div>
-
-						<?php endif ?>
 
 						<?php endif ?>
 
