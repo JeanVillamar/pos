@@ -41,7 +41,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: true
           persist-credentials: false
 
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -71,7 +70,8 @@ jobs:
       - name: Pruebas
         run: |
           cp cms/config/facturacion.config.example.php cms/config/facturacion.config.php
-          vendor/bin/phpunit --fail-on-skipped
+          # cms/GeneratePDFfromXML is a private submodule this job cannot read
+          vendor/bin/phpunit --fail-on-skipped --exclude-group pdf-submodule
 
   audit:
     name: Dependencias vulnerables

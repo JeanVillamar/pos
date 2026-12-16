@@ -218,6 +218,7 @@ kill -9 <PID>
 `.github/workflows/ci.yml` corre en cada PR y en `main`: sintaxis PHP, PHPUnit con un MySQL temporal y `composer audit`.
 
 - La base se arma con `tests/ci/schema.sql` (sin datos), todas las `migrations/*.sql` en orden y `tests/ci/seed.sql`.
+- No incluye el submódulo privado `cms/GeneratePDFfromXML`: las pruebas del grupo `pdf-submodule` (PDF de la nota de crédito) solo corren en local.
 - Un cambio de esquema va solo en una migración nueva; `schema.sql` no se edita.
 - Si una prueba necesita una fila, agregarla a `seed.sql` con datos inventados. Nunca copiar datos reales.
 
