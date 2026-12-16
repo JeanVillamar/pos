@@ -68,15 +68,31 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
 19. **Logs sin rotación** (`cms/xml/logs/` crece sin límite). `mkdir(..., 0777)` en `xml/firmados` y `xml/logs`.
 20. **Dependencias:** ✅ `firebase/php-jwt` 7 (con `api/composer.lock`) y `dompdf` 3.1.6, sin avisos de seguridad; `tests/Unit/DependencyVersionsTest.php` falla si un lock vuelve a una versión vulnerable. **Pendiente:** PHPMailer (6.9.2 en `cms/extensions` y 6.9.3 en `cms/mail`) tiene avisos corregidos en la 7.4.0; revisar `isRemoteEnabled` de dompdf.
 
-    `vendor/` no se versiona: tras cada `git pull` hay que instalar lo que fijan los `composer.lock` (usar `install`, no `update`), desde la raíz del proyecto:
+    `vendor/` no se versiona: tras cada `git pull` hay que instalar lo que fijan los `composer.lock` (usar `install`, no `update`). Composer borra cada librería antes de poner la nueva, así que **detener antes el CMS, la API y el cron de facturas**, y volver a levantarlos solo si el comando termina sin error. Desde la raíz del proyecto:
 
     ```bash
-    for d in api cms/extensions cms/mail; do
-      docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/$d":/app composer:2 composer install --no-dev --no-interaction
-    done
+    (
+      set -e
+      for d in api cms/extensions cms/mail; do
+        docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/$d":/app composer:2 composer install --no-dev --no-interaction
+      done
+      echo "Dependencias instaladas"
+    )
     ```
 
-    Para revisar avisos nuevos: el mismo comando con `composer audit --locked`.
+    Si no aparece `Dependencias instaladas`, algo falló: corregirlo y repetir antes de levantar el sistema.
+
+    Para revisar avisos nuevos en los tres proyectos (termina con error si alguno tiene):
+
+    ```bash
+    (
+      fallo=0
+      for d in api cms/extensions cms/mail; do
+        docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/$d":/app composer:2 composer audit --locked || fallo=1
+      done
+      exit $fallo
+    )
+    ```
 21. **Edición dinámica guarda texto decodificado** mientras la creación lo guarda codificado (inconsistencia de datos).
 
 ## Funcionalidad pendiente: operación sin internet (offline)
