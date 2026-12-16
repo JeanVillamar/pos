@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Sintaxis y pruebas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: pos_ci
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+
+    # Throwaway values: this database only lives for the length of the job
+    env:
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: pos_ci
+      DB_USER: root
+      DB_PASS: root
+      API_TOKEN: ci-token
+      APP_ENV: local
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.1"
+          extensions: curl, gd, mbstring, openssl, pdo_mysql, soap
+          tools: composer:v2
+          coverage: none
+
+      - name: Sintaxis de PHP
+        shell: bash # with pipefail, so a broken file fails the step
+        run: git ls-files -z '*.php' | xargs -0 -n1 -P4 php -l | { grep -v '^No syntax errors' || true; }
+
+      - name: Dependencias
+        run: |
+          for dir in . api cms/extensions cms/mail; do
+            composer install --working-dir="$dir" --no-interaction --no-progress
+          done
+
+      - name: Base de datos
+        run: |
+          for file in tests/ci/schema.sql migrations/*.sql tests/ci/seed.sql; do
+            echo "$file"
+            mysql --default-character-set=utf8mb4 -h 127.0.0.1 -uroot -proot pos_ci < "$file"
+          done
+
+      - name: Pruebas
+        run: |
+          cp cms/config/facturacion.config.example.php cms/config/facturacion.config.php
+          vendor/bin/phpunit --fail-on-skipped
+
+  audit:
+    name: Dependencias vulnerables
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.1"
+          tools: composer:v2
+          coverage: none
+
+      - name: composer audit
+        run: |
+          failed=0
+          for dir in . api cms/extensions cms/mail; do
+            echo "== $dir"
+            composer audit --working-dir="$dir" --locked --abandoned=report || failed=1
+          done
+          exit $failed
