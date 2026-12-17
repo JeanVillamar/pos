@@ -1048,6 +1048,13 @@ Remover alertas del POS
 =============================================*/
 
 if ($(".alertPos").length > 0) {
+  // The reason goes in the window: the alert itself is at the end of the page. It waits for
+  // the products, because their loading notice uses the same window and closes it
+  const reason = $(".alertPos").first().text();
+  const showReason = () => fncSweetAlert("error", reason, "/pos");
+
+  $(window).on("load", () => setTimeout(() => ($.active > 0 ? $(document).one("ajaxStop", showReason) : showReason()), 0));
+
   setTimeout(() => {
     $(".alertPos").remove();
   }, 10000);

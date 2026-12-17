@@ -384,7 +384,6 @@ class OrdersController
 		echo '<div class="alert alert-danger mt-3 p-3 rounded alertPos">' . $message . '</div>
 	          <script>
 	            fncMatPreloader("off");
-	            fncSweetAlert("error", "[ERROR]: no se pudo procesar la orden", "/pos");
 	            fncFormatInputs();
 	          </script>';
 	}
