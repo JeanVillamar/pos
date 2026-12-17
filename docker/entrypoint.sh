@@ -18,6 +18,11 @@ for dir in cms/xml cms/views/assets/files certificados; do
 done
 chmod 700 certificados
 
+# Door of the requests (puerta.php), always open at the start
+install -d -o www-data -g www-data /run/pos
+rm -f /run/pos/cerrado
+install -o www-data -g www-data -m 600 /dev/null /run/pos/peticiones
+
 # Same user and container as the web server: both share the lock files
 (
 	while sleep 300; do

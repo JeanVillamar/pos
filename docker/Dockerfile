@@ -30,7 +30,7 @@ COPY docker/php.ini "$PHP_INI_DIR/conf.d/pos.ini"
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
 COPY docker/ports.conf /etc/apache2/ports.conf
 COPY docker/prefork.conf /etc/apache2/mods-available/mpm_prefork.conf
-COPY docker/entrypoint.sh docker/healthcheck.php /usr/local/lib/pos/
+COPY docker/entrypoint.sh docker/healthcheck.php docker/puerta.php docker/puerta.sh /usr/local/lib/pos/
 
 # The code belongs to root: the web server can only write in the volumes
 WORKDIR /var/www/pos
