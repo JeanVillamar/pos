@@ -51,7 +51,7 @@ class PosController{
 
 					$url = "relations?rel=products,categories&type=product,category&linkTo=id_office_product,status_product&equalTo=".ApiUrl::intCsv($this->idOffice).",1";
 
-					$totalPageProducts = ceil(CurlController::request($url,$method,$fields)->total/$this->limit);
+					$totalPageProducts = ceil(ApiClient::total($url)/$this->limit);
 
 				}else{
 
@@ -73,7 +73,7 @@ class PosController{
 
 				foreach ($linkTo as $key => $value) {
 					
-					$url = "relations?rel=products,categories&type=product,category&linkTo=".ApiUrl::name($value).",id_office_product,status_product&search=".ApiUrl::value(str_replace(" ", "_", $this->search)).",".ApiUrl::intCsv($this->idOffice).",1&orderBy=id_product&orderMode=DESC&startAt=".ApiUrl::int($this->startAt)."&endAt=".ApiUrl::int($this->limit);
+					$url = "relations?rel=products,categories&type=product,category&linkTo=".ApiUrl::name($value).",id_office_product,status_product&search=".ApiUrl::term($this->search).",".ApiUrl::intCsv($this->idOffice).",1&orderBy=id_product&orderMode=DESC&startAt=".ApiUrl::int($this->startAt)."&endAt=".ApiUrl::int($this->limit);
 
 					$method = "GET";
 					$fields = array();
@@ -88,9 +88,9 @@ class PosController{
 						Traer Total de productos
 						=============================================*/
 
-						$url = "relations?rel=products,categories&type=product,category&linkTo=".ApiUrl::name($value).",id_office_product,status_product&search=".ApiUrl::value(str_replace(" ", "_", $this->search)).",".ApiUrl::intCsv($this->idOffice).",1";
+						$url = "relations?rel=products,categories&type=product,category&linkTo=".ApiUrl::name($value).",id_office_product,status_product&search=".ApiUrl::term($this->search).",".ApiUrl::intCsv($this->idOffice).",1";
 
-						$totalPageProducts = ceil(CurlController::request($url,$method,$fields)->total/$this->limit);
+						$totalPageProducts = ceil(ApiClient::total($url)/$this->limit);
 					
 						break;
 					
@@ -122,7 +122,7 @@ class PosController{
 
 				$url = "relations?rel=products,categories&type=product,category&linkTo=id_office_product,status_product,id_category_product&equalTo=".ApiUrl::intCsv($this->idOffice).",1,".ApiUrl::int($this->category);
 
-				$totalPageProducts = ceil(CurlController::request($url,$method,$fields)->total/$this->limit);
+				$totalPageProducts = ceil(ApiClient::total($url)/$this->limit);
 
 			}else{
 

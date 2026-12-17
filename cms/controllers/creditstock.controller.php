@@ -137,10 +137,64 @@ class CreditStock
 		$id = (int)$idProduct;
 
 		return self::combine(
-			self::aggregate(ApiClient::get("purchases?linkTo=id_product_purchase&equalTo=" . $id . "&select=qty_purchase"), "qty_purchase"),
-			self::aggregate(ApiClient::get("sales?linkTo=id_product_sale&equalTo=" . $id . "&select=qty_sale"), "qty_sale"),
+			self::aggregate(ApiClient::summary("purchases?linkTo=id_product_purchase&equalTo=" . $id, array("sum" => "qty_purchase")), "suma"),
+			self::aggregate(ApiClient::summary("sales?linkTo=id_product_sale&equalTo=" . $id, array("sum" => "qty_sale")), "suma"),
 			self::creditedQuantity($id)
 		);
+	}
+
+	/*=============================================
+	Products of an office whose stored stock is not the one of their history, read
+	with one query per table instead of several per product. Null if any read failed.
+	It is only a first look, without locks: each one is computed again before writing
+	=============================================*/
+	public static function outdatedOf($idOffice): ?array
+	{
+		$reads = array(
+			ApiClient::get("products?linkTo=id_office_product&equalTo=" . (int)$idOffice . "&select=id_product,stock_product"),
+			ApiClient::summary("purchases", array("sum" => "qty_purchase", "groupBy" => "id_product_purchase")),
+			ApiClient::summary("sales", array("sum" => "qty_sale", "groupBy" => "id_product_sale")),
+			ApiClient::get("relations?rel=credit_items,credit_notes&type=credit_item,credit_note&select=id_product_credit_item,qty_credit_item,status_credit_note,last_error_credit_note")
+		);
+		$rows = array();
+
+		foreach ($reads as $response) {
+			$status = (int)($response->status ?? 0);
+
+			if ($status !== 404 && ($status !== 200 || !is_array($response->results ?? null))) {
+				return null;
+			}
+
+			$rows[] = $status === 404 ? array() : $response->results;
+		}
+
+		return self::outdated(...$rows);
+	}
+
+	public static function outdated(array $products, array $purchased, array $sold, array $credited): array
+	{
+		$purchased = array_column($purchased, "suma", "grupo");
+		$sold = array_column($sold, "suma", "grupo");
+		$credits = array();
+		$outdated = array();
+
+		foreach ($credited as $item) {
+			$credits[$item->id_product_credit_item][] = array(
+				"qty"        => $item->qty_credit_item,
+				"status"     => $item->status_credit_note,
+				"last_error" => $item->last_error_credit_note
+			);
+		}
+
+		foreach ($products as $product) {
+			$id = $product->id_product;
+
+			if ((int)$product->stock_product !== self::stock($purchased[$id] ?? 0, $sold[$id] ?? 0, self::countedQuantity($credits[$id] ?? array()))) {
+				$outdated[] = (int)$id;
+			}
+		}
+
+		return $outdated;
 	}
 
 	/*=============================================

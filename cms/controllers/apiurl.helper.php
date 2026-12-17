@@ -7,6 +7,7 @@ parameters. Pick the helper that matches the value:
 
   int()      numeric ids                       -> "12"
   value()    free text (one value)             -> rawurlencode
+  term()     text of a search                  -> LIKE pattern, encoded
   csv()      comma separated list of values    -> each item encoded, commas kept
   intCsv()   comma separated list of ids       -> each item cast to int
   name()     table / column identifiers        -> [A-Za-z0-9_]+ or ""
@@ -28,6 +29,19 @@ class ApiUrl{
 	static public function value($value){
 
 		return rawurlencode(is_scalar($value) ? (string)$value : "");
+
+	}
+
+	/*=============================================
+	Text typed in a search, for a LIKE: letters and digits as they are, a space as
+	"_" and the rest as "%", because some rows were stored with urlencode()
+	("Mu%C3%B1oz+L%C3%B3pez")
+	=============================================*/
+	static public function term($value){
+
+		$text = is_scalar($value) ? trim((string)$value) : "";
+
+		return rawurlencode(preg_replace(array('/\s/u', '/[^A-Za-z0-9._-]+/'), array("_", "%"), $text));
 
 	}
 

@@ -1,15 +1,14 @@
 <?php 
 
-$productSale = array();
 $topProducts = array();
 
 if($_SESSION["admin"]->id_office_admin > 0){
 
-	$url = "sales?linkTo=id_office_sale&equalTo=".$_SESSION["admin"]->id_office_admin."&select=id_product_sale,qty_sale";
+	$url = "sales?linkTo=id_office_sale&equalTo=".$_SESSION["admin"]->id_office_admin."";
 
 }else{
 
-	$url = "sales?select=id_product_sale,qty_sale";
+	$url = "sales";
 
 }
 
@@ -17,34 +16,16 @@ if($_SESSION["admin"]->id_office_admin > 0){
 $method = "GET";
 $fields = array();
 
-$bestProduct = CurlController::request($url,$method,$fields);
+// The five with the most units, added by MySQL
+$bestProduct = ApiClient::summary($url, array("sum" => "qty_sale", "groupBy" => "id_product_sale", "top" => 5));
 
 if($bestProduct->status == 200){
 
-	/*=============================================
-	Creamos los índices del array
-	=============================================*/
+	foreach ($bestProduct->results as $row) {
 
-	foreach ($bestProduct->results as $key => $value) {
-		
-		$productSale[$value->id_product_sale] = 0;
-		
-	
+		$topProducts[$row->grupo] = $row->suma;
+
 	}
-
-	/*=============================================
-	Agregamos los valores del array
-	=============================================*/
-
-	foreach ($bestProduct->results as $key => $value) {
-
-		$productSale[$value->id_product_sale] += $value->qty_sale;
-	
-	}
-
-	arsort($productSale);
-
-	$topProducts = array_slice($productSale, 0, 5, true);
 
 }
 

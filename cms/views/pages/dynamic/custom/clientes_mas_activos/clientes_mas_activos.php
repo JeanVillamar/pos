@@ -1,49 +1,30 @@
 <?php 
 
-$clientSale = array();
 $topClients = array();
 
 if($_SESSION["admin"]->id_office_admin > 0){
 
-	$url = "sales?linkTo=id_office_sale&equalTo=".$_SESSION["admin"]->id_office_admin."&select=id_client_sale,qty_sale";
+	$url = "sales?linkTo=id_office_sale&equalTo=".$_SESSION["admin"]->id_office_admin."";
 
 }else{
 
-	$url = "sales?select=id_client_sale,qty_sale";
+	$url = "sales";
 
 }
 
 $method = "GET";
 $fields = array();
 
-$bestClient = CurlController::request($url,$method,$fields);
+// The five with the most units, added by MySQL
+$bestClient = ApiClient::summary($url, array("sum" => "qty_sale", "groupBy" => "id_client_sale", "top" => 5));
 
 if($bestClient->status == 200){
 
-	/*=============================================
-	Creamos los índices del array
-	=============================================*/
+	foreach ($bestClient->results as $row) {
 
-	foreach ($bestClient->results as $key => $value) {
-		
-		$clientSale[$value->id_client_sale] = 0;
-		
-	
+		$topClients[$row->grupo] = $row->suma;
+
 	}
-
-	/*=============================================
-	Agregamos los valores del array
-	=============================================*/
-
-	foreach ($bestClient->results as $key => $value) {
-
-		$clientSale[$value->id_client_sale] += $value->qty_sale;
-	
-	}
-
-	arsort($clientSale);
-
-	$topClients = array_slice($clientSale, 0, 5, true);
 
 }
 

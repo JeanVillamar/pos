@@ -8,7 +8,8 @@ Only a logged-in admin may use this endpoint
 
 AjaxGuard::enforce();
 
-require_once "../controllers/curl.controller.php";
+require_once "../controllers/selectoptions.controller.php";
+require_once "../controllers/secretcolumns.helper.php";
 require_once "../controllers/template.controller.php";
 require_once "../controllers/escape.helper.php";
 require_once "../controllers/invoicealert.controller.php";
@@ -112,17 +113,19 @@ class DynamicTablesController{
 			}
 
 			/*=============================================
-			Itineración de búsqueda
+			Todas las columnas en una sola búsqueda
 			=============================================*/
-			foreach ($linkTo as $key => $value) {
+			$linkTo = array_diff(array_filter(array_map(array("ApiUrl", "name"), $linkTo)), SecretColumns::ALL);
+
+			foreach (array_filter(array(implode("|", $linkTo))) as $value) {
 
 				if($this->idOffice == 0 || !in_array("id_office_".$module->suffix_module, array_column($module->columns, "title_column"))){
 
-					$url = ApiUrl::name($module->title_module)."?linkTo=".ApiUrl::name($value)."&search=".ApiUrl::value(str_replace(" ", "_", $this->search))."&".ApiUrl::sort($this->orderBy."-".$this->orderMode)."&startAt=".$startAt."&endAt=".ApiUrl::int($this->limit);
+					$url = ApiUrl::name($module->title_module)."?linkTo=".$value."&search=".ApiUrl::term($this->search)."&".ApiUrl::sort($this->orderBy."-".$this->orderMode)."&startAt=".$startAt."&endAt=".ApiUrl::int($this->limit);
 
 				}else{
 
-					$url = ApiUrl::name($module->title_module)."?linkTo=".ApiUrl::name($value).",id_office_".ApiUrl::name($module->suffix_module)."&search=".ApiUrl::value(str_replace(" ", "_", $this->search)).",".ApiUrl::intCsv($this->idOffice)."&".ApiUrl::sort($this->orderBy."-".$this->orderMode)."&startAt=".$startAt."&endAt=".ApiUrl::int($this->limit);
+					$url = ApiUrl::name($module->title_module)."?linkTo=".$value.",id_office_".ApiUrl::name($module->suffix_module)."&search=".ApiUrl::term($this->search).",".ApiUrl::intCsv($this->idOffice)."&".ApiUrl::sort($this->orderBy."-".$this->orderMode)."&startAt=".$startAt."&endAt=".ApiUrl::int($this->limit);
 
 				}
 
@@ -137,15 +140,15 @@ class DynamicTablesController{
 
 					if($this->idOffice == 0 || !in_array("id_office_".$module->suffix_module, array_column($module->columns, "title_column"))){
 				
-						$url = ApiUrl::name($module->title_module)."?linkTo=".ApiUrl::name($value)."&search=".ApiUrl::value(str_replace(" ", "_", $this->search))."&select=id_".ApiUrl::name($module->suffix_module);
+						$url = ApiUrl::name($module->title_module)."?linkTo=".$value."&search=".ApiUrl::term($this->search)."&select=id_".ApiUrl::name($module->suffix_module);
 
 					}else{
 
-						$url = ApiUrl::name($module->title_module)."?linkTo=".ApiUrl::name($value).",id_office_".ApiUrl::name($module->suffix_module)."&search=".ApiUrl::value(str_replace(" ", "_", $this->search)).",".ApiUrl::intCsv($this->idOffice)."&select=id_".ApiUrl::name($module->suffix_module);
+						$url = ApiUrl::name($module->title_module)."?linkTo=".$value.",id_office_".ApiUrl::name($module->suffix_module)."&search=".ApiUrl::term($this->search).",".ApiUrl::intCsv($this->idOffice)."&select=id_".ApiUrl::name($module->suffix_module);
 
 					}
 
-					$totalData = CurlController::request($url,$method,$fields)->total;
+					$totalData = ApiClient::total($url);
 					$totalPages = ceil($totalData/$this->limit);
 
 					break;
@@ -191,7 +194,7 @@ class DynamicTablesController{
 					$url = ApiUrl::name($module->title_module)."?linkTo=date_created_".ApiUrl::name($module->suffix_module)."&between1=".ApiUrl::value($this->between1)."&between2=".ApiUrl::value($this->between2)."&select=id_".ApiUrl::name($module->suffix_module)."&filterTo=id_office_".ApiUrl::name($module->suffix_module)."&inTo=".ApiUrl::intCsv($this->idOffice);
 				}
 
-				$totalData = CurlController::request($url,$method,$fields)->total;
+				$totalData = ApiClient::total($url);
 				$totalPages = ceil($totalData/$this->limit);
 				
 			}else{
@@ -351,18 +354,9 @@ class DynamicTablesController{
 
 									if($item->matrix_column != null && $value[$item->title_column] > 0){
 
-										$url = "relations?rel=modules,pages&type=module,page&linkTo=type_module,title_module&equalTo=tables,".ApiUrl::value($item->matrix_column)."&select=url_page,suffix_module";
-										$method = "GET";
-										$array = array();
+										list($urlPage, $text) = SelectOptions::linked($item->matrix_column, $value[$item->title_column]);
 
-										$urlPage = CurlController::request($url,$method,$fields)->results[0]->url_page;
-										$suffixModule = CurlController::request($url,$method,$fields)->results[0]->suffix_module;
-
-										$url = ApiUrl::name($item->matrix_column).'?linkTo=id_'.ApiUrl::name($suffixModule)."&equalTo=".ApiUrl::int($value[$item->title_column]);
-										$relation = CurlController::request($url,$method,$fields);
-										$arrayRelation  = (array)$relation->results[0];
-				
-										$HTMLTable .= '<a href="'.pos_html($urlPage).'/manage/'.base64_encode($value[$item->title_column]).'" target="_blank" class="badge badge-default border rounded bg-indigo">'.pos_html(urldecode($arrayRelation[array_keys($arrayRelation)[1]])).'</a>';
+										$HTMLTable .= '<a href="'.pos_html($urlPage).'/manage/'.base64_encode($value[$item->title_column]).'" target="_blank" class="badge badge-default border rounded bg-indigo">'.pos_html($text).'</a>';
 
 									}else{
 

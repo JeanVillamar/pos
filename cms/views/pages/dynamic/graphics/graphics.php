@@ -76,112 +76,23 @@ if($_SESSION["admin"]->id_office_admin > 0){
 
 }
 
-$method = "GET";
-$fields = array();
+// MySQL adds each group: the rows never come to PHP
+$spec = array("sum" => $content->yAxis, "groupBy" => $content->xAxis);
 
-$response = CurlController::request($url,$method,$fields);
-// echo '<pre>'; print_r($response); echo '</pre>';
-// stdClass Object
-// (
-//     [status] => 200
-//     [total] => 3
-//     [results] => Array
-//         (
-//             [0] => stdClass Object
-//                 (
-//                     [date_created_order] => 2024-11-20
-//                     [total_order] => 6607.52
-//                 )
+if($module->title_module == "gráfico de ventas mensuales"){
 
-//             [1] => stdClass Object
-//                 (
-//                     [date_created_order] => 2024-12-25
-//                     [total_order] => 997.93
-//                 )
+	$spec["period"] = "month";
 
-//             [2] => stdClass Object
-//                 (
-//                     [date_created_order] => 2024-12-27
-//                     [total_order] => 617.25
-//                 )
+}
 
-//         )
+$response = ApiClient::summary($url, $spec);
 
-// )
-//el response varía según el tipo de gráfico que se esté mostrando, en el caso del ejemplo se muestra el gráfico de ventas diarias.
 if($response->status == 200){
 
-	$graphic = $response->results;
+	foreach ($response->results as $row) {
 
-	foreach (json_decode(json_encode($graphic),true) as $index => $item) {
-		if($module->title_module == "gráfico de ventas mensuales"){
-			//eliminarmos el día de la fecha para obtener solo el mes y año.
-			array_push($xAxis, substr($item[$content->xAxis],0,-3));	
-			$yAxis[substr($item[$content->xAxis],0,-3)] = 0;
-			// echo '<pre>'; print_r($xAxis); echo '</pre>';
-			// echo '<pre>'; print_r($yAxis); echo '</pre>';
-			// Array
-			// (
-			// 	[0] => 2024-10
-			// 	[1] => 2024-11
-			// 	[2] => 2024-12
-			// 	[3] => 2024-12
-			// )
-			// Array
-			// (
-			// 	[2024-10] => 0
-			// 	[2024-11] => 0
-			// 	[2024-12] => 0
-			// )
-		
-		}else{
-			// array_push() es una función de PHP que agrega uno o más elementos al final de un array, en este caso se agrega el valor al array $xAxis.
-			array_push($xAxis, $item[$content->xAxis]);
-			
-			//La clave del array $yAxis será el mismo valor usado para el eje X ($item[$content->xAxis]), y el valor asociado se establece en 0.
-			$yAxis[$item[$content->xAxis]] = 0;
-			// echo '<pre>'; print_r($xAxis); echo '</pre>';
-			// echo '<pre>'; print_r($yAxis); echo '</pre>';
-			// Array
-			// (
-			// 	[0] => 2024-11-20
-			// 	[1] => 2024-12-25
-			// 	[2] => 2024-12-27
-			// )
-			// Array
-			// (
-			// 	[2024-11-20] => 0
-			// 	[2024-12-25] => 0
-			// 	[2024-12-27] => 0
-			// )
-		}
-	
-	}
-	// se eliminan los valores duplicados del eje X, en el eje Y no es necesario este proceso debido a que el eje Y agrupa automáticamente los valores en el mismo índice(DEBIDO A QUE LAS LLAVES NO PUEDEN SER DUPLICADAS), 
-
-	$xAxis = array_values(array_unique($xAxis));
-
-	foreach (json_decode(json_encode($graphic),true) as $index => $item) {
-		
-		for($i = 0; $i < count($xAxis); $i++){
-
-			if($module->title_module == "gráfico de ventas mensuales"){
-
-				if($xAxis[$i] == substr($item[$content->xAxis],0,-3)){
-
-					$yAxis[substr($item[$content->xAxis],0,-3)] +=  $item[$content->yAxis];
-					
-				}
-
-			}else{
-
-				if($xAxis[$i] == $item[$content->xAxis]){
-					//se agrega el valor del eje Y al valor correspondiente del eje X en el array $yAxis
-					$yAxis[$item[$content->xAxis]] +=  $item[$content->yAxis];
-					
-				}
-			}
-		}
+		$xAxis[] = (string)$row->grupo;
+		$yAxis[(string)$row->grupo] = $row->suma + 0;
 
 	}
 

@@ -19,32 +19,31 @@ class StockAjax{
 	public function updateStock(){
 
 	    /*=============================================
-	    Traer los productos de la sucursal
+	    Productos de la sucursal con el stock desactualizado
 	    =============================================*/
-	    $url = "products?linkTo=id_office_product&equalTo=".ApiUrl::int($this->id_office_admin)."&select=id_product";
-	    $productsStock = CurlController::request($url,"GET",array());
+	    $outdated = CreditStock::outdatedOf($this->id_office_admin);
 
-    	if($productsStock->status != 200){
+    	if($outdated === null){
     		return;
     	}
 
     	$failed = false;
 
-    	foreach ($productsStock->results as $value) {
+    	foreach ($outdated as $idProduct) {
 
     		/*=============================================
     		Compras menos ventas más lo devuelto con notas de crédito
     		(las rechazadas por el SRI no cuentan). Se lee y se escribe bajo
     		el candado del producto para no pisar una devolución concurrente.
     		=============================================*/
-    		$lock = OrderLock::acquireNamed("stock-".(int)$value->id_product, 10.0);
+    		$lock = OrderLock::acquireNamed("stock-".$idProduct, 10.0);
 
     		if($lock === null){
     			$failed = true;
     			continue;
     		}
 
-    		$stock = CreditStock::compute($value->id_product);
+    		$stock = CreditStock::compute($idProduct);
 
     		/*=============================================
     		Si alguna lectura falló, no se sobrescribe el stock con un
@@ -56,7 +55,7 @@ class StockAjax{
     			continue;
     		}
 
-    		$url = "products?id=".$value->id_product."&nameId=id_product&token=".$this->token_admin."&table=admins&suffix=admin";
+    		$url = "products?id=".$idProduct."&nameId=id_product&token=".$this->token_admin."&table=admins&suffix=admin";
     		$updateStock = CurlController::request($url,"PUT",http_build_query(array("stock_product" => $stock)));
 
     		OrderLock::release($lock);

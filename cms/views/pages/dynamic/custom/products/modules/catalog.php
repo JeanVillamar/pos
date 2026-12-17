@@ -1,5 +1,7 @@
 <?php
 
+require_once "controllers/ordertotals.controller.php";
+
 $limit = 6; // cantidad de registros a presentar 
 $url = "relations?rel=products,categories&type=product,category&linkTo=id_office_product,status_product&equalTo=".$_SESSION["admin"]->id_office_admin.",1&orderBy=id_product&orderMode=DESC&startAt=0&endAt=".$limit;
 $method = "GET";
@@ -17,7 +19,7 @@ if($products->status == 200){
 
 	$url = "relations?rel=products,categories&type=product,category&linkTo=id_office_product,status_product&equalTo=".$_SESSION["admin"]->id_office_admin.",1";
 	//existe una clave en el json que tiene la cantidad de resultados que retorna cual es total de registros
-	$totalPageProducts = ceil(CurlController::request($url,$method,$fields)->total/$limit);//ceil redondea los decimales hacia el digito superior
+	$totalPageProducts = ceil(ApiClient::total($url)/$limit);//ceil redondea los decimales hacia el digito superior
 	// echo '<pre>'; print_r($totalPageProducts); echo '</pre>';
 }else{
 	//Cabe mencionar que cuando es un un admin general, saldrá error dado que no hay productos asociados con id_office_admin = 0, debido a que
@@ -82,7 +84,7 @@ if($products->status == 200){
 
 							<?php 
 							// obtener el precio del producto segun la id del producto
-							$url = "purchases?linkTo=id_product_purchase&equalTo=".ApiUrl::int($value->id_product)."&select=price_purchase";
+							$url = OrderTotals::pricingUrl($value->id_product); // latest purchase, same rule as checkout
 
 							$price = CurlController::request($url,$method,$fields);
 
