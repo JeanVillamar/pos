@@ -95,7 +95,7 @@ deploy/pos.sh restaurar /ruta/tienda1-20261216-030000.tar.gz
 deploy/pos.sh estado
 ```
 
-Cada respaldo lleva la base, los XML y PDF, las imágenes, las firmas y `cliente.env`. Se conservan 14 por cliente en `~/pos-clientes/<cliente>/respaldos`. Mientras se hace, el cliente queda en pausa unos segundos y las peticiones esperan.
+Cada respaldo lleva la base, los XML y PDF, las imágenes, las firmas y `cliente.env`. Se conservan 14 por cliente en `~/pos-clientes/<cliente>/respaldos`. Mientras se hace, el cliente queda en pausa unos segundos y las peticiones esperan. Justo después `estado` puede mostrar `unhealthy` hasta medio minuto.
 
 - **Están en el mismo disco que el sistema.** Hay que copiarlos también a otro equipo o a la nube: si el disco muere, se pierde todo.
 - **Contienen la firma electrónica y las claves.** Cifrarlos antes de sacarlos del servidor.
