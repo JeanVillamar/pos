@@ -5,6 +5,7 @@ require_once __DIR__ . '/secret.controller.php';
 require_once __DIR__ . '/pos.helper.php';
 require_once __DIR__ . '/creditnotexml.controller.php';
 require_once __DIR__ . '/sridocument.controller.php';
+require_once __DIR__ . '/xmlsigner.controller.php';
 
 class xmlController
 {
@@ -427,7 +428,6 @@ class xmlController
     public function firmarXML($archivoXML, $certificadoSinP12, $idOffice)
     {
         $rutaBase     = realpath(__DIR__ . '/../');
-        $config       = $this->cargarConfig();
         $entrada      = "$rutaBase/xml/facturas_no_firmadas/{$archivoXML}";
         $salida       = "$rutaBase/xml/firmados";
         $archivoFinal = "firmado_{$archivoXML}";
@@ -443,55 +443,32 @@ class xmlController
         if (!file_exists($cert)) {
             throw new Exception("No se encontró el certificado .p12 subido al servidor: $cert");
         }
-        // Binario de java: configurado o autodetectado (multi-plataforma)
-        $javaBin = $config['java_bin'] ?? null;
-        if (!$javaBin) {
-            $javaBin = $this->detectarJava();
-        }
         if ($password === null || $password === '') {
             throw new Exception("No hay clave configurada en password_certification_information para el certificado .p12.");
         }
-        if (!$this->validarCertificadoP12($cert, $password, $javaBin)) {
-            throw new Exception("La clave del certificado .p12 es incorrecta o el archivo no es válido.");
-        }
-        if (!file_exists($salida)) {
-            mkdir($salida, 0777, true);
-        }
 
-        // Separador de classpath: ";" en Windows, ":" en macOS/Linux
-        $esWindows = (PHP_OS_FAMILY === 'Windows');
-        $sep       = $esWindows ? ';' : ':';
-        $jar       = "$rutaBase/sri.jar";
-        $libDir    = "$rutaBase/lib/*";
-        $classpath = $jar . $sep . $libDir;
+        $credenciales = XmlSigner::readP12((string)file_get_contents($cert), $password);
+        XmlSigner::assertCurrent($credenciales, time());
 
-        $cmd = implode(' ', [
-            escapeshellarg($javaBin),
-            '-cp',
-            escapeshellarg($classpath),
-            'sri.DevelopedSignature',
-            escapeshellarg($cert),
-            escapeshellarg($password),
-            escapeshellarg($entrada),
-            escapeshellarg($salida),
-            escapeshellarg($archivoFinal),
-        ]) . ' 2>&1';
-
-        exec($cmd, $output, $status);
-        if (!is_dir("$rutaBase/xml/logs")) {
-            mkdir("$rutaBase/xml/logs", 0777, true);
-        }
-        file_put_contents(
-            "$rutaBase/xml/logs/firmado_log.txt",
-            $this->ocultarSecreto($cmd, $password) . PHP_EOL . $this->ocultarSecreto(implode(PHP_EOL, $output), $password)
+        $firmado = XmlSigner::sign(
+            (string)file_get_contents($entrada),
+            $credenciales,
+            (new DateTimeImmutable("now", new DateTimeZone("America/Guayaquil")))->format("c")
         );
 
-        $rutaFirmado = "$salida/$archivoFinal";
-        if ($status === 0 && file_exists($rutaFirmado)) {
-            return $rutaFirmado;
+        if (!is_dir($salida) && !@mkdir($salida, 0777, true) && !is_dir($salida)) {
+            throw new Exception("No se pudo crear la carpeta de los comprobantes firmados.");
         }
 
-        throw new Exception("❌ Error al firmar el XML. Revisa xml/logs/firmado_log.txt");
+        // Whole or nothing: a worker never reads a half written document
+        $rutaFirmado = "$salida/$archivoFinal";
+        $temporal = $rutaFirmado . "." . bin2hex(random_bytes(6)) . ".tmp";
+        if (@file_put_contents($temporal, $firmado) !== strlen($firmado) || !@rename($temporal, $rutaFirmado)) {
+            @unlink($temporal);
+            throw new Exception("No se pudo guardar el comprobante firmado.");
+        }
+
+        return $rutaFirmado;
     }
 
     /*
@@ -648,61 +625,6 @@ class xmlController
         );
     }
 
-    private function validarCertificadoP12($cert, $password, $javaBin)
-    {
-        $keytool = $this->detectarKeytool($javaBin);
-
-        if ($keytool) {
-            $cmd = implode(' ', array(
-                escapeshellarg($keytool),
-                '-list',
-                '-storetype',
-                'PKCS12',
-                '-keystore',
-                escapeshellarg($cert),
-                '-storepass',
-                escapeshellarg($password),
-                '-noprompt'
-            )) . ' 2>&1';
-
-            exec($cmd, $output, $status);
-            return $status === 0;
-        }
-
-        $contenido = file_get_contents($cert);
-
-        if ($contenido === false) {
-            return false;
-        }
-
-        $certificados = array();
-        return openssl_pkcs12_read($contenido, $certificados, $password);
-    }
-
-    private function detectarKeytool($javaBin)
-    {
-        $dir = dirname($javaBin);
-        $candidatos = array(
-            $dir . "/keytool",
-            $dir . "/keytool.exe",
-            "/opt/homebrew/opt/openjdk/bin/keytool",
-            "/usr/local/opt/openjdk/bin/keytool",
-            "/usr/bin/keytool",
-            "keytool"
-        );
-
-        foreach ($candidatos as $ruta) {
-            if ($ruta === "keytool" || @file_exists($ruta)) {
-                exec(escapeshellarg($ruta) . " -help 2>&1", $out, $code);
-                if ($code === 0) {
-                    return $ruta;
-                }
-            }
-        }
-
-        return null;
-    }
-
     private function primerValor($data, $keys)
     {
         foreach ($keys as $key) {
@@ -737,15 +659,6 @@ class xmlController
         return $rutaBase . "/certificados/" . $fileName;
     }
 
-    private function ocultarSecreto($texto, $secreto)
-    {
-        if ($secreto === '') {
-            return $texto;
-        }
-
-        return str_replace($secreto, '***', $texto);
-    }
-
     private function cargarConfig()
     {
         $rutaConfig = __DIR__ . '/../config/facturacion.config.php';
@@ -756,32 +669,4 @@ class xmlController
 
         return require $rutaConfig;
     }
-
-    private function detectarJava()
-    {
-        // Rutas comunes por plataforma + fallback al PATH
-        $candidatos = [
-            '/opt/homebrew/opt/openjdk/bin/java',        // macOS Apple Silicon (Homebrew)
-            '/usr/local/opt/openjdk/bin/java',           // macOS Intel (Homebrew)
-            '/usr/bin/java',                             // Linux / macOS con JDK instalado
-            'C:\\Program Files\\Java\\jdk-24.0.1\\bin\\java.exe',
-        ];
-
-        foreach ($candidatos as $ruta) {
-            if (@file_exists($ruta)) {
-                // En macOS /usr/bin/java existe pero puede no tener runtime detrás
-                exec(escapeshellarg($ruta) . ' -version 2>&1', $out, $code);
-                if ($code === 0) return $ruta;
-                $out = [];
-            }
-        }
-
-        // Último recurso: "java" del PATH
-        exec('java -version 2>&1', $out, $code);
-        if ($code === 0) return 'java';
-
-        throw new Exception("No se encontró Java. Instálalo (brew install openjdk) o define java_bin en facturacion.config.php");
-    }
-
-    
 }

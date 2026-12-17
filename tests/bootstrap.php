@@ -11,6 +11,7 @@ require_once __DIR__ . '/../cms/controllers/secret.controller.php';
 require_once __DIR__ . '/../cms/controllers/curl.controller.php';
 require_once __DIR__ . '/../cms/controllers/apiclient.controller.php';
 require_once __DIR__ . '/../cms/controllers/xml.controller.php';
+require_once __DIR__ . '/../cms/controllers/xmlsigner.controller.php';
 require_once __DIR__ . '/../cms/controllers/sri.controller.php';
 require_once __DIR__ . '/../cms/controllers/csrf.controller.php';
 require_once __DIR__ . '/../cms/controllers/session.controller.php';

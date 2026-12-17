@@ -106,7 +106,7 @@ php --version           # PHP 8.5
 - **Campos clave**: `ruc_information`, `name_information`, `name_comercial_information`, `address_matriz_information`, `address_establishment_information`, `logo_information`, `certification_information`, `password_certification_information`.
 - **Certificados `.p12`**: se guardan en `pos/certificados/` (fuera del docroot, nombre único, permisos 0600; la subida exige sesión superadmin/admin). `cms/certificados/` está dentro del docroot y se sirve por HTTP: no guardar ahí firmas y denegarlo en el servidor web. Ver `PRODUCCION.md`.
 - **Clave `.p12`**: se cifra de forma reversible con `SecretController`; requiere `app_key` en `cms/config/facturacion.config.php` o `POS_APP_KEY`.
-- **Firma**: valida el `.p12` con `keytool` antes de ejecutar el firmador.
+- **Firma**: `XmlSigner` (PHP, XAdES-BES). Lee el `.p12` con la extensión openssl o, si usa cifrado antiguo (RC2, habitual en Ecuador), con el programa `openssl`. `XmlSignerTest` exige el mismo documento que producía el antiguo `sri.jar`.
 - **PDF/RIDE**: el logo se obtiene desde `informations`; no debe imprimirse como `Logo` en información adicional.
 - **Worker**: `cms/workers/procesar_factura.php` autoriza en SRI, genera PDF, envía correo y actualiza `invoices`.
 - **Correo**: página `/correo` (superadmin o admin general), tabla `mail_settings` y reglas en `MailSettings`. La cuenta principal sirve a todas las sucursales; las adicionales, solo a las asignadas (segundo negocio). Una sucursal sin cuenta adicional y sin cuenta principal usa `smtp` de `facturacion.config.php`. La sucursal asignada al admin (`AjaxGuard::isGeneral`) decide quién entra, no la elegida en el encabezado. El remitente y el asunto llevan el nombre de la sucursal si hay más de una. La clave se cifra con `app_key` y la API solo la entrega cifrada (`mail_settings?secret=smtp`).
@@ -184,7 +184,7 @@ cd /Users/jeanfri/Documents/Proyectos/Personales/pos/api
 - Verificar `certification_information` y `password_certification_information` en `informations`
 - Verificar que el archivo exista en `pos/certificados/`
 - Verificar `app_key` en `cms/config/facturacion.config.php`
-- Confirmar que `java` y `keytool` estén disponibles
+- Confirmar que el programa `openssl` esté disponible
 
 ### MySQL no conecta
 - Verificar estado: `brew services list | grep mysql`

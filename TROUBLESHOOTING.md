@@ -15,7 +15,7 @@ Esta guía recopila problemas frecuentes y sus soluciones prácticas basadas en 
 - [ ] Certificado **.p12** válido cargado en `informations`
 - [ ] `password_certification_information` guardado como campo password y cifrado por el CMS
 - [ ] `app_key` configurado en `cms/config/facturacion.config.php` o `POS_APP_KEY`
-- [ ] `java` y `keytool` disponibles para validar el `.p12`
+- [ ] `openssl` disponible para leer el `.p12`
 - [ ] Impresora local instalada y accesible desde el servidor
 - [ ] Endpoint/URL de impresión local configurado
 - [ ] Variables de entorno/archivos de config con rutas y claves correctas
@@ -92,7 +92,7 @@ Reinicia el servidor PHP local o el servidor web usado en tu entorno.
 ### 4.3 Error al **firmar** (JAR/ejecutable)
 - Verifica **ruta** del ejecutable y permisos de ejecución.
 - Habilita logs de **stdout/stderr** (refactor agregado en commits).
-- Confirma que `java` esté instalado y accesible en `PATH` (si aplica).
+- Confirma que `openssl` esté instalado y accesible en `PATH`.
 
 ### 4.4 "No hay certificado .p12 configurado"
 **Causa**: el registro de `informations` del RUC no tiene un campo de certificado válido o apunta a una ruta inexistente.  
@@ -105,7 +105,7 @@ Reinicia el servidor PHP local o el servidor web usado en tu entorno.
 ### 4.5 "La clave del certificado .p12 es incorrecta o el archivo no es válido"
 **Causa**: clave incorrecta, archivo `.p12` corrupto/incompatible o contraseña guardada como hash irreversible.  
 **Solución**:
-- Valida el archivo con `keytool` o una herramienta como FirmaEC.
+- Valida el archivo con una herramienta como FirmaEC.
 - Reingresa la clave desde el CMS para que quede cifrada de forma reversible.
 - Si la clave inicia con `$2a$`, está guardada como hash y debe volver a ingresarse.
 - Verifica que `app_key` no cambie después de cifrar la clave.
@@ -164,7 +164,7 @@ Reinicia el servidor PHP local o el servidor web usado en tu entorno.
 ### 7.3 Certificados o configuración sensible aparecen como cambios
 - `cms/config/facturacion.config.php` debe permanecer ignorado.
 - `certificados/*` y `cms/certificados/*` deben permanecer ignorados.
-- No subas `.p12`, claves, `firmado_log.txt`, XML/PDF generados ni logs de worker.
+- No subas `.p12`, claves, XML/PDF generados ni logs de worker.
 
 ---
 
@@ -184,7 +184,6 @@ Reinicia el servidor PHP local o el servidor web usado en tu entorno.
 - **Firma SRI**: captura `stdout/stderr` del proceso de firmado.  
 - **Autorización SRI**: persistir la respuesta cruda (XML/JSON) para diagnóstico.
 - **Worker de facturas**: `cms/xml/logs/{claveAcceso}.log`.
-- **Firmador**: `cms/xml/logs/firmado_log.txt` (la clave se oculta en logs).
 
 ---
 

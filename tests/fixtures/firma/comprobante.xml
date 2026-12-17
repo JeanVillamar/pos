@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<factura id="comprobante" version="1.1.0">
+  <infoTributaria>
+    <razonSocial>Tienda D'Prueba Ñandú &amp; Cía "Única" &lt;EC&gt;</razonSocial>
+    <claveAcceso>1612202601179000000000110010010000000014135741819</claveAcceso>
+  </infoTributaria>
+  <vacio/>
+  <infoAdicional>
+    <campoAdicional nombre="Nota &quot;A&quot; &amp; más">Línea uno
+	con tabulador  </campoAdicional>
+  </infoAdicional>
+</factura>

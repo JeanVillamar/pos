@@ -53,7 +53,7 @@ pos/
 - **PHP 8.5+** (extensiones sugeridas: `curl`, `openssl`, `mbstring`, `json`, `mysqli`)
 - **OpenSSL 3.1.7+**
 - **MySQL** compatible con el esquema del proyecto (desarrollo local actual: MySQL Homebrew)
-- **Java/JDK** con `java` y `keytool` disponibles para validar y usar certificados `.p12`
+- El programa **`openssl`** en el `PATH`, para leer certificados `.p12` con cifrado antiguo (los habituales en Ecuador)
 - Servidor local actual: **PHP Built-in Server** para CMS y API
 - Acceso a **impresora local** (para tickets) y configuración SMTP (si se usan notificaciones por correo).
 
@@ -90,7 +90,7 @@ pos/
 
 6. **Verificar extensiones PHP**  
    - Activa `curl` y `openssl` en `php.ini`.  
-   - Verifica que `java` y `keytool` estén disponibles si se usará firma electrónica.
+   - Verifica que `openssl` esté disponible si se usará firma electrónica.
 
 7. **Levantar servicios locales**
    ```bash
@@ -166,7 +166,7 @@ La clave del certificado necesita cifrado reversible porque debe enviarse al fir
 - `cms/config/facturacion.config.php` está ignorado por git y no debe subirse.
 - `certificados/*` y `cms/certificados/*` están ignorados por git.
 - Los nuevos `.p12` deben guardarse en `pos/certificados/`; `cms/certificados/` queda como compatibilidad para archivos antiguos.
-- `firmado_log.txt` oculta la clave del certificado al registrar comandos/salida del firmador.
+- La firma se hace en PHP (`XmlSigner`): la clave del certificado no pasa por la línea de comandos ni por archivos.
 
 ---
 
@@ -198,7 +198,7 @@ La clave del certificado necesita cifrado reversible porque debe enviarse al fir
 
 ## 🧩 Tecnologías
 
-- **PHP 8.5**, **MySQL**, **OpenSSL 3.x**, **Java/keytool**
+- **PHP 8.5**, **MySQL**, **OpenSSL 3.x**
 - **PHP Built-in Server** (dev actual), **cURL**, **phpqrcode**
 - Integración con **SRI** (firma XAdES + autorización)
 
