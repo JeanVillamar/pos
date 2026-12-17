@@ -9,8 +9,8 @@ totals=1 leaves out the rankings, which the previous period does not need.
 =============================================*/
 class ReportModel
 {
-	// Products read by profit; their returns are discounted later
-	const PRODUCTS = 30;
+	// Rows of each ranking
+	const TOP = 8;
 
 	/* null = invalid dates, false = the database failed */
 	public static function period($from, $to, $office, bool $onlyTotals = false)
@@ -58,10 +58,13 @@ class ReportModel
 					LEFT JOIN sales ON id_sale = id_sale_credit_item
 					WHERE date_created_credit_note BETWEEN :from AND :to {office}", "id_office_credit_note"),
 
-				// The refunds of the credit notes are already discounted from the sales
 				"bills" => (float)$read("SELECT SUM(cost_bill) AS total FROM bills
-					WHERE date_created_bill BETWEEN :from AND :to {office}
-					AND NOT EXISTS (SELECT 1 FROM credit_notes WHERE id_bill_credit_note = id_bill)", "id_office_bill")[0]->total,
+					WHERE date_created_bill BETWEEN :from AND :to {office}", "id_office_bill")[0]->total,
+
+				// Which of those are refunds of credit notes: the CMS knows which notes count
+				"refunds" => $read("SELECT cost_bill AS costo, status_credit_note AS estado, last_error_credit_note AS error
+					FROM bills JOIN credit_notes ON id_bill_credit_note = id_bill
+					WHERE date_created_bill BETWEEN :from AND :to {office}", "id_office_bill"),
 
 				"purchases" => (float)$read("SELECT SUM(invest_purchase) AS total FROM purchases
 					WHERE date_created_purchase BETWEEN :from AND :to {office}", "id_office_purchase")[0]->total,
@@ -74,15 +77,18 @@ class ReportModel
 				return $report;
 			}
 
+			// The CMS discounts the returns: each returned product may leave the ranking
+			$products = self::TOP + count(array_unique(array_column($report["credits"], "producto")));
+
 			$report["products"] = $read("SELECT id_product AS id, title_product AS nombre, ventas, costo FROM (
-					SELECT id_product_sale, $money " . sprintf($sold, "") . " GROUP BY id_product_sale ORDER BY ventas - costo DESC LIMIT " . self::PRODUCTS . "
+					SELECT id_product_sale, $money " . sprintf($sold, "") . " GROUP BY id_product_sale ORDER BY ventas - costo DESC LIMIT " . $products . "
 				) s JOIN products ON id_product = id_product_sale", "id_office_sale");
 
 			// Without the final consumer, who is nobody in particular
 			$report["buyers"] = $read("SELECT CONCAT_WS(' ', name_client, surname_client) AS nombre, ventas FROM (
 					SELECT id_client_sale, $money " . sprintf($sold, "") . "
 					AND id_client_sale NOT IN (SELECT id_client FROM clients WHERE dni_client = '9999999999999')
-					GROUP BY id_client_sale ORDER BY ventas DESC LIMIT 8
+					GROUP BY id_client_sale ORDER BY ventas DESC LIMIT " . self::TOP . "
 				) s JOIN clients ON id_client = id_client_sale", "id_office_sale");
 
 			$report["offices"] = $office > 0 ? array() : $read("SELECT title_office AS nombre, ventas, costo FROM (

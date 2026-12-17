@@ -250,13 +250,16 @@ Names come from the database: they are written as text, never as HTML.
 
 		form.querySelector(".report-range").hidden = !range;
 
+		// Also when the dates are incomplete: the old numbers must not come back
+		if(request){ request.abort(); request = null; }
+
+		body.classList.remove("loading");
+
 		if(range && !(form.from.value && form.to.value && form.from.value <= form.to.value)){
 
 			dates.textContent = "Elija la fecha inicial y la final.";
 			return;
 		}
-
-		if(request){ request.abort(); }
 
 		var mine = request = new AbortController();
 
@@ -264,7 +267,7 @@ Names come from the database: they are written as text, never as HTML.
 
 		fetch("/ajax/report.ajax.php?" + new URLSearchParams(new FormData(form)), {signal: mine.signal})
 			.then(function(response){ if(!response.ok){ throw new Error(response.status); } return response.json(); })
-			.then(render)
+			.then(function(data){ if(mine === request){ render(data); } })
 			.catch(function(error){ if(error.name !== "AbortError"){ body.replaceChildren(); dates.textContent = "No se pudo calcular el informe. Recargue la página e intente de nuevo."; } })
 			.finally(function(){ if(mine === request){ body.classList.remove("loading"); } });
 	}

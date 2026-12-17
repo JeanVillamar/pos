@@ -30,5 +30,8 @@ final class StockGuardTest extends TestCase
         $lines = [(object)['id_product_sale' => 9, 'qty_sale' => 2], (object)['id_product_sale' => 3, 'qty_sale' => 1], (object)['id_product_sale' => 9, 'qty_sale' => 1]];
 
         $this->assertSame([3 => 1, 9 => 3], StockGuard::quantities($lines), 'in the order the locks are taken');
+
+        $lines[0]->status_sale = 'Completada';
+        $this->assertSame([3 => 1, 9 => 1], StockGuard::quantities($lines), 'a retry does not ask again for what it already sold');
     }
 }

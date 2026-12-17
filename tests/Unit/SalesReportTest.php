@@ -3,7 +3,7 @@
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../cms/controllers/salesreport.controller.php';
-require_once __DIR__ . '/../../cms/controllers/pos.helper.php';
+require_once __DIR__ . '/../../cms/controllers/ordertotals.controller.php';
 
 final class SalesReportTest extends TestCase
 {
@@ -37,7 +37,10 @@ final class SalesReportTest extends TestCase
                 ['dia' => '2026-03-03', 'producto' => 7, 'ventas' => 10, 'costo' => 6, 'unidades' => 1, 'estado' => 'AUTORIZADO', 'error' => null],
                 ['dia' => '2026-03-03', 'producto' => 7, 'ventas' => 99, 'costo' => 9, 'unidades' => 1, 'estado' => 'NO AUTORIZADO', 'error' => null],
             ],
-            'bills' => 25, 'purchases' => 300, 'clients' => 3,
+            'bills' => 45, 'refunds' => [
+                ['costo' => 20, 'estado' => 'AUTORIZADO', 'error' => null],
+                ['costo' => 5, 'estado' => 'NO AUTORIZADO', 'error' => null],
+            ], 'purchases' => 300, 'clients' => 3,
             'products' => [['id' => 7, 'nombre' => 'Caf%C3%A9', 'ventas' => 100, 'costo' => 60], ['id' => 8, 'nombre' => 'Agua', 'ventas' => 50, 'costo' => 20]],
             'buyers' => [], 'offices' => [['nombre' => 'Matriz', 'ventas' => 150, 'costo' => 80]],
         ]));
@@ -45,11 +48,11 @@ final class SalesReportTest extends TestCase
 
     public function testKpisSubtractCostCreditNotesAndExpenses(): void
     {
-        $r = SalesReport::build($this->data(), $this->data(['sales' => [], 'orders' => [], 'credits' => [], 'bills' => 0]), '2026-03-01', '2026-03-03');
+        $r = SalesReport::build($this->data(), $this->data(['sales' => [], 'orders' => [], 'credits' => [], 'bills' => 0, 'refunds' => []]), '2026-03-01', '2026-03-03');
 
         $this->assertSame(140.0, $r['kpis']['ventas']['valor']);
         $this->assertSame(66.0, $r['kpis']['bruta']['valor'], '(150 - 80) - (10 - 6)');
-        $this->assertSame(41.0, $r['kpis']['neta']['valor'], 'minus 25 of expenses');
+        $this->assertSame(41.0, $r['kpis']['neta']['valor'], 'minus 25 of expenses: the refund of a note that counts is not one');
         $this->assertSame(47.1, $r['kpis']['margen']['valor']);
         $this->assertSame(3, $r['kpis']['ordenes']['valor']);
         $this->assertSame(46.67, $r['kpis']['ticket']['valor']);
@@ -96,6 +99,13 @@ final class SalesReportTest extends TestCase
         $product = ['price' => 10, 'discount' => 0, 'tax_product' => 'IVA_0'];
 
         $this->assertSame([1 => 12.6], pos_plan_order_totals([$sale], [1 => $product + ['cost' => 4.2]])['saleCosts']);
+
+        $sold = (object)['status_sale' => 'Completada', 'cost_sale' => 4];
+        $this->assertFalse(OrderTotals::costChanges($sold, 6.0), 'a finished sale keeps its cost');
+        $this->assertTrue(OrderTotals::costChanges((object)['status_sale' => 'Completada', 'cost_sale' => null], 6.0));
+        $this->assertTrue(OrderTotals::costChanges((object)['status_sale' => 'Pendiente', 'cost_sale' => 4], 6.0));
+        $this->assertFalse(OrderTotals::costChanges((object)['status_sale' => 'Pendiente', 'cost_sale' => 6], 6.0));
+        $this->assertFalse(OrderTotals::costChanges((object)['status_sale' => 'Pendiente', 'cost_sale' => 4], null));
         $this->assertSame([1 => null], pos_plan_order_totals([$sale], [1 => $product + ['cost' => null]])['saleCosts']);
     }
 

@@ -40,12 +40,19 @@ class StockGuard
 		return $wanted <= $current ? null : self::shortage($name, $stock === null ? null : $stock + $current, $wanted);
 	}
 
-	/* Units per product of an order, sorted by product */
+	/*=============================================
+	Units per product that an order still has to take, sorted by product. A charge that
+	was cut short may have completed some lines: those are already discounted
+	=============================================*/
 	public static function quantities(array $sales): array
 	{
 		$quantities = array();
 
 		foreach ($sales as $sale) {
+			if (($sale->status_sale ?? "") === "Completada") {
+				continue;
+			}
+
 			$quantities[(int)$sale->id_product_sale] = ($quantities[(int)$sale->id_product_sale] ?? 0) + (int)$sale->qty_sale;
 		}
 

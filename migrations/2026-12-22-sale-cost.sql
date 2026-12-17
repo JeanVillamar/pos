@@ -25,6 +25,15 @@ SET cost_sale = ROUND(qty_sale * COALESCE(
     date_updated_sale = date_updated_sale
 WHERE cost_sale IS NULL;
 
+-- The lines of a finished sale take the buyer and the date of their order, as the CMS
+-- does when charging since this version: the reports add up both tables
+UPDATE sales JOIN orders ON id_order = id_order_sale
+SET id_client_sale = id_client_order,
+    date_created_sale = COALESCE(date_created_order, date_created_sale),
+    date_updated_sale = date_updated_sale
+WHERE status_sale = 'Completada' AND status_order = 'Completada'
+  AND (NOT (id_client_sale <=> id_client_order) OR NOT (date_created_sale <=> COALESCE(date_created_order, date_created_sale)));
+
 SET @page := (SELECT id_page FROM pages WHERE url_page = 'informes' LIMIT 1);
 
 INSERT INTO modules (id_page_module, type_module, title_module, suffix_module, content_module, width_module, editable_module, date_created_module)

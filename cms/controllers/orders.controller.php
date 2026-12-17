@@ -149,7 +149,7 @@ class OrdersController
 		foreach ($salesResults as $sale) {
 			// Con factura, las ventas se completan recién después de firmar el XML
 			// (ver processInvoice); así un fallo de firma nunca deja ventas "Completada".
-			if ($withInvoice || $this->updateSaleStatus($sale->id_sale, "Completada")) {
+			if ($withInvoice || $this->completeSale($sale)) {
 				$countSales++;
 
 				// Recuperar información del producto
@@ -173,7 +173,7 @@ class OrdersController
 			// Al terminar de procesar todas las ventas, si aplica, generar factura
 			if ($countSales === $totalSales) {
 				if ($withInvoice) {
-					$this->processInvoice($salesResponse, $arrayProducts);
+					$this->processInvoice($salesResponse, $arrayProducts, $client);
 					// Actualizar la orden
 					$orderUpdated = $this->updateOrder($_POST["idOrderPay"], [
 						"method_order"   => $_POST["methodPay"],
@@ -210,6 +210,19 @@ class OrdersController
 	{
 		$url = "orders?id=" . $idOrder . "&nameId=id_order&token=" . $_SESSION["admin"]->token_admin . "&table=admins&suffix=admin";
 		$response = ApiClient::put($url, $fieldsData);
+		return ($response->status === 200);
+	}
+
+	// Completes a line with the buyer and the date of its order: they may have changed, or be
+	// from another day, since the product was added. The reports add up both tables
+	private function completeSale($sale)
+	{
+		$url = "sales?id=" . (int)$sale->id_sale . "&nameId=id_sale&token=" . $_SESSION["admin"]->token_admin . "&table=admins&suffix=admin";
+		$response = ApiClient::put($url, [
+			"status_sale" => "Completada",
+			"id_client_sale" => (int)$sale->id_client_order,
+			"date_created_sale" => $sale->date_created_order
+		]);
 		return ($response->status === 200);
 	}
 
@@ -252,7 +265,7 @@ class OrdersController
 		}, $response->results);
 	}
 
-	private function processInvoice($salesResponse, $arrayProducts)
+	private function processInvoice($salesResponse, $arrayProducts, $clientsResponse)
 	{
 		$xmlController = new xmlController();
 
@@ -264,10 +277,7 @@ class OrdersController
 			$this->failInvoice($salesResponse, "Error obteniendo información de la oficina");
 		}
 
-		// Obtener información del cliente
-		$clientsResponse = ApiClient::get(
-			"clients?linkTo=id_client&equalTo=" . $salesResponse->results[0]->id_client_order
-		);
+		// The client already checked by payOrder(): reading it again could bring another one
 		if ($clientsResponse->status !== 200) {
 			$this->failInvoice($salesResponse, "Error obteniendo información del cliente");
 		}
@@ -328,7 +338,7 @@ class OrdersController
 
 			// El XML ya está firmado: recién ahora se completan las ventas
 			foreach ($salesResponse->results as $sale) {
-				if (!$this->updateSaleStatus($sale->id_sale, "Completada")) {
+				if (!$this->completeSale($sale)) {
 					throw new Exception("No se pudo completar la venta " . $sale->id_sale);
 				}
 			}

@@ -108,7 +108,12 @@ class SalesReport
 	/* Credit notes that count: the SRI did not reject them */
 	private static function credits(object $data): array
 	{
-		return array_filter($data->credits, fn ($note) => !CreditNote::isRejected($note->estado ?? "", $note->error ?? ""));
+		return self::counted($data->credits);
+	}
+
+	private static function counted(array $notes): array
+	{
+		return array_filter($notes, fn ($note) => !CreditNote::isRejected($note->estado ?? "", $note->error ?? ""));
 	}
 
 	private static function totals(object $data): array
@@ -120,14 +125,17 @@ class SalesReport
 		$gross = $sales - ($sum($data->sales, "costo") - $sum($credits, "costo"));
 		$orders = (int)$sum($data->orders, "ordenes");
 
+		// A refund is already discounted from the sales, unless its note does not count
+		$bills = (float)$data->bills - $sum(self::counted($data->refunds), "costo");
+
 		return array(
 			"ventas" => round($sales, 2),
 			"bruta" => round($gross, 2),
-			"neta" => round($gross - (float)$data->bills, 2),
+			"neta" => round($gross - $bills, 2),
 			"margen" => $sales > 0 ? round($gross / $sales * 100, 1) : 0.0,
 			"ordenes" => $orders,
 			"ticket" => $orders > 0 ? round($sales / $orders, 2) : 0.0,
-			"gastos" => round((float)$data->bills, 2),
+			"gastos" => round($bills, 2),
 			"compras" => round((float)$data->purchases, 2),
 			"unidades" => (int)($sum($data->sales, "unidades") - $sum($credits, "unidades")),
 			"clientes" => (int)$data->clients

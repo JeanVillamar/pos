@@ -54,6 +54,23 @@ class OrderTotals
 	}
 
 	/**
+	 * Must the stored cost of a line be written? Once sold it stays: its profit must not
+	 * change when the product is bought at another cost.
+	 */
+	public static function costChanges($sale, ?float $cost): bool
+	{
+		if ($cost === null) {
+			return false;
+		}
+
+		if (!isset($sale->cost_sale)) {
+			return true;
+		}
+
+		return ($sale->status_sale ?? '') !== 'Completada' && abs((float)$sale->cost_sale - $cost) >= 0.005;
+	}
+
+	/**
 	 * Rebuilds and stores the line subtotals and order totals.
 	 * Extra order fields (e.g. id_client_order) can be written in the same PUT.
 	 *
@@ -101,8 +118,7 @@ class OrderTotals
 				$fields["subtotal_sale"] = $new;
 			}
 
-			// Kept with the sale: its profit must not change when the product is bought at another cost
-			if ($cost !== null && (!isset($sale->cost_sale) || abs((float)$sale->cost_sale - $cost) >= 0.005)) {
+			if (self::costChanges($sale, $cost)) {
 				$fields["cost_sale"] = $cost;
 			}
 
