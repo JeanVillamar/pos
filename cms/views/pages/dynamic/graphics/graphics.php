@@ -89,14 +89,28 @@ if($module->title_module == "gráfico de ventas mensuales"){
 
 }
 
+// By office and not by its name: two names may only differ in a capital letter
+$officeNames = null;
+
+if($content->xAxis == "title_office"){
+
+	$spec["groupBy"] = "id_office";
+	$offices = ApiClient::get("offices?select=id_office,title_office");
+	$officeNames = $offices->status == 200 ? array_column($offices->results, "title_office", "id_office") : array();
+
+}
+
 $response = ApiClient::summary($url, $spec);
 
 if($response->status == 200){
 
 	foreach ($response->results as $row) {
 
-		$xAxis[] = (string)$row->grupo;
-		$yAxis[(string)$row->grupo] = $row->suma + 0;
+		$label = (string)($officeNames[$row->grupo] ?? $row->grupo);
+
+		if(!isset($yAxis[$label])){ $xAxis[] = $label; }
+
+		$yAxis[$label] = ($yAxis[$label] ?? 0) + $row->suma;
 
 	}
 

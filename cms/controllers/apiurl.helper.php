@@ -33,15 +33,48 @@ class ApiUrl{
 	}
 
 	/*=============================================
-	Text typed in a search, for a LIKE: letters and digits as they are, a space as
-	"_" and the rest as "%", because some rows were stored with urlencode()
-	("Mu%C3%B1oz+L%C3%B3pez")
+	Text typed in a search, for a LIKE. Some rows were stored with urlencode()
+	("Mu%C3%B1oz+L%C3%B3pez"), so a text with accents or signs is sent in both forms,
+	separated by \x1F: the API finds the rows with any of them. "_" is any character:
+	it stands for a space and, in the encoded form, for what changes between a capital
+	letter and a small one. A comma goes as \x1E, because the API splits by commas.
 	=============================================*/
 	static public function term($value){
 
-		$text = is_scalar($value) ? trim((string)$value) : "";
+		$text = mb_scrub(is_scalar($value) ? trim((string)$value) : "", "UTF-8");
+		$plain = "";
+		$encoded = "";
 
-		return rawurlencode(preg_replace(array('/\s/u', '/[^A-Za-z0-9._-]+/'), array("_", "%"), $text));
+		foreach (mb_str_split($text, 1, "UTF-8") as $char) {
+
+			if(preg_match('/^(\s|[A-Za-z0-9.-])$/u', $char)){
+
+				$char = preg_match('/^\s$/u', $char) ? "_" : $char;
+				$plain .= $char;
+				$encoded .= $char;
+
+				continue;
+
+			}
+
+			$plain .= strtr($char, array("," => "\x1E", "%" => "\\%", "_" => "\\_", "\\" => "\\\\"));
+
+			if($char === "_"){ $encoded .= "\\_"; continue; }
+
+			$small = urlencode(mb_strtolower($char, "UTF-8"));
+			$capital = urlencode(mb_strtoupper($char, "UTF-8"));
+
+			if(strlen($small) !== strlen($capital)){ $small = $capital = urlencode($char); }
+
+			foreach (str_split($small) as $i => $byte) {
+
+				$encoded .= $byte !== $capital[$i] ? "_" : ($byte === "%" ? "\\%" : $byte);
+
+			}
+
+		}
+
+		return rawurlencode($plain === $encoded ? $plain : $plain."\x1F".$encoded);
 
 	}
 

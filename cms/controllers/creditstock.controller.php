@@ -150,11 +150,19 @@ class CreditStock
 	=============================================*/
 	public static function outdatedOf($idOffice): ?array
 	{
+		// Credited quantities are added by MySQL; only the notes that may be rejected are read,
+		// because that depends on their error (CreditNote::isRejected)
+		$credits = "relations?rel=credit_items,credit_notes,products&type=credit_item,credit_note,product&linkTo=id_office_product";
+		$office = (int)$idOffice;
+		$refused = ",status_credit_note&select=id_product_credit_item,qty_credit_item,status_credit_note,last_error_credit_note&equalTo=" . $office . ",";
+
 		$reads = array(
-			ApiClient::get("products?linkTo=id_office_product&equalTo=" . (int)$idOffice . "&select=id_product,stock_product"),
+			ApiClient::get("products?linkTo=id_office_product&equalTo=" . $office . "&select=id_product,stock_product"),
 			ApiClient::summary("purchases", array("sum" => "qty_purchase", "groupBy" => "id_product_purchase")),
 			ApiClient::summary("sales", array("sum" => "qty_sale", "groupBy" => "id_product_sale")),
-			ApiClient::get("relations?rel=credit_items,credit_notes&type=credit_item,credit_note&select=id_product_credit_item,qty_credit_item,status_credit_note,last_error_credit_note")
+			ApiClient::summary($credits . "&equalTo=" . $office, array("sum" => "qty_credit_item", "groupBy" => "id_product_credit_item")),
+			ApiClient::get($credits . $refused . rawurlencode("NO AUTORIZADO")),
+			ApiClient::get($credits . $refused . "DEVUELTA")
 		);
 		$rows = array();
 
@@ -168,28 +176,26 @@ class CreditStock
 			$rows[] = $status === 404 ? array() : $response->results;
 		}
 
-		return self::outdated(...$rows);
+		return self::outdated($rows[0], $rows[1], $rows[2], $rows[3], array_merge($rows[4], $rows[5]));
 	}
 
-	public static function outdated(array $products, array $purchased, array $sold, array $credited): array
+	public static function outdated(array $products, array $purchased, array $sold, array $credited, array $refused): array
 	{
 		$purchased = array_column($purchased, "suma", "grupo");
 		$sold = array_column($sold, "suma", "grupo");
-		$credits = array();
+		$credited = array_column($credited, "suma", "grupo");
 		$outdated = array();
 
-		foreach ($credited as $item) {
-			$credits[$item->id_product_credit_item][] = array(
-				"qty"        => $item->qty_credit_item,
-				"status"     => $item->status_credit_note,
-				"last_error" => $item->last_error_credit_note
-			);
+		foreach ($refused as $item) {
+			if (CreditNote::isRejected($item->status_credit_note, $item->last_error_credit_note)) {
+				$credited[$item->id_product_credit_item] = ($credited[$item->id_product_credit_item] ?? 0) - $item->qty_credit_item;
+			}
 		}
 
 		foreach ($products as $product) {
 			$id = $product->id_product;
 
-			if ((int)$product->stock_product !== self::stock($purchased[$id] ?? 0, $sold[$id] ?? 0, self::countedQuantity($credits[$id] ?? array()))) {
+			if ((int)$product->stock_product !== self::stock($purchased[$id] ?? 0, $sold[$id] ?? 0, $credited[$id] ?? 0)) {
 				$outdated[] = (int)$id;
 			}
 		}

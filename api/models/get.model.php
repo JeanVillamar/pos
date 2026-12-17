@@ -374,7 +374,8 @@ class GetModel{
 	Shared builder for every query shape
 	$mode: "none", "equal" (col = value), "search" (first col LIKE, rest =), "range"
 	The first column of a search may be several: "name|surname|dni" looks in all of
-	them at once, as a single text
+	them at once, as a single text. Its value may be several texts separated by \x1F:
+	the row needs any of them. \x1E is a comma
 	=============================================*/
 
 	static private function build($tables, $from, $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo = null, $values = null, $mode = "none", $between1 = null, $between2 = null, $filterTo = null, $inTo = null){
@@ -400,15 +401,23 @@ class GetModel{
 				if($mode === "search" && $key === 0){
 
 					$text = strpos($column, "|") === false ? $column : "CONCAT_WS(' ', ".str_replace("|", ", ", $column).")";
-					$conditions[] = $text." LIKE CONCAT('%', :v0, '%')";
+					$any = array();
+
+					foreach (explode("\x1F", $valuesArray[0]) as $n => $value) {
+
+						$any[] = $text." LIKE CONCAT('%', :s".$n.", '%')";
+						$params[":s".$n] = str_replace("\x1E", ",", $value);
+
+					}
+
+					$conditions[] = "(".implode(" OR ", $any).")";
 
 				}else{
 
 					$conditions[] = $column." = :v".$key;
+					$params[":v".$key] = $valuesArray[$key] ?? null;
 
 				}
-
-				$params[":v".$key] = $valuesArray[$key] ?? null;
 
 			}
 
