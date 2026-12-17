@@ -1,0 +1,379 @@
+#!/usr/bin/env bash
+# Installations of the POS on this server, one per client. See INSTALACION.md.
+set -euo pipefail
+
+RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CLIENTES="${POS_CLIENTES:-$HOME/pos-clientes}"
+RESPALDOS_MAX=14
+
+uso() {
+	cat <<'AYUDA'
+Uso: deploy/pos.sh <orden>
+
+  crear <cliente> --nombre "Negocio" --correo admin@negocio.com --url https://pos.negocio.com --puerto 8101 [--ruc 1790000000001]
+  actualizar <cliente>            instala la version de esta copia del codigo (respalda antes)
+  respaldar <cliente>|--todos
+  restaurar <respaldo.tar.gz>     solo si el cliente no existe en este servidor
+  estado
+
+Los datos de cada cliente quedan en ~/pos-clientes/<cliente> (o en POS_CLIENTES).
+Para crear o restaurar: POS_MYSQL es el contenedor de MySQL (pos-mysql) y POS_RED su red (pos-db).
+AYUDA
+}
+
+error() {
+	echo "Error: $*" >&2
+	exit 1
+}
+
+aviso() {
+	echo "==> $*" >&2
+}
+
+# ---------- client files ----------
+
+validar_cliente() {
+	[[ "$1" =~ ^[a-z][a-z0-9-]{1,19}$ && "$1" != *- ]] || error "el cliente debe tener de 2 a 20 letras minusculas, numeros o guiones"
+}
+
+# Value of a variable of a cliente.env (read, never executed)
+leer() {
+	sed -n "s/^$2=//p" "$1" | head -n 1
+}
+
+# Loads the installation of a client into the variables the other functions use
+cargar() {
+	validar_cliente "$1"
+	CARPETA="$CLIENTES/$1"
+	ENV="$CARPETA/cliente.env"
+	[ -f "$ENV" ] || error "no existe la instalacion $1 en $CLIENTES"
+	CLIENTE="$1"
+	BASE="$(leer "$ENV" DB_DATABASE)"
+	MYSQL="$(leer "$ENV" DB_HOST)"
+	[[ "$BASE" =~ ^pos_[a-z0-9_]+$ ]] || error "DB_DATABASE no es valida en $ENV"
+}
+
+version_instalada() {
+	cat "$CARPETA/version" 2>/dev/null || true
+}
+
+compose() {
+	POS_CLIENTE="$CLIENTE" POS_CARPETA="$CARPETA" POS_VERSION="$(version_instalada)" \
+		POS_PUERTO="$(leer "$ENV" POS_PUERTO)" POS_RED="$(leer "$ENV" POS_RED)" \
+		docker compose -f "$RAIZ/deploy/docker-compose.yml" "$@"
+}
+
+# One operation at a time on this server
+bloquear() {
+	mkdir -p "$CLIENTES"
+	chmod 700 "$CLIENTES"
+	mkdir "$CLIENTES/.bloqueo" 2>/dev/null || error "hay otra operacion en curso; si no es asi, borrar la carpeta $CLIENTES/.bloqueo"
+	trap terminar EXIT
+}
+
+TEMPORAL=""
+terminar() {
+	rmdir "$CLIENTES/.bloqueo" 2>/dev/null || true
+	if [ -n "$TEMPORAL" ]; then
+		rm -rf "$TEMPORAL"
+	fi
+}
+
+# ---------- MySQL ----------
+
+# The root password stays inside the MySQL container
+mysql_root() {
+	docker exec -i "$MYSQL" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot --default-character-set=utf8mb4 "$@"' sh "$@"
+}
+
+comprobar_mysql() {
+	[ "$(docker inspect -f '{{.State.Running}}' "$MYSQL" 2>/dev/null)" = "true" ] || error "el contenedor de MySQL $MYSQL no esta encendido"
+	local diferencia
+	diferencia="$(mysql_root -N -e "SELECT TIMEDIFF(NOW(), UTC_TIMESTAMP())")" || error "no se pudo entrar a MySQL en $MYSQL"
+	[ "$diferencia" = "00:00:00" ] || error "MySQL debe trabajar en UTC (ver INSTALACION.md)"
+}
+
+existe_base() {
+	[ -n "$(mysql_root -N -e "SELECT 1 FROM information_schema.schemata WHERE schema_name = '$BASE'")" ]
+}
+
+# Text as a MySQL string
+texto() {
+	# sed, because bash 3.2 (macOS) and 5 quote ${x//a/b} differently
+	printf "'%s'" "$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e "s/'/''/g")"
+}
+
+crear_base() {
+	local clave
+	clave="$(leer "$ENV" DB_PASS)"
+	[[ "$clave" =~ ^[0-9a-f]{32,}$ ]] || error "DB_PASS no es valida en $ENV"
+
+	# "_" is a wildcard in GRANT
+	mysql_root <<-SQL
+		CREATE DATABASE \`$BASE\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+		CREATE USER '$BASE'@'%' IDENTIFIED BY '$clave';
+		GRANT SELECT, INSERT, UPDATE, DELETE ON \`${BASE//_/\\_}\`.* TO '$BASE'@'%';
+	SQL
+}
+
+# Applies the migrations this database does not have yet, in order
+migrar() {
+	local archivo nombre
+	mysql_root "$BASE" -e "CREATE TABLE IF NOT EXISTS migraciones (nombre VARCHAR(190) NOT NULL PRIMARY KEY, aplicada TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+
+	for archivo in "$RAIZ"/migrations/*.sql; do
+		nombre="$(basename "$archivo")"
+		if [ -n "$(mysql_root -N "$BASE" -e "SELECT 1 FROM migraciones WHERE nombre = $(texto "$nombre")")" ]; then
+			continue
+		fi
+		aviso "migracion $nombre"
+		mysql_root "$BASE" < "$archivo" > /dev/null || error "fallo la migracion $nombre: $CLIENTE queda apagado (ver INSTALACION.md, Si una actualizacion falla)"
+		mysql_root "$BASE" -e "INSERT INTO migraciones (nombre) VALUES ($(texto "$nombre"))"
+	done
+}
+
+# ---------- image ----------
+
+# Builds the image of this copy of the code and prints its version
+construir() {
+	local version
+	[ -f "$RAIZ/cms/GeneratePDFfromXML/facturapdf.php" ] || error "falta el submodulo: git submodule update --init"
+	# This runs inside $( ), where bash ignores set -e: every step checks itself
+	version="$(git -C "$RAIZ" rev-parse --short=12 HEAD)" || error "$RAIZ no es una copia de git"
+	if [ -n "$(git -C "$RAIZ" status --porcelain --untracked-files=no --ignore-submodules=all)" ]; then
+		version="$version-modificada"
+	fi
+	aviso "construyendo la version $version"
+	docker build -q -f "$RAIZ/docker/Dockerfile" -t "pos:$version" "$RAIZ" > /dev/null || error "no se pudo construir la imagen"
+	echo "$version"
+}
+
+arrancar() {
+	aviso "arrancando pos-$CLIENTE"
+	compose up -d --wait --wait-timeout 120 || error "pos-$CLIENTE no responde: docker logs pos-$CLIENTE"
+}
+
+# ---------- orders ----------
+
+crear() {
+	local nombre="" correo="" url="" puerto="" ruc="" version clave hash
+	[ $# -ge 1 ] || { uso; exit 1; }
+	CLIENTE="$1"
+	shift
+	while [ $# -gt 0 ]; do
+		[ $# -ge 2 ] || error "falta el valor de $1"
+		case "$1" in
+			--nombre) nombre="$2" ;;
+			--correo) correo="$2" ;;
+			--url) url="${2%/}" ;;
+			--puerto) puerto="$2" ;;
+			--ruc) ruc="$2" ;;
+			*) error "opcion desconocida: $1" ;;
+		esac
+		shift 2
+	done
+
+	validar_cliente "$CLIENTE"
+	[ -n "$nombre" ] || error "falta --nombre"
+	[[ "$correo" =~ ^[^[:space:]@\'\"\\]+@[^[:space:]@\'\"\\]+\.[^[:space:]@\'\"\\]+$ ]] || error "falta --correo o no es valido"
+	[[ "$url" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || error "falta --url o no es valida (https://pos.negocio.com)"
+	[[ "$puerto" =~ ^[0-9]{4,5}$ ]] || error "falta --puerto o no es valido"
+	[[ -z "$ruc" || "$ruc" =~ ^[0-9]{13}$ ]] || error "el RUC tiene 13 digitos"
+
+	bloquear
+	CARPETA="$CLIENTES/$CLIENTE"
+	ENV="$CARPETA/cliente.env"
+	BASE="pos_${CLIENTE//-/_}"
+	MYSQL="${POS_MYSQL:-pos-mysql}"
+	[ ! -e "$CARPETA" ] || error "ya existe $CARPETA"
+	! grep -qsx "POS_PUERTO=$puerto" "$CLIENTES"/*/cliente.env || error "otro cliente usa el puerto $puerto"
+	comprobar_mysql
+	! existe_base || error "ya existe la base $BASE"
+
+	version="$(construir)"
+
+	mkdir -p "$CARPETA/datos/xml" "$CARPETA/datos/archivos" "$CARPETA/datos/certificados" "$CARPETA/respaldos"
+	chmod 700 "$CARPETA"
+	echo "$version" > "$CARPETA/version"
+	(
+		umask 077
+		cat > "$ENV" <<-VARIABLES
+			# Secretos de $CLIENTE. Sin POS_APP_KEY no se pueden leer la firma ni el correo guardados.
+			POS_CLIENTE=$CLIENTE
+			POS_URL=$url
+			POS_PUERTO=$puerto
+			POS_RED=${POS_RED:-pos-db}
+			# 1 = pruebas del SRI, 2 = produccion
+			POS_SRI_AMBIENTE=1
+			POS_TRUST_PROXY_HTTPS=1
+			APP_ENV=production
+			DB_HOST=$MYSQL
+			DB_DATABASE=$BASE
+			DB_USER=$BASE
+			DB_PASS=$(openssl rand -hex 24)
+			API_TOKEN=$(openssl rand -hex 32)
+			POS_APP_KEY=$(openssl rand -hex 32)
+		VARIABLES
+	)
+
+	aviso "creando la base $BASE"
+	crear_base
+	mysql_root "$BASE" < "$RAIZ/database/schema.sql"
+	mysql_root "$BASE" < "$RAIZ/database/catalogo.sql"
+	migrar
+
+	clave="$(openssl rand -hex 8)"
+	hash="$(printf '%s' "$clave" | docker run --rm -i --entrypoint php "pos:$version" -r 'echo password_hash(stream_get_contents(STDIN), PASSWORD_DEFAULT);')"
+	mysql_root "$BASE" <<-SQL
+		SET NAMES utf8mb4;
+		INSERT INTO offices (id_office, title_office, dni_office, company_name_office, id_local_office, email_office, date_created_office)
+		VALUES (1, 'Matriz', $(texto "$ruc"), $(texto "$nombre"), 1, $(texto "$correo"), CURDATE());
+		INSERT INTO informations (name_information, name_comercial_information, ruc_information, email_information, id_office_information, date_created_information)
+		VALUES ($(texto "$nombre"), $(texto "$nombre"), $(texto "$ruc"), $(texto "$correo"), 1, CURDATE());
+		INSERT INTO clients (dni_client, dni_type_client, name_client, surname_client, id_office_client, date_created_client)
+		VALUES ('9999999999999', 'VENTA A CONSUMIDOR FINAL', 'Consumidor', 'Final', 1, CURDATE());
+		INSERT INTO folders (id_folder, name_folder, size_folder, max_upload_folder, url_folder, date_created_folder)
+		VALUES (1, 'Server', '200000000000', '20000000', $(texto "$url"), CURDATE());
+		INSERT INTO admins (email_admin, password_admin, rol_admin, permissions_admin, status_admin, title_admin, symbol_admin, color_admin, name_admin, id_office_admin, date_created_admin)
+		VALUES ($(texto "$correo"), $(texto "$hash"), 'superadmin', '{"todo":"on"}', 1, $(texto "$nombre"), '<i class="bi bi-shop"></i>', '#4d5ddb', 'Administrador', 0, CURDATE());
+	SQL
+
+	arrancar
+	cat <<-FIN
+
+		Instalacion $CLIENTE lista en http://127.0.0.1:$puerto
+		  Direccion publica: $url
+		  Usuario:           $correo
+		  Clave:             $clave   (no se vuelve a mostrar; cambiarla al entrar)
+		  Datos y secretos:  $CARPETA
+	FIN
+}
+
+actualizar() {
+	[ $# -eq 1 ] || { uso; exit 1; }
+	local version anterior respaldo
+	bloquear
+	cargar "$1"
+	comprobar_mysql
+	anterior="$(version_instalada)"
+	version="$(construir)"
+	compose stop
+	if ! respaldo="$(guardar_respaldo)"; then
+		arrancar
+		error "no se actualizo porque fallo el respaldo: $CLIENTE sigue en $anterior"
+	fi
+	migrar
+	echo "$version" > "$CARPETA/version"
+	arrancar
+	echo "pos-$CLIENTE paso de $anterior a $version. Respaldo previo: $respaldo"
+}
+
+# Writes the backup of the loaded client and prints its path
+guardar_respaldo() {
+	local archivo temporal version
+	version="$(version_instalada)"
+	archivo="$CARPETA/respaldos/$CLIENTE-$(date +%Y%m%d-%H%M%S).tar.gz"
+	temporal="$(mktemp -d "$CARPETA/respaldos/.parcial.XXXXXX")" || error "no se puede escribir en $CARPETA/respaldos"
+	aviso "respaldando $CLIENTE"
+
+	# The database first: the files it names already exist when they are copied
+	if ! docker exec "$MYSQL" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysqldump -uroot --single-transaction --no-tablespaces --default-character-set=utf8mb4 "$1"' sh "$BASE" > "$temporal/base.sql" \
+		|| ! tail -n 1 "$temporal/base.sql" | grep -q '^-- Dump completed'; then
+		rm -rf "$temporal"
+		error "no se pudo volcar la base $BASE"
+	fi
+
+	# As root, because the certificates are only readable by the web user
+	if ! docker run --rm --network none --entrypoint sh -v "$CARPETA:/cliente:ro" -v "$temporal:/salida" "pos:$version" -c '
+		set -e
+		tar -czf /salida/todo.tar.gz -C /salida base.sql -C /cliente cliente.env version datos
+		tar -tzf /salida/todo.tar.gz > /dev/null
+		chown "$1" /salida/todo.tar.gz
+		chmod 600 /salida/todo.tar.gz' sh "$(id -u):$(id -g)"; then
+		rm -rf "$temporal"
+		error "no se pudieron copiar los archivos de $CLIENTE"
+	fi
+
+	mv "$temporal/todo.tar.gz" "$archivo" || error "no se pudo guardar $archivo"
+	rm -rf "$temporal"
+
+	ls -1 "$CARPETA/respaldos/$CLIENTE"-*.tar.gz | sort -r | tail -n +$((RESPALDOS_MAX + 1)) | while read -r viejo; do
+		rm -f "$viejo"
+	done
+	echo "$archivo"
+}
+
+respaldar() {
+	[ $# -eq 1 ] || { uso; exit 1; }
+	bloquear
+	if [ "$1" != "--todos" ]; then
+		cargar "$1"
+		guardar_respaldo
+		return
+	fi
+
+	local archivo fallos=0
+	for archivo in "$CLIENTES"/*/cliente.env; do
+		[ -f "$archivo" ] || continue
+		# In a subshell: the failure of one client does not stop the others
+		( trap - EXIT; cargar "$(basename "$(dirname "$archivo")")"; guardar_respaldo ) || fallos=$((fallos + 1))
+	done
+	[ "$fallos" -eq 0 ] || error "$fallos cliente(s) sin respaldo"
+}
+
+restaurar() {
+	[ $# -eq 1 ] || { uso; exit 1; }
+	local archivo version puerto
+	[ -f "$1" ] || error "no existe $1"
+	archivo="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+	bloquear
+	TEMPORAL="$(mktemp -d "$CLIENTES/.restaurar.XXXXXX")"
+	tar -xzf "$archivo" -C "$TEMPORAL" cliente.env base.sql
+	CLIENTE="$(leer "$TEMPORAL/cliente.env" POS_CLIENTE)"
+	validar_cliente "$CLIENTE"
+	CARPETA="$CLIENTES/$CLIENTE"
+	ENV="$CARPETA/cliente.env"
+	BASE="$(leer "$TEMPORAL/cliente.env" DB_DATABASE)"
+	MYSQL="${POS_MYSQL:-pos-mysql}"
+	puerto="$(leer "$TEMPORAL/cliente.env" POS_PUERTO)"
+	[ "$BASE" = "pos_${CLIENTE//-/_}" ] || error "el respaldo no es valido"
+	[ ! -e "$CARPETA" ] || error "ya existe $CARPETA: moverla antes de restaurar"
+	! grep -qsx "POS_PUERTO=$puerto" "$CLIENTES"/*/cliente.env || error "otro cliente usa el puerto $puerto"
+	comprobar_mysql
+	! existe_base || error "ya existe la base $BASE: respaldarla y eliminarla antes de restaurar"
+
+	version="$(construir)"
+	mkdir -p "$CARPETA/respaldos"
+	chmod 700 "$CARPETA"
+	docker run --rm --network none --entrypoint tar -v "$archivo:/respaldo.tar.gz:ro" -v "$CARPETA:/cliente" "pos:$version" \
+		-xzpf /respaldo.tar.gz --numeric-owner -C /cliente datos
+	# This server may use another MySQL container or network
+	( umask 077; sed -e "s/^DB_HOST=.*/DB_HOST=$MYSQL/" -e "s/^POS_RED=.*/POS_RED=${POS_RED:-pos-db}/" "$TEMPORAL/cliente.env" > "$ENV" )
+	echo "$version" > "$CARPETA/version"
+
+	aviso "restaurando la base $BASE"
+	crear_base
+	mysql_root "$BASE" < "$TEMPORAL/base.sql"
+	migrar
+	arrancar
+	echo "Instalacion $CLIENTE restaurada en http://127.0.0.1:$puerto"
+}
+
+estado() {
+	local archivo salud ultimo
+	printf '%-20s %-14s %-24s %-40s %s\n' CLIENTE ESTADO VERSION DIRECCION "ULTIMO RESPALDO"
+	for archivo in "$CLIENTES"/*/cliente.env; do
+		[ -f "$archivo" ] || continue
+		cargar "$(basename "$(dirname "$archivo")")"
+		salud="$(docker inspect -f '{{if .State.Running}}{{.State.Health.Status}}{{else}}apagado{{end}}' "pos-$CLIENTE" 2>/dev/null)" || salud="sin contenedor"
+		ultimo="$(ls -1 "$CARPETA/respaldos/$CLIENTE"-*.tar.gz 2>/dev/null | sort | tail -n 1)" || true
+		printf '%-20s %-14s %-24s %-40s %s\n' "$CLIENTE" "$salud" "$(version_instalada)" "$(leer "$ENV" POS_URL)" "$(basename "${ultimo:-ninguno}")"
+	done
+}
+
+orden="${1:-}"
+[ $# -eq 0 ] || shift
+case "$orden" in
+	crear | actualizar | respaldar | restaurar | estado) "$orden" "$@" ;;
+	*) uso; exit 1 ;;
+esac

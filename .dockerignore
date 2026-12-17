@@ -1,0 +1,21 @@
+# Only what the image needs: never secrets, client documents or local dependencies
+*
+!api
+!cms
+!docker
+
+**/.DS_Store
+**/.git
+**/.config
+**/vendor
+**/php_error_log
+**/*.log
+**/*.p12
+**/.env*
+cms/firmado_log.txt
+cms/config/facturacion.config.php
+cms/certificados
+cms/xml
+cms/workers/logs
+cms/views/assets/files
+api/*.pdf

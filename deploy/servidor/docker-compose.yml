@@ -1,0 +1,30 @@
+# MySQL of the server, shared by every client (each one has its database and user).
+# Not for the development computer, which already has mysql-dev.
+name: pos-servidor
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: pos-mysql
+    restart: unless-stopped
+    # The retries of the invoices read the stored times as UTC
+    command: ["--default-time-zone=+00:00"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${POS_MYSQL_ROOT:?Falta POS_MYSQL_ROOT, ver INSTALACION.md}
+    # No published port: only the containers of this network reach it
+    volumes:
+      - mysql:/var/lib/mysql
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    networks:
+      - base
+
+volumes:
+  mysql:
+
+networks:
+  base:
+    name: pos-db
