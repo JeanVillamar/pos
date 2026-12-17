@@ -155,8 +155,8 @@ function facturaCorreos($fila, $rutaFirmado = null)
 
 /*=============================================
 Office that issued a document ($fila uses the invoices column names), 0 if its
-order no longer exists. A failed lookup throws while the document can still be
-retried: guessing would email it from the wrong account.
+order no longer exists. A failed lookup throws: guessing would email it from the
+wrong account.
 =============================================*/
 function facturaSucursal($fila)
 {
@@ -203,9 +203,8 @@ function facturaNombreSucursal($idOffice)
 Steps 3-5 for an AUTORIZADO answer: save the authorized XML, generate the
 RIDE PDF, update the row and email the client (email failure is not fatal).
 Returns false when the AUTORIZADO update could not be stored (nothing emailed).
-The email account is read before that update: once the row says AUTORIZADO
-nothing retries the document, so a failed lookup throws while it still can, a
-limited number of times (MailSettings::waitForLookup). $registro is the row.
+The email account is read after that update: an authorized document never waits
+for its email. $registro is the row.
 =============================================*/
 function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor, $registro)
 {
@@ -233,23 +232,7 @@ function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $ema
 	facturaLog($claveAcceso, "PDF generado en: " . $rutaPDF);
 
 	$conCorreo = $emailCliente && filter_var($emailCliente, FILTER_VALIDATE_EMAIL);
-	$idOffice = 0;
 	$smtp = null;
-	$sinCuenta = null;
-
-	if ($conCorreo) {
-		try {
-			$idOffice = facturaSucursal($registro);
-			$smtp = MailSettings::forOffice($idOffice);
-		} catch (Throwable $e) {
-			$espera = MailSettings::waitForLookup($e, (string)($registro["last_error_invoice"] ?? ""));
-
-			if ($espera !== null) {
-				throw $espera;
-			}
-			$sinCuenta = $e;
-		}
-	}
 
 	$datos = array(
 		"status_invoice"     => "AUTORIZADO",
@@ -271,10 +254,8 @@ function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $ema
 
 	if ($conCorreo) {
 		try {
-			if ($sinCuenta !== null) {
-				throw $sinCuenta;
-			}
-
+			$idOffice = MailSettings::lookup(fn () => facturaSucursal($registro));
+			$smtp = MailSettings::lookup(fn () => MailSettings::forOffice($idOffice));
 			$sucursal = facturaNombreSucursal($idOffice);
 
 			if ($esNotaCredito) {

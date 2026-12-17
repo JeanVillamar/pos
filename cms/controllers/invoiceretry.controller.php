@@ -209,7 +209,7 @@ class InvoiceRetry
 
 		$queued = self::parseUtc($row["queued_at_invoice"] ?? null);
 
-		if ($queued !== null && $now - $queued > $settings["horas_max"] * 3600 && !self::isWaitingForMail($row)) {
+		if ($queued !== null && $now - $queued > $settings["horas_max"] * 3600) {
 			return "expired";
 		}
 
@@ -232,9 +232,6 @@ class InvoiceRetry
 	=============================================*/
 	private const AUTHORIZED_MARKER = "AUTORIZADO_EN_SRI:";
 
-	// Written by MailSettings::waitForLookup in the stored error: wait N of the limit
-	const MAIL_WAIT_PATTERN = '/\(espera ([0-9]{1,3}) de /';
-
 	public static function localFailureFields(string $message): array
 	{
 		return array(
@@ -253,17 +250,6 @@ class InvoiceRetry
 		return $row !== null
 			&& self::normalizeStatus($row["status_invoice"] ?? "") === "RECIBIDA"
 			&& strpos((string)($row["last_error_invoice"] ?? ""), self::AUTHORIZED_MARKER) === 0;
-	}
-
-	/*=============================================
-	Authorized by the SRI and only waiting for its email account to be read.
-	That wait has its own limit, after which the document is completed without
-	email: the age limit must not leave it open before that.
-	=============================================*/
-	public static function isWaitingForMail(array $row): bool
-	{
-		return self::isAuthorizedBySri($row)
-			&& preg_match(self::MAIL_WAIT_PATTERN, (string)$row["last_error_invoice"]) === 1;
 	}
 
 	/*=============================================

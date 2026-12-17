@@ -4,7 +4,6 @@ require_once __DIR__ . "/curl.controller.php";
 require_once __DIR__ . "/secret.controller.php";
 require_once __DIR__ . "/ajaxguard.controller.php";
 require_once __DIR__ . "/orderlock.controller.php";
-require_once __DIR__ . "/invoiceretry.controller.php";
 
 /* Problem with an account whose message can be shown to the user */
 class MailSettingsException extends RuntimeException
@@ -42,8 +41,8 @@ class MailSettings
 	// Addresses of the server to try when one does not answer
 	const MAX_ADDRESSES = 3;
 
-	// Times a document waits for an account that cannot be read
-	const MAX_WAITS = 5;
+	// Times the API is asked for the account of a document (see lookup)
+	const LOOKUP_TRIES = 3;
 
 	// Saving and recording results read before writing: one at a time
 	// (one PHP host, like OrderLock)
@@ -346,21 +345,21 @@ class MailSettings
 	}
 
 	/*=============================================
-	Should a document wait for the next retry instead of finishing without its
-	email? Only while the account could not be read, and not forever: an
-	authorized invoice must not stay open because of its email.
-	Returns the exception to throw, whose message counts the waits in
-	last_error ($lastError is the stored one), or null to go on.
+	Reads the office or the account of a document that is already AUTORIZADO:
+	nothing retries it later, so an API that does not answer is asked again here.
 	=============================================*/
-	public static function waitForLookup(Throwable $e, string $lastError): ?MailLookupException
+	public static function lookup(callable $read, int $pauseSeconds = 2)
 	{
-		$waits = preg_match(InvoiceRetry::MAIL_WAIT_PATTERN, $lastError, $match) ? (int)$match[1] : 0;
-
-		if (!$e instanceof MailLookupException || $waits >= self::MAX_WAITS) {
-			return null;
+		for ($try = 1; ; $try++) {
+			try {
+				return $read();
+			} catch (MailLookupException $e) {
+				if ($try >= self::LOOKUP_TRIES) {
+					throw $e;
+				}
+				sleep($pauseSeconds);
+			}
 		}
-
-		return new MailLookupException($e->getMessage() . " (espera " . ($waits + 1) . " de " . self::MAX_WAITS . ")");
 	}
 
 	/* Every account without its password, the main one first */

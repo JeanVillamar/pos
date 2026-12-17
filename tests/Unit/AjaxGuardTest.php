@@ -155,4 +155,13 @@ class AjaxGuardTest extends TestCase
             }
         }
     }
+
+    /* Invoices and credit notes are only created by issuing them: their office picks the email account */
+    public function testIssuedDocumentsAreNotCreatedFromTheGenericForm(): void
+    {
+        $this->assertTrue(AjaxGuard::isIssued('invoices'));
+        $this->assertTrue(AjaxGuard::isIssued('Credit_Notes'));
+        $this->assertFalse(AjaxGuard::isIssued('products'));
+        $this->assertFalse(AjaxGuard::isIssued(null));
+    }
 }

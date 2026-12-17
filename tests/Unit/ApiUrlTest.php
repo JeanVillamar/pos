@@ -63,4 +63,9 @@ class ApiUrlTest extends TestCase
         $this->assertSame('orderBy=&orderMode=', ApiUrl::sort('id-DESC,(SELECT 1)'), 'bad mode');
         $this->assertSame('orderBy=&orderMode=', ApiUrl::sort(null));
     }
+
+    public function testNameRejectsATrailingNewline(): void
+    {
+        $this->assertSame('', ApiUrl::name("invoices\n"));
+    }
 }

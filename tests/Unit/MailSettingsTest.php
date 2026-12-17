@@ -276,26 +276,34 @@ class MailSettingsTest extends TestCase
         }
     }
 
-    /* The API did not answer: the document can wait, but not forever */
-    public function testOnlyAFailedLookupDelaysTheDocument(): void
+    /* The document is already AUTORIZADO: a short hiccup of the API is retried on the spot */
+    public function testOnlyAFailedLookupIsRetried(): void
     {
-        try {
-            MailSettings::rowFrom((object) ['status' => 0]);
-            $this->fail();
-        } catch (MailLookupException $e) {
-            // The waits are counted in the stored error, apart from the attempts with the SRI
-            $stored = 'RECIBIDA: otro error';
-
-            for ($wait = 1; $wait <= MailSettings::MAX_WAITS; $wait++) {
-                $error = MailSettings::waitForLookup($e, $stored);
-                $this->assertInstanceOf(MailLookupException::class, $error);
-                $stored = 'AUTORIZADO_EN_SRI: ' . $error->getMessage();
+        $calls = 0;
+        $read = function () use (&$calls) {
+            if (++$calls < MailSettings::LOOKUP_TRIES) {
+                MailSettings::rowFrom((object) ['status' => 0]);
             }
 
-            $this->assertNull(MailSettings::waitForLookup($e, $stored));
-        }
+            return 'cuenta';
+        };
 
-        $this->assertNull(MailSettings::waitForLookup(new MailSettingsException('clave'), ''));
-        $this->assertNull(MailSettings::waitForLookup(new RuntimeException('x'), ''));
+        $this->assertSame('cuenta', MailSettings::lookup($read, 0));
+        $this->assertSame(MailSettings::LOOKUP_TRIES, $calls);
+
+        foreach ([[MailLookupException::class, MailSettings::LOOKUP_TRIES], [MailSettingsException::class, 1]] as [$class, $expected]) {
+            $calls = 0;
+
+            try {
+                MailSettings::lookup(function () use (&$calls, $class) {
+                    $calls++;
+                    throw new $class('x');
+                }, 0);
+                $this->fail();
+            } catch (MailSettingsException $e) {
+                $this->assertSame($class, get_class($e));
+                $this->assertSame($expected, $calls);
+            }
+        }
     }
 }

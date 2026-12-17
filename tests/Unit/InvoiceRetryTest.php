@@ -2,8 +2,6 @@
 
 use PHPUnit\Framework\TestCase;
 
-require_once __DIR__ . '/../../cms/controllers/mailsettings.controller.php';
-
 final class InvoiceRetryTest extends TestCase
 {
     private const KEY = '1207202601010631644100110010010000000166460114714';
@@ -329,23 +327,5 @@ final class InvoiceRetryTest extends TestCase
         $this->assertFalse(InvoiceRetry::isAuthorizedBySri($this->row('RECIBIDA', ['last_error_invoice' => ''])));
         $this->assertFalse(InvoiceRetry::isAuthorizedBySri($this->row('ERROR', ['last_error_invoice' => $fields['last_error_invoice']])));
         $this->assertFalse(InvoiceRetry::isAuthorizedBySri(null));
-    }
-
-    /* The wait for the email account has its own limit (MailSettings::MAX_WAITS):
-       the age limit must not leave an authorized document open in the middle of it */
-    public function testADocumentWaitingForItsEmailAccountDoesNotExpire(): void
-    {
-        $late = $this->at('2026-12-18 10:00:00');
-        $wait = MailSettings::waitForLookup(new MailLookupException('sin respuesta'), '');
-        $fields = InvoiceRetry::localFailureFields($wait->getMessage());
-        $row = $this->row($fields['status_invoice'], ['last_error_invoice' => $fields['last_error_invoice']]);
-
-        $this->assertSame('due', InvoiceRetry::decide($row, $late, $this->settings()));
-
-        $other = InvoiceRetry::localFailureFields('disk full');
-        $this->assertSame('expired', InvoiceRetry::decide($this->row('RECIBIDA', ['last_error_invoice' => $other['last_error_invoice']]), $late, $this->settings()));
-
-        // Only once the SRI authorized it
-        $this->assertSame('expired', InvoiceRetry::decide($this->row('ERROR', ['last_error_invoice' => $wait->getMessage()]), $late, $this->settings()));
     }
 }

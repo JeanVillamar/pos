@@ -26,6 +26,10 @@ class AjaxGuard{
 	// generic ones for every role
 	const DEDICATED_TABLES = array("mail_settings");
 
+	// Documents sent to the SRI: their rows are only created by issuing them, with
+	// the office of the order (it picks the email account)
+	const ISSUED_TABLES = array("invoices", "credit_notes");
+
 	const ROLES = array("superadmin", "admin", "editor");
 
 	/*=============================================
@@ -182,6 +186,11 @@ class AjaxGuard{
 	public static function isDedicated($table){
 
 		return is_string($table) && in_array(strtolower($table), self::DEDICATED_TABLES, true);
+	}
+
+	public static function isIssued($table){
+
+		return is_string($table) && in_array(strtolower($table), self::ISSUED_TABLES, true);
 	}
 
 	/*=============================================

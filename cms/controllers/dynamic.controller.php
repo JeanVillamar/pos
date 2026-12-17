@@ -30,6 +30,20 @@ class DynamicController{
 
 			$module = json_decode($_POST["module"]);
 
+			// Copying or adding a document here would let the browser choose its office
+			if(!isset($_POST["idItem"]) && AjaxGuard::isIssued($module->title_module ?? null)){
+
+				echo '<script>
+
+					fncMatPreloader("off");
+					fncFormatInputs();
+					fncSweetAlert("error","Los comprobantes solo se crean al facturar una orden o emitir una nota de crédito","");
+
+				</script>';
+
+				return;
+			}
+
 			// Secret columns (session token, recovery code...) are never read or written here
 			$module->columns = SecretColumns::formColumns($module->columns);
 
