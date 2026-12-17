@@ -26,7 +26,7 @@ class XmlSigner
 		$native = array();
 
 		if (@openssl_pkcs12_read($content, $native, $password)) {
-			$found = self::choose(array($native["cert"]), array($native["pkey"]));
+			$found = self::choose(array_merge(array($native["cert"]), $native["extracerts"] ?? array()), array($native["pkey"]), time());
 			if ($found !== null) {
 				return $found;
 			}
@@ -39,7 +39,7 @@ class XmlSigner
 			preg_match_all('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', $pem, $certs);
 			preg_match_all('/-----BEGIN ([A-Z ]*)PRIVATE KEY-----.+?-----END \1PRIVATE KEY-----/s', $pem, $keys);
 
-			$found = self::choose($certs[0], $keys[0]);
+			$found = self::choose($certs[0], $keys[0], time());
 			if ($found !== null) {
 				return $found;
 			}
@@ -80,7 +80,7 @@ class XmlSigner
 	}
 
 	/* A file may also carry the chain of the issuer and a key that is only for encryption */
-	private static function choose($certs, $keys)
+	private static function choose($certs, $keys, $now)
 	{
 		$best = null;
 
@@ -99,10 +99,13 @@ class XmlSigner
 					continue;
 				}
 
-				// A renewed file may keep the old certificate: the one that lasts longer
-				if ($best === null || $data["validTo_time_t"] > $best["until"]) {
+				// A renewed file may keep the old certificate, and the new one may start later:
+				// first the ones valid today, then the one that lasts longer
+				$rank = array($now >= $data["validFrom_time_t"] && $now <= $data["validTo_time_t"], $data["validTo_time_t"]);
+
+				if ($best === null || $rank > $best["rank"]) {
 					openssl_x509_export($cert, $clean);
-					$best = array("cert" => $clean, "key" => $key, "until" => $data["validTo_time_t"]);
+					$best = array("cert" => $clean, "key" => $key, "rank" => $rank);
 				}
 			}
 		}
@@ -279,8 +282,8 @@ class XmlSigner
 
 	private static function text($value)
 	{
-		// BMPString and TeletexString; the other types are ASCII or UTF-8
-		$from = array(0x1E => "UTF-16BE", 0x14 => "ISO-8859-1")[$value["tag"]] ?? "UTF-8";
+		// BMPString, UniversalString and TeletexString; the other types are ASCII or UTF-8
+		$from = array(0x1E => "UTF-16BE", 0x1C => "UTF-32BE", 0x14 => "ISO-8859-1")[$value["tag"]] ?? "UTF-8";
 
 		return mb_convert_encoding($value["body"], "UTF-8", $from);
 	}
