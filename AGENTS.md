@@ -122,6 +122,7 @@ php --version           # PHP 8.5
 - **URL Base**: `http://127.0.0.1:8001/` (no `api.pos.com`)
 - **Razón**: Evita deadlock cuando el mismo proceso PHP se llama a sí mismo
 - **Contar y sumar**: nunca pedir todas las filas para contarlas o sumarlas. `ApiClient::total($url)` y `ApiClient::summary($url, ["sum" => ..., "groupBy" => ..., "period" => "month", "top" => 5])` lo hacen en MySQL (`summary=1` en la API, `GetModel::useSummary`).
+- **Informes**: `resumen.php` sale sin números y `reports.js` los pide a `ajax/report.ajax.php` → `SalesReport` (reglas) → `reports` en la API (`ReportModel`, sumas en MySQL). La utilidad usa `sales.cost_sale`, el costo guardado al cobrar; no recalcularlo con compras posteriores. Los gráficos son SVG propio; Chart.js solo se carga con un módulo `graphics`.
 - **Desplegables que pueden crecer** (clientes, relaciones): `SelectOptions` entrega los primeros 20 y `ajax/options.ajax.php` busca el resto al escribir.
 - **Búsquedas**: `linkTo=a|b|c` busca en varias columnas a la vez; el texto escrito pasa por `ApiUrl::term()`.
 - **Auth Header**: `Authorization: <API_TOKEN de .env>` (valor local actual: `kbaksdhaisdh912312837sajhd12093ke`)

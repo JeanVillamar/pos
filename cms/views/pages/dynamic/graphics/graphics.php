@@ -1,3 +1,7 @@
+<?php if (!defined("CHART_JS")): define("CHART_JS", true) ?>
+	<!-- https://www.chartjs.org/ Only the pages with a chart of the builder load it -->
+	<script src="/views/assets/plugins/chartjs/chartjs.min.js"></script>
+<?php endif ?>
 <?php 
 
 $xAxis = array();
