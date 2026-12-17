@@ -7,6 +7,7 @@ require_once 'documentrecipient.controller.php';
 require_once 'orderlock.controller.php';
 require_once 'ordertotals.controller.php';
 require_once 'checkoutguard.controller.php';
+require_once 'stockguard.controller.php';
 require_once 'sriworker.controller.php';
 // en /controllers/OrdenesController.php
 require_once __DIR__ . '/../GeneratePDFfromXML/FacturaXMLParser.php';
@@ -57,9 +58,15 @@ class OrdersController
 		try {
 			$this->payOrder();
 		} finally {
+			foreach ($this->stockLocks as $stockLock) {
+				OrderLock::release($stockLock);
+			}
 			OrderLock::release($lock);
 		}
 	}
+
+	// Products being sold: nobody else sells them until their lines are completed
+	private $stockLocks = [];
 
 	// Payment/invoicing body; must only run while holding the OrderLock
 	private function payOrder()
@@ -79,6 +86,13 @@ class OrdersController
 		// Idempotencia: un doble envío o una recarga no debe volver a cobrar ni facturar
 		if (($salesResults[0]->status_order ?? "") === "Completada") {
 			$this->outputError("La orden ya fue cobrada.");
+			return;
+		}
+
+		// Another register may have sold the last units since the products were added
+		$shortage = StockGuard::shortageOfOrder($salesResults, $this->stockLocks);
+		if ($shortage !== null) {
+			$this->outputError(pos_html($shortage) . " Ajuste la orden o registre la compra del producto.");
 			return;
 		}
 

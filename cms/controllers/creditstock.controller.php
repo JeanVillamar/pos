@@ -130,15 +130,17 @@ class CreditStock
 	}
 
 	/*=============================================
-	Stock of a product from purchases, sales and credits; null if any read failed
+	Stock of a product from purchases, sales and credits; null if any read failed.
+	$onlyPaid leaves out the lines of pending orders
 	=============================================*/
-	public static function compute($idProduct): ?int
+	public static function compute($idProduct, bool $onlyPaid = false): ?int
 	{
 		$id = (int)$idProduct;
+		$sales = $onlyPaid ? "sales?linkTo=id_product_sale,status_sale&equalTo=" . $id . ",Completada" : "sales?linkTo=id_product_sale&equalTo=" . $id;
 
 		return self::combine(
 			self::aggregate(ApiClient::summary("purchases?linkTo=id_product_purchase&equalTo=" . $id, array("sum" => "qty_purchase")), "suma"),
-			self::aggregate(ApiClient::summary("sales?linkTo=id_product_sale&equalTo=" . $id, array("sum" => "qty_sale")), "suma"),
+			self::aggregate(ApiClient::summary($sales, array("sum" => "qty_sale")), "suma"),
 			self::creditedQuantity($id)
 		);
 	}

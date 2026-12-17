@@ -391,8 +391,8 @@ $(document).on("click", ".addProductPos", function () {
       success: function (response) {
         fncSweetAlert("close", "", "");
 
-        if (response == "error stock") {
-          fncToastr("error", "El producto no posee stock");
+        if (response.startsWith("stock|")) {
+          fncToastr("error", response.split("|")[1]);
         } else if (response == "logout") {
           fncSweetAlert(
             "error",
@@ -566,6 +566,11 @@ function changeQuantity(key) {
         setTimeout(() => {
           window.location = "/logout";
         }, 1250);
+      } else if (response.startsWith("stock|")) {
+        // "stock|message|stored quantity": nothing was saved, show again what there was
+        fncToastr("error", response.split("|")[1]);
+        $(".showQuantity_" + key).val(response.split("|").pop());
+        changeQuantity(key);
       } else if (response == "error qty" || response == "error totals" || response == "locked" || response == "completed") {
         // The server kept the stored quantity: show it again instead of the optimistic value
         fncSweetAlert("error", "No se pudo actualizar la cantidad, se restaura la orden", "");
