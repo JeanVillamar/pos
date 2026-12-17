@@ -21,6 +21,8 @@ chmod 700 certificados
 # Same user and container as the web server: both share the lock files
 (
 	while sleep 300; do
+		# A restored copy must not send the documents of the original again (pos.sh activar)
+		[ "${POS_COLA:-}" != "pausada" ] || continue
 		setpriv --reuid=www-data --regid=www-data --init-groups \
 			php cms/workers/reprocesar_facturas.php || echo "reprocesar_facturas: codigo $?"
 	done

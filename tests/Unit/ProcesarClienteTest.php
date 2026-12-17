@@ -100,4 +100,17 @@ class ProcesarClienteTest extends TestCase
         $this->assertSame('07', $r['tipoIdentificacion']);
         $this->assertSame('9999999999999', $r['identificacion']);
     }
+
+    /* The form offered the second name, unknown to the map: the buyer became a final consumer */
+    public function testForeignIdentificationKeepsTheBuyer(): void
+    {
+        $method = new ReflectionMethod(xmlController::class, 'procesarCliente');
+
+        foreach (['IDENTIFICACION DEL EXTERIOR', 'IDENTIFICACION EXTERIOR'] as $type) {
+            $client = ['results' => [['dni_client' => 'AB-12345', 'dni_type_client' => $type, 'name_client' => 'Ana', 'surname_client' => 'Paz']]];
+            $result = $method->invoke(new xmlController(), $client);
+
+            $this->assertSame(['Ana Paz', 'AB12345', '08'], [$result['razonSocial'], $result['identificacion'], $result['tipoIdentificacion']]);
+        }
+    }
 }

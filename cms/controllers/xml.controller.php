@@ -375,6 +375,11 @@ class xmlController
                 $rawTipo
             );
 
+            // Name the clients form used before
+            if ($rawTipo === "IDENTIFICACION EXTERIOR") {
+                $rawTipo = "IDENTIFICACION DEL EXTERIOR";
+            }
+
             // Mapeo oficial SRI
             $mapaTipo = [
                 "RUC" => "04",

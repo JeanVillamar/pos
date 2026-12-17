@@ -57,6 +57,8 @@ Después, dentro del sistema:
 5. Categorías, productos, compras, y abrir caja.
 6. Hacer una venta con factura en pruebas y comprobar que llega a AUTORIZADO.
 
+Si el correo sale por un servidor SMTP de la red local, agregar `POS_SMTP_ALLOW_PRIVATE=1` a `~/pos-clientes/tienda1/cliente.env` y ejecutar `deploy/pos.sh activar tienda1` para aplicarlo.
+
 Para emitir facturas reales, con las de prueba ya cerradas, poner `POS_SRI_AMBIENTE=2` en `~/pos-clientes/tienda1/cliente.env` y ejecutar `deploy/pos.sh actualizar tienda1`.
 
 ## Publicarlo
@@ -70,7 +72,7 @@ git pull && git submodule update --init
 deploy/pos.sh actualizar tienda1
 ```
 
-Construye la imagen, detiene al cliente, respalda, aplica las migraciones que falten y vuelve a arrancar. Hay un corte breve: hacerlo fuera del horario de venta, y probar primero con un cliente de prueba.
+Construye la imagen, detiene al cliente, respalda, aplica las migraciones que falten y vuelve a arrancar. Hay un corte breve: hacerlo fuera del horario de venta, y probar primero con un cliente de prueba. El código no puede tener cambios sin commit: si no, no se podría volver a esa versión.
 
 ### Si una actualización falla
 
@@ -83,6 +85,7 @@ Construye la imagen, detiene al cliente, respalda, aplica las migraciones que fa
   4. Eliminar la base `pos_tienda1` y el usuario `pos_tienda1` en MySQL.
   5. Volver al código anterior (`git checkout <versión>`; el archivo `version` del cliente la indica).
   6. `deploy/pos.sh restaurar <respaldo>`
+  7. `deploy/pos.sh activar tienda1`
 
 ## Respaldos
 
@@ -92,11 +95,12 @@ deploy/pos.sh restaurar /ruta/tienda1-20261216-030000.tar.gz
 deploy/pos.sh estado
 ```
 
-Cada respaldo lleva la base, los XML y PDF, las imágenes, las firmas y `cliente.env`. Se conservan 14 por cliente en `~/pos-clientes/<cliente>/respaldos`.
+Cada respaldo lleva la base, los XML y PDF, las imágenes, las firmas y `cliente.env`. Se conservan 14 por cliente en `~/pos-clientes/<cliente>/respaldos`. Mientras se hace, el cliente queda en pausa unos segundos y las peticiones esperan. Justo después `estado` puede mostrar `unhealthy` hasta medio minuto.
 
 - **Están en el mismo disco que el sistema.** Hay que copiarlos también a otro equipo o a la nube: si el disco muere, se pierde todo.
 - **Contienen la firma electrónica y las claves.** Cifrarlos antes de sacarlos del servidor.
-- Restaurar nunca pisa un cliente existente. Ensayarlo de vez en cuando en otra computadora.
+- Restaurar nunca pisa un cliente existente. Conviene ensayarlo de vez en cuando en otra computadora.
+- **Un cliente restaurado arranca sin reintentar facturas**, para que un ensayo no repita envíos al SRI ni correos. Si reemplaza al original, y ese ya no funciona, ejecutar `deploy/pos.sh activar <cliente>`. En un ensayo no hay que activarlo, facturar ni usar «Reenviar al SRI»: la firma y los datos son reales.
 
 ## Límites conocidos
 
