@@ -14,7 +14,6 @@ class ProcesarClienteTest extends TestCase
     private function procesar(array $cliente): array
     {
         $method = new ReflectionMethod('xmlController', 'procesarCliente');
-        $method->setAccessible(true);
         return $method->invoke(new xmlController(), ['results' => [$cliente]]);
     }
 
@@ -96,7 +95,6 @@ class ProcesarClienteTest extends TestCase
     public function testSinClienteEsConsumidorFinal(): void
     {
         $method = new ReflectionMethod('xmlController', 'procesarCliente');
-        $method->setAccessible(true);
         $r = $method->invoke(new xmlController(), null);
 
         $this->assertSame('07', $r['tipoIdentificacion']);

@@ -112,7 +112,7 @@ sequenceDiagram
 
 ## 5) Decisiones y consideraciones técnicas
 
-- **Compatibilidad**: base PHP 8.1/OpenSSL 3; desarrollo actual en macOS con PHP 8.1.34, MySQL Homebrew y PHP built-in server. Laragon/MySQL 5.7 quedan como referencia histórica del entorno original.
+- **Compatibilidad**: base PHP 8.5/OpenSSL 3; desarrollo actual en macOS con PHP 8.5, MySQL Homebrew y PHP built-in server. Laragon/MySQL 5.7 quedan como referencia histórica del entorno original.
 - **Impuestos**: cambio a **IVA 15%** en 2025 (ajuste en generación de XML).  
 - **Fechas**: validación de **nuevo formato** (evitar ceros) para cumplir SRI.  
 - **Seguridad**: control por **sucursal**; sanitización de entradas en endpoints; evitar exponer rutas de firma.  

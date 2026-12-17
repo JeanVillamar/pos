@@ -104,7 +104,6 @@ Cada respaldo lleva la base, los XML y PDF, las imágenes, las firmas y `cliente
 
 ## Límites conocidos
 
-- La imagen usa PHP 8.1, que ya no recibe parches de seguridad. Pasar a una versión vigente antes de tener muchos clientes.
 - El código dentro del contenedor es de solo lectura para el servidor web. Las páginas y módulos *personalizados* no se pueden crear desde el CMS; las dinámicas, sí.
 - Las imágenes antiguas no se borran solas: `docker images pos` las lista.
 - Si el script dice que hay otra operación en curso tras un corte de luz, borrar `~/pos-clientes/.bloqueo`.

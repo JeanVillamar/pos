@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "87b4268b2df20f02670e366655243d09",
+    "content-hash": "cc044f38c11bd828766b003c1709b3ae",
     "packages": [
         {
             "name": "dompdf/dompdf",
@@ -399,7 +399,7 @@
     "platform": {},
     "platform-dev": {},
     "platform-overrides": {
-        "php": "8.1.34"
+        "php": "8.5.0"
     },
     "plugin-api-version": "2.9.0"
 }

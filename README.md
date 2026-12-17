@@ -18,7 +18,7 @@ Repositorio: https://github.com/JeanVillamar/pos
 - **Facturación electrónica (EC)**: generación de **XML**, firma XAdES, autorización SRI, RIDE/PDF y envío por correo.
 - **Certificados digitales**: carga de archivos `.p12` desde el CMS, almacenamiento fuera del docroot y clave cifrada en `informations`.
 - **RIDE/PDF**: logo y datos del emisor tomados desde `informations`; la ruta del logo no se imprime como información adicional.
-- **Compatibilidad de entorno**: desarrollo local en macOS con PHP built-in server, PHP 8.1.34, MySQL Homebrew y OpenSSL 3.1.7.
+- **Compatibilidad de entorno**: desarrollo local en macOS con PHP built-in server, PHP 8.5, MySQL Homebrew y OpenSSL 3.1.7.
 
 > Varias de estas capacidades constan en el log de commits y cambios recientes, p. ej. impresión local, IVA 15%, firma/autorización XML, certificados `.p12`, validaciones de caja y filtrados por sucursal.
 
@@ -50,10 +50,10 @@ pos/
 
 ## 🧰 Requisitos
 
-- **PHP 8.1.34+** (extensiones sugeridas: `curl`, `openssl`, `mbstring`, `json`, `mysqli`)
+- **PHP 8.5+** (extensiones sugeridas: `curl`, `openssl`, `mbstring`, `json`, `mysqli`)
 - **OpenSSL 3.1.7+**
 - **MySQL** compatible con el esquema del proyecto (desarrollo local actual: MySQL Homebrew)
-- **Java/JDK** con `java` y `keytool` disponibles para validar y usar certificados `.p12`
+- El programa **`openssl`** en el `PATH`, para leer certificados `.p12` con cifrado antiguo (los habituales en Ecuador)
 - Servidor local actual: **PHP Built-in Server** para CMS y API
 - Acceso a **impresora local** (para tickets) y configuración SMTP (si se usan notificaciones por correo).
 
@@ -90,7 +90,7 @@ pos/
 
 6. **Verificar extensiones PHP**  
    - Activa `curl` y `openssl` en `php.ini`.  
-   - Verifica que `java` y `keytool` estén disponibles si se usará firma electrónica.
+   - Verifica que `openssl` esté disponible si se usará firma electrónica.
 
 7. **Levantar servicios locales**
    ```bash
@@ -166,7 +166,7 @@ La clave del certificado necesita cifrado reversible porque debe enviarse al fir
 - `cms/config/facturacion.config.php` está ignorado por git y no debe subirse.
 - `certificados/*` y `cms/certificados/*` están ignorados por git.
 - Los nuevos `.p12` deben guardarse en `pos/certificados/`; `cms/certificados/` queda como compatibilidad para archivos antiguos.
-- `firmado_log.txt` oculta la clave del certificado al registrar comandos/salida del firmador.
+- La firma se hace en PHP (`XmlSigner`): la clave del certificado no pasa por la línea de comandos ni por archivos.
 
 ---
 
@@ -198,7 +198,7 @@ La clave del certificado necesita cifrado reversible porque debe enviarse al fir
 
 ## 🧩 Tecnologías
 
-- **PHP 8.1.x**, **MySQL**, **OpenSSL 3.x**, **Java/keytool**
+- **PHP 8.5**, **MySQL**, **OpenSSL 3.x**
 - **PHP Built-in Server** (dev actual), **cURL**, **phpqrcode**
 - Integración con **SRI** (firma XAdES + autorización)
 

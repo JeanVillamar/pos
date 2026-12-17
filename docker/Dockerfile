@@ -12,20 +12,16 @@ RUN for dir in api cms/extensions cms/mail; do \
         --optimize-autoloader --ignore-platform-req='ext-*' || exit 1; \
     done
 
-FROM php:8.1-apache-bookworm
+FROM php:8.5-apache-bookworm
 
-# Java signs the invoices and its keytool checks the .p12. cms/sri.jar needs Java 24
-# or later, newer than the one of Debian
-COPY --from=eclipse-temurin:25-jre /opt/java/openjdk /opt/java
+# openssl (and its legacy module) reads the .p12 of the electronic signature
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-      libfreetype6-dev libjpeg62-turbo-dev libpng-dev libwebp-dev libxml2-dev; \
+      openssl libfreetype6-dev libjpeg62-turbo-dev libpng-dev libwebp-dev libxml2-dev; \
     docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp; \
     docker-php-ext-install -j"$(nproc)" gd pdo_mysql soap; \
     rm -rf /var/lib/apt/lists/*; \
-    ln -s /opt/java/bin/java /opt/java/bin/keytool /usr/local/bin/; \
-    java -version; \
     a2enmod rewrite headers; \
     a2disconf other-vhosts-access-log; \
     mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"

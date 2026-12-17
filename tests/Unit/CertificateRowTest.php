@@ -30,7 +30,6 @@ class CertificateRowTest extends TestCase
     public function testFindsTheCertificateUnderAnotherColumnName(): void
     {
         $find = new ReflectionMethod(xmlController::class, 'detectarValorCertificado');
-        $find->setAccessible(true);
 
         $this->assertSame('b.p12', $find->invoke(new xmlController(), (object)['logo_information' => 'a.png', 'certificationp12_information' => 'b.p12']));
     }

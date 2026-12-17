@@ -12,7 +12,6 @@ class TaxCalculationTest extends TestCase
     private function callPrivate($object, $method, array $args)
     {
         $reflection = new ReflectionMethod($object, $method);
-        $reflection->setAccessible(true);
         return $reflection->invokeArgs($object, $args);
     }
 

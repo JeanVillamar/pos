@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><factura id="comprobante" version="1.1.0">
+  <infoTributaria>
+    <razonSocial>Tienda D'Prueba Ñandú &amp; Cía "Única" &lt;EC&gt;</razonSocial>
+    <claveAcceso>1612202601179000000000110010010000000014135741819</claveAcceso>
+  </infoTributaria>
+  <vacio/>
+  <infoAdicional>
+    <campoAdicional nombre="Nota &quot;A&quot; &amp; más">Línea uno
+	con tabulador  </campoAdicional>
+  </infoAdicional>
+<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:etsi="http://uri.etsi.org/01903/v1.3.2#" Id="Signature789384">
+<ds:SignedInfo Id="Signature-SignedInfo796311">
+<ds:CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315"/>
+<ds:SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/>
+<ds:Reference Id="SignedPropertiesID309480" Type="http://uri.etsi.org/01903#SignedProperties" URI="#Signature789384-SignedProperties673200">
+<ds:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/>
+<ds:DigestValue>+8euNjnASixm0Q5Vr7fH1Ujz8VY=</ds:DigestValue>
+</ds:Reference>
+<ds:Reference URI="#Certificate1357006">
+<ds:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/>
+<ds:DigestValue>/5ulaH537zdd/lSQtgFIBMqPuyw=</ds:DigestValue>
+</ds:Reference>
+<ds:Reference Id="Reference-ID-997535" URI="#comprobante">
+<ds:Transforms>
+<ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/>
+</ds:Transforms>
+<ds:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/>
+<ds:DigestValue>ZMRdG9TVuhoRpuU3WL21FrjR9Jo=</ds:DigestValue>
+</ds:Reference>
+</ds:SignedInfo>
+<ds:SignatureValue Id="SignatureValue453263">
+WL7TFvP3oeK85tBHERtSfSlk5kI63gUF5tMgmauxOlMZyAtNS7EcLweLGZ4TzRhNOE1gVl1KXARs
+Mfj/rUSveUFFM6Jf++LBAPrTxk+CiTzDxs5g0Ur/ih7VIQAjR7JgBZfC4KwrMmXhpMiXqyhaBnZO
+XcJ1x1mUm35RtmaSVYkFdi4q/uucW4OcNwPAXo5j9xqNuH16E1++jicvStp/e4pnqVHA0bkYOeUh
+Ohk06GCMOCHcuaf0xRuxDoixeQC4o9CHwzZsWryoQQigiwJB+sfPwZ03KqjweeXalfXxv+W76tR2
+WIjyMpdX3ILXbnGdbBGIoku5ICPe5gxx6EpUbA==
+</ds:SignatureValue>
+<ds:KeyInfo Id="Certificate1357006">
+<ds:X509Data>
+<ds:X509Certificate>
+MIIEZTCCA02gAwIBAgIUDBpbPX+QEjRWeKvN7wEjRWeJq80wDQYJKoZIhvcNAQELBQAwgcoxCzAJ
+BgNVBAYTAkVDMRIwEAYDVQQIDAlQaWNoaW5jaGExFTATBgNVBAcMDFF1aXRvLCBOb3J0ZTEgMB4G
+A1UECgwXUFJVRUJBICJTLkEuIiArIMORYW5kw7oxHjAcBgNVBAsMFVRTUCAjMTsgPHg+IEE9QiBc
+IGZpbjEcMBoGA1UEYQwTVkFURUMtMTc5MDAwMDAwMDAwMTEYMBYGA1UEAwwPRklSTUEgREUgUFJV
+RUJBMRYwFAYDVQQFEw0xNzkwMDAwMDAwMDAxMCAXDTI2MTIxNzAzMDI1M1oYDzIwNzYxMjA0MDMw
+MjUzWjCByjELMAkGA1UEBhMCRUMxEjAQBgNVBAgMCVBpY2hpbmNoYTEVMBMGA1UEBwwMUXVpdG8s
+IE5vcnRlMSAwHgYDVQQKDBdQUlVFQkEgIlMuQS4iICsgw5FhbmTDujEeMBwGA1UECwwVVFNQICMx
+OyA8eD4gQT1CIFwgZmluMRwwGgYDVQRhDBNWQVRFQy0xNzkwMDAwMDAwMDAxMRgwFgYDVQQDDA9G
+SVJNQSBERSBQUlVFQkExFjAUBgNVBAUTDTE3OTAwMDAwMDAwMDEwggEiMA0GCSqGSIb3DQEBAQUA
+A4IBDwAwggEKAoIBAQCnF/SX6jeh8IJfKZGIMIF3DcS//vrBrMWqmX86RlsssHGxJKIkFn7AOS4v
+rDMJOv3YM8/nrmoCoz/U6jk09tS1Mfz6mIL4gECuvrkawuqPX4LEgZZhTYX/B4yvuke3zvSiIDkm
+H7gz2ylt8wqTyKg6UzMNe+SiZ7ikJ+mIxF9HZ717V8BuWwxo1OtqdOOTKxQIGlzfgpCzcofX1x4F
+C+9E5LjD0upQ/i6m0MjzUS5F6zOgkZQeIGtf98CVDlmL3BnMPBbuXZw2+3136pA2WSLrt+s4Xw5O
+ZwRVdP7Ht9NIQo3/C7/NLsMy13E6XSPaVpEnogMk5cUd64LEWIx6s479AgMBAAGjPzA9MAwGA1Ud
+EwEB/wQCMAAwDgYDVR0PAQH/BAQDAgbAMB0GA1UdDgQWBBQESpJSQv/WnM73/iEoPs87dM5XBjAN
+BgkqhkiG9w0BAQsFAAOCAQEASCDGCcEjC7LyqgTNGA2l9uNQCoMJt3LHW+QcuG16VDSHV0+eb0ml
+1daeB7ZRigM4PlQS55Q9oKpRNYvqi9Y1ze7XYCEe7/C8FbNORzIxU94uZgeUOInGdkbOk6VbA5n9
+WK6acd/zBmDw/ynCqjxHYnmj8grV3bxrdBmET/OfTUWmEnt2APq2uthoLWQzj2RgpTQSwNC35mdJ
+8H1z3tzmABuK48+oxI1G30BmIXz+4661Yv+PVGhvU3ucJRJXqiWSgpVF8dZWVVCn+usDlGhjU6eE
+//6NzZetxOyeuKLnMBWFQgcI8iGjqSkdlKZsuwLiT5jJC80eLihJ4zfxcw/Lwg==
+</ds:X509Certificate>
+</ds:X509Data>
+<ds:KeyValue>
+<ds:RSAKeyValue>
+<ds:Modulus>
+pxf0l+o3ofCCXymRiDCBdw3Ev/76wazFqpl/OkZbLLBxsSSiJBZ+wDkuL6wzCTr92DPP565qAqM/
+1Oo5NPbUtTH8+piC+IBArr65GsLqj1+CxIGWYU2F/weMr7pHt870oiA5Jh+4M9spbfMKk8ioOlMz
+DXvkome4pCfpiMRfR2e9e1fAblsMaNTranTjkysUCBpc34KQs3KH19ceBQvvROS4w9LqUP4uptDI
+81EuReszoJGUHiBrX/fAlQ5Zi9wZzDwW7l2cNvt9d+qQNlki67frOF8OTmcEVXT+x7fTSEKN/wu/
+zS7DMtdxOl0j2laRJ6IDJOXFHeuCxFiMerOO/Q==
+</ds:Modulus>
+<ds:Exponent>AQAB</ds:Exponent>
+</ds:RSAKeyValue>
+</ds:KeyValue>
+</ds:KeyInfo>
+<ds:Object Id="Signature789384-Object837544"><etsi:QualifyingProperties Target="#Signature789384"><etsi:SignedProperties Id="Signature789384-SignedProperties673200"><etsi:SignedSignatureProperties><etsi:SigningTime>2026-12-17T03:02:53+00:00</etsi:SigningTime><etsi:SigningCertificate><etsi:Cert><etsi:CertDigest><ds:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/><ds:DigestValue>BURrDmT711LGK8sv8uk2ArF4HoM=</ds:DigestValue></etsi:CertDigest><etsi:IssuerSerial><ds:X509IssuerName>2.5.4.5=#130d31373930303030303030303031,CN=FIRMA DE PRUEBA,2.5.4.97=#0c1356415445432d31373930303030303030303031,OU=TSP \#1\; \&lt;x\&gt; A\=B \\ fin,O=PRUEBA \"S.A.\" \+ Ñandú,L=Quito\, Norte,ST=Pichincha,C=EC</ds:X509IssuerName><ds:X509SerialNumber>69095656769852058294481010024938104259586141133</ds:X509SerialNumber></etsi:IssuerSerial></etsi:Cert></etsi:SigningCertificate></etsi:SignedSignatureProperties><etsi:SignedDataObjectProperties><etsi:DataObjectFormat ObjectReference="#Reference-ID-997535"><etsi:Description>contenido comprobante</etsi:Description><etsi:MimeType>text/xml</etsi:MimeType></etsi:DataObjectFormat></etsi:SignedDataObjectProperties></etsi:SignedProperties></etsi:QualifyingProperties></ds:Object></ds:Signature></factura>

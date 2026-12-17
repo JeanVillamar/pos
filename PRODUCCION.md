@@ -50,7 +50,7 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
 12. **URLs fijas:** `127.0.0.1:8001` y `http://localhost/pos/printer/` en `curl.controller.php`; pasarlas a `.env`. Además `ticketPrint()` (sin llamadas, código muerto) apunta a un túnel ngrok de desarrollo: eliminarla.
 13. ✅ **Resuelto (2026-12-15).** **Parámetros sin `urlencode`/`(int)` al armar URLs de la API** (`idOrderPay`, `folder`, `idFolder`, `sortBy`, búsqueda, rangos de fecha, sucursal, tablas/columnas que llegan en el JSON del módulo). `cms/controllers/apiurl.helper.php` (`ApiUrl::int/value/csv/intCsv/name/sort`) se usa en `files.ajax.php`, `pos.ajax.php`, `dynamic-tables.ajax.php`, `stock.ajax.php`, `pages.ajax.php`, `modules.ajax.php`, `dynamic-forms.ajax.php`, los controladores de admins/páginas/módulos/dinámico/órdenes y las vistas dinámicas; un valor como `1&token=x` ya no agrega parámetros. Las listas separadas por comas (sucursales, filtros múltiples) se codifican elemento a elemento y siguen funcionando; un valor con coma literal nunca pudo expresarse (la API separa por `,` tras decodificar). `sortBy` se valida como `columna-ASC|DESC`. Los ids que ya estaban validados como enteros (facturas, notas de crédito, claves de acceso de 49 dígitos) no se tocaron. Además `email_admin` y `name_file` se codifican en el cuerpo del PUT (antes `email_admin=a@b&rol_admin=superadmin` escalaba el rol). **Pendiente:** el resto de los cuerpos PUT/POST armados a mano en `pages.controller.php`, `modules.controller.php` y la rama superadmin de «Actualizar perfil» siguen sin codificar; no se tocaron porque codificarlos cambia el formato guardado (ver punto 21).
 14. ✅ **Resuelto (2026-12-16).** **CSRF solo en login y cobro.** `template.php` llama a `CsrfController::guardPageRequest()` antes de cualquier controlador: un POST sin el token de la sesión responde 403 y pierde sus datos. Los AJAX lo exigen en `AjaxGuard::enforce()` (cabecera `X-CSRF-Token`). Todo `<form method="POST">` nuevo debe incluir `CsrfController::field()`; `tests/Unit/CsrfFormsTest.php` falla si falta.
-15. **Clave del `.p12` visible en `ps`** al invocar `java`/`keytool` (se escapa bien, pero aparece en la línea de comandos). Aceptable a corto plazo; idealmente por variable de entorno.
+15. ✅ **Resuelto (2026-12-16).** **Clave del `.p12` visible en `ps`:** la firma se hace en PHP, sin `java` ni `keytool`; si hace falta el programa `openssl`, recibe la clave por un canal interno.
 
 ## MEDIUM
 
@@ -62,7 +62,7 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
     Programarlo (cada 5 min; el SRI exige transmisión inmediata, no lo dejes más espaciado):
 
     ```cron
-    */5 * * * * /opt/homebrew/opt/php@8.1/bin/php /ruta/pos/cms/workers/reprocesar_facturas.php >> /ruta/pos/cms/xml/logs/reprocesar.log 2>&1
+    */5 * * * * /opt/homebrew/opt/php@8.5/bin/php /ruta/pos/cms/workers/reprocesar_facturas.php >> /ruta/pos/cms/xml/logs/reprocesar.log 2>&1
     ```
 
     En macOS puede usarse un LaunchAgent (`~/Library/LaunchAgents/com.pos.reprocesar-facturas.plist`) con `ProgramArguments` = php + script, `StartInterval` = 300 y `StandardOutPath`/`StandardErrorPath` = `cms/xml/logs/reprocesar.log`. Prueba manual: `php cms/workers/reprocesar_facturas.php --dry-run`, o `--id=<id_invoice>` para forzar una factura.
@@ -139,7 +139,7 @@ PWA, cola en IndexedDB, sincronización entre equipos y secuenciales por caja si
 22. `php -S` → PHP-FPM + Nginx/Apache con HTTPS. Con `php -S` usar siempre `router.php` (bloquea xml, logs, certificados, config, libs). Apache usa las reglas de `cms/.htaccess` y `api/.htaccess`; en Nginx hay que reescribirlas (`HttpGuard::DENIED_DIRS`).
 23. CORS `*` en la API.
 24. Cambiar `ambiente` a `"2"` (producción) en `facturacion.config.php` solo con todas las facturas de prueba cerradas; el ambiente forma parte de la clave de acceso.
-25. Requisitos del servidor: Java + keytool, extensiones `curl openssl mbstring soap pdo_mysql gd`, carpetas `cms/xml/{PDF,autorizados,facturas_no_firmadas,firmados,logs}` escribibles solo por el usuario web.
+25. Requisitos del servidor: programa `openssl`, extensiones `curl openssl mbstring soap pdo_mysql gd`, carpetas `cms/xml/{PDF,autorizados,facturas_no_firmadas,firmados,logs}` escribibles solo por el usuario web.
 26. Limpiar antes de salir: credenciales de demo de `AGENTS.md`, admins de demo, facturas/órdenes de prueba, el dump `u590035688_pos2 (1).sql` del historial si contiene datos reales.
 27. `cms/views/pages/reports/report_facturas.php` es código muerto.
 27b. **P.Unit del PDF de la orden aproximado:** se reconstruye dividiendo el subtotal con descuento (ya redondeado). Con precios con centavos y descuento puede variar un centavo (p. ej. $0.99 al 50% imprime $1.00) y con 100% de descuento sale $0.00. El XML del SRI no se afecta. Arreglo: guardar el precio unitario en `sales` (columna nueva + migración).
@@ -170,7 +170,7 @@ PWA, cola en IndexedDB, sincronización entre equipos y secuenciales por caja si
 1. Iniciar sesión como **superadmin o admin**: la subida exige sesión con ese rol.
 2. **Información → editar** el emisor → campo *Certificado*: subir el `.p12`. Se guarda en `certificados/` (fuera del docroot) con nombre único y permisos 0600.
 3. Escribir la clave en *Clave Certificado*. Se cifra con AES-256-CBC + HMAC usando `app_key` y nunca se vuelve a mostrar en el formulario. Dejar el campo vacío al editar conserva la clave actual.
-4. Al facturar, `keytool` valida certificado y clave antes de firmar; una clave incorrecta da un error claro sin enviar nada al SRI.
+4. Al facturar se validan el certificado, su vigencia y la clave antes de firmar; una clave incorrecta o una firma vencida da un error claro sin enviar nada al SRI.
 5. `app_key` (en `cms/config/facturacion.config.php` o `POS_APP_KEY`) debe ser propio y de ≥ 32 caracteres (`openssl rand -hex 32`). **Respaldarlo**: si se pierde o cambia, las claves cifradas ya no se pueden descifrar y hay que volver a ingresarlas.
 6. En producción, denegar en el servidor web cualquier acceso a `certificados/` y `cms/certificados/`.
 
