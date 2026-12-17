@@ -104,6 +104,18 @@ class OrdersController
 			return;
 		}
 
+		// Before charging, so the cashier can still choose the buyer
+		if (($_POST["clientInvoice"] ?? "") === "yes") {
+			$client = ApiClient::get("clients?linkTo=id_client&equalTo=" . ApiUrl::int($salesResults[0]->id_client_order ?? 0));
+			$buyer = (new xmlController())->procesarCliente((int)$client->status === 200 ? $client : null);
+			$missing = CheckoutGuard::buyerRequired($buyer["tipoIdentificacion"], (float)$totals["total"]);
+
+			if ($missing !== null) {
+				$this->outputError($missing);
+				return;
+			}
+		}
+
 		$salesResponse = ApiClient::get(
 			"relations?rel=sales,orders&type=sale,order&linkTo=id_order_sale&equalTo=" . ApiUrl::int($_POST["idOrderPay"]) . "&select=*"
 		);
