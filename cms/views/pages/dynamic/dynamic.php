@@ -176,8 +176,6 @@ if($order->status == 200){
 }
 
 ?>
-
-?>
 <!-- Cargar dinamicamente los modulos -->
 <div class="container-fluid py-3 p-lg-4">
           
