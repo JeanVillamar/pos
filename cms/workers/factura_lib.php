@@ -18,6 +18,7 @@ require_once $rutaCmsLib . "/controllers/sri.controller.php";
 require_once $rutaCmsLib . "/controllers/invoiceretry.controller.php";
 require_once $rutaCmsLib . "/controllers/sridocument.controller.php";
 require_once $rutaCmsLib . "/controllers/documentrecipient.controller.php";
+require_once $rutaCmsLib . "/controllers/mailsettings.controller.php";
 require_once $rutaCmsLib . "/GeneratePDFfromXML/facturapdf.php";
 
 // Exit codes shared by both CLIs
@@ -153,11 +154,59 @@ function facturaCorreos($fila, $rutaFirmado = null)
 }
 
 /*=============================================
+Office that issued a document ($fila uses the invoices column names), 0 if its
+order no longer exists. A failed lookup throws: guessing would email it from the
+wrong account.
+=============================================*/
+function facturaSucursal($fila)
+{
+	// Stored with the document; older rows only know their order
+	if (!empty($fila["id_office_invoice"])) {
+		return (int)$fila["id_office_invoice"];
+	}
+
+	$orden = CurlController::request("orders?linkTo=id_order&equalTo=" . (int)($fila["id_order_invoce"] ?? 0) . "&select=id_office_order", "GET", array());
+
+	if ($orden && $orden->status == 200 && !empty($orden->results)) {
+		return (int)$orden->results[0]->id_office_order;
+	}
+
+	if ($orden && $orden->status == 404) {
+		return 0;
+	}
+
+	throw new MailLookupException("No se pudo consultar la sucursal del comprobante.");
+}
+
+/*=============================================
+Name of the office for the emails, "" when the business has only one. It only
+labels the message: a failed lookup must not stop it.
+=============================================*/
+function facturaNombreSucursal($idOffice)
+{
+	$sucursales = CurlController::request("offices?select=id_office,title_office", "GET", array());
+
+	if (!$sucursales || $sucursales->status != 200 || count($sucursales->results) < 2) {
+		return "";
+	}
+
+	foreach ($sucursales->results as $sucursal) {
+		if ((int)$sucursal->id_office === (int)$idOffice) {
+			return urldecode((string)$sucursal->title_office);
+		}
+	}
+
+	return "";
+}
+
+/*=============================================
 Steps 3-5 for an AUTORIZADO answer: save the authorized XML, generate the
 RIDE PDF, update the row and email the client (email failure is not fatal).
 Returns false when the AUTORIZADO update could not be stored (nothing emailed).
+The email account is read after that update: an authorized document never waits
+for its email. $registro is the row.
 =============================================*/
-function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor)
+function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor, $registro)
 {
 	$rutaCms = facturaRutaCms();
 
@@ -182,6 +231,9 @@ function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $ema
 	$rutaPDF = $rutaCms . "/xml/PDF/" . $parser->claveAcceso . ".pdf";
 	facturaLog($claveAcceso, "PDF generado en: " . $rutaPDF);
 
+	$conCorreo = $emailCliente && filter_var($emailCliente, FILTER_VALIDATE_EMAIL);
+	$smtp = null;
+
 	$datos = array(
 		"status_invoice"     => "AUTORIZADO",
 		"pdf_invoice"        => "xml/PDF/" . $parser->claveAcceso . ".pdf",
@@ -200,17 +252,29 @@ function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $ema
 		return false;
 	}
 
-	if ($emailCliente && filter_var($emailCliente, FILTER_VALIDATE_EMAIL)) {
+	if ($conCorreo) {
 		try {
+			$idOffice = MailSettings::lookup(fn () => facturaSucursal($registro));
+			$smtp = MailSettings::lookup(fn () => MailSettings::forOffice($idOffice));
+			$sucursal = facturaNombreSucursal($idOffice);
+
 			if ($esNotaCredito) {
 				require_once $rutaCms . "/mail/notacredito.mail.php";
-				enviarcorreoNotaCredito($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "");
+				enviarcorreoNotaCredito($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "", $smtp, $idOffice, $sucursal);
 			} else {
-				enviarcorreo($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "");
+				enviarcorreo($rutaPDF, $rutaAutorizado, $emailCliente, $emailEmisor ?: "", $smtp, $idOffice, $sucursal);
 			}
 			facturaLog($claveAcceso, "Correo enviado a: " . $emailCliente);
+
+			if ($smtp !== null) {
+				MailSettings::recordResult($smtp["account"], $smtp["revision"], "");
+			}
 		} catch (Throwable $e) {
 			facturaLog($claveAcceso, "ADVERTENCIA: falló el envío de correo: " . $e->getMessage());
+
+			if ($smtp !== null) {
+				MailSettings::recordResult($smtp["account"], $smtp["revision"], MailSettings::explain($e->getMessage(), $smtp["host"] === MailSettings::GMAIL["host"] ? "gmail" : "other"));
+			}
 		}
 	} else {
 		facturaLog($claveAcceso, "Cliente sin correo válido, no se envía email.");
@@ -364,7 +428,7 @@ function facturaProcesar($rutaFirmado, $claveAcceso, $emailCliente, $emailEmisor
 		3-5. Complete
 		=============================================*/
 		$autorizadoPorSri = true;
-		if (!facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor)) {
+		if (!facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $emailEmisor, $registro)) {
 			facturaLog($claveAcceso, "ERROR: el SRI autorizó pero no se pudo guardar el estado AUTORIZADO; se reintentará.");
 			return FACTURA_ERROR;
 		}

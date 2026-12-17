@@ -9,10 +9,10 @@ require_once __DIR__ . '/mail.php';
 require_once __DIR__ . '/../controllers/creditnotepdf.controller.php';
 require_once __DIR__ . '/../controllers/escape.helper.php';
 
-function enviarcorreoNotaCredito(string $rutaPDF, string $rutaXML, string $mailClient, string $mailTransmitter): void
+function enviarcorreoNotaCredito(string $rutaPDF, string $rutaXML, string $mailClient, string $mailTransmitter, ?array $smtpPropio = null, int $idSucursal = 0, string $sucursal = ''): void
 {
     $config = require __DIR__ . '/../config/facturacion.config.php';
-    $smtpConfig = $config['smtp'] ?? null;
+    $smtpConfig = $smtpPropio ?? $config['smtp'] ?? null;
 
     if (!$smtpConfig) {
         throw new Exception("No existe configuración SMTP en cms/config/facturacion.config.php.");
@@ -20,11 +20,12 @@ function enviarcorreoNotaCredito(string $rutaPDF, string $rutaXML, string $mailC
 
     $parser = new CreditNoteXmlParser($rutaXML);
     $nc = $parser->datos;
-    $emisor = obtenerInformationCorreo($nc['ruc'] ?? '');
+    $emisor = obtenerInformationCorreo($nc['ruc'] ?? '', $idSucursal);
     $marca = primerValorCorreo($emisor, ['name_comercial_information', 'name_information']) ?: ($nc['razonSocial'] ?: 'Emisor');
     $emailEmisor = primerValorCorreo($emisor, ['email_information']) ?: $mailTransmitter;
 
-    $asunto = "Nota de crédito electrónica " . $nc['numero'] . " - " . $marca;
+    $remitente = MailSettings::senderName($marca, $sucursal);
+    $asunto = "Nota de crédito electrónica " . $nc['numero'] . " - " . $remitente;
     $html = '<div style="font-family:Arial,Helvetica,sans-serif;color:#1f2933;max-width:560px;margin:0 auto">'
         . '<h2 style="margin-bottom:4px">' . pos_html($marca) . '</h2>'
         . '<p>Estimado/a ' . pos_html($nc['razonSocialComprador'] ?: 'cliente') . ',</p>'
@@ -36,10 +37,10 @@ function enviarcorreoNotaCredito(string $rutaPDF, string $rutaXML, string $mailC
         . ". Valor: $ " . number_format($nc['valorModificacion'], 2, '.', ',');
 
     $mailer = new FacturaMailer($smtpConfig);
-    $mailer->setSenderName($marca);
+    $mailer->setSenderName($remitente);
 
     if (filter_var($emailEmisor, FILTER_VALIDATE_EMAIL)) {
-        $mailer->addReplyTo($emailEmisor, $marca);
+        $mailer->addReplyTo($emailEmisor, $remitente);
     }
 
     if (
@@ -50,6 +51,6 @@ function enviarcorreoNotaCredito(string $rutaPDF, string $rutaXML, string $mailC
     ) {
         echo "Nota de crédito enviada a {$mailClient}\n";
     } else {
-        fwrite(STDERR, "Error al enviar la nota de crédito a {$mailClient}\n");
+        throw new RuntimeException($mailer->error());
     }
 }

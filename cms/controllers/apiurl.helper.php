@@ -45,7 +45,7 @@ class ApiUrl{
 
 	static public function name($value){
 
-		return (is_string($value) && preg_match('/^\w+$/', $value)) ? $value : "";
+		return (is_string($value) && preg_match('/^\w+$/D', $value)) ? $value : "";
 
 	}
 

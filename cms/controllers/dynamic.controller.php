@@ -1,5 +1,6 @@
 <?php
 
+require_once __DIR__ . '/ajaxguard.controller.php';
 require_once __DIR__ . '/secret.controller.php';
 require_once __DIR__ . '/password.helper.php';
 require_once __DIR__ . '/secretcolumns.helper.php';
@@ -14,6 +15,12 @@ class DynamicController{
 
 		if(isset($_POST["module"])){
 
+			// The module comes from the browser
+			if(AjaxGuard::isDedicated(json_decode($_POST["module"])->title_module ?? null)){
+
+				return;
+			}
+
 			echo '<script>
 
 				fncMatPreloader("on");
@@ -22,6 +29,20 @@ class DynamicController{
 			</script>';
 
 			$module = json_decode($_POST["module"]);
+
+			// Copying or adding a document here would let the browser choose its office
+			if(!isset($_POST["idItem"]) && AjaxGuard::isIssued($module->title_module ?? null)){
+
+				echo '<script>
+
+					fncMatPreloader("off");
+					fncFormatInputs();
+					fncSweetAlert("error","Los comprobantes solo se crean al facturar una orden o emitir una nota de crédito","");
+
+				</script>';
+
+				return;
+			}
 
 			// Secret columns (session token, recovery code...) are never read or written here
 			$module->columns = SecretColumns::formColumns($module->columns);

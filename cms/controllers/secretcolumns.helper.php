@@ -13,7 +13,8 @@ class SecretColumns{
 
 		"password_admin", "token_admin", "token_exp_admin", "scode_admin", "chatgpt_admin",
 		"password_certification_information",
-		"keys_folder"
+		"keys_folder",
+		"password_mail_setting"
 
 	);
 

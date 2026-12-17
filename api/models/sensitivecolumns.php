@@ -16,7 +16,8 @@ class SensitiveColumns{
 
 		"admins" => array("password_admin", "token_admin", "token_exp_admin", "scode_admin", "chatgpt_admin"),
 		"informations" => array("password_certification_information"),
-		"folders" => array("keys_folder")
+		"folders" => array("keys_folder"),
+		"mail_settings" => array("password_mail_setting")
 
 	);
 

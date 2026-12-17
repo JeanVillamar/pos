@@ -561,4 +561,54 @@ class GetModel{
 
 	}
 
+	// SMTP account that an office uses (office=N) or one account (account=N). The
+	// background workers that send the emails have no session, so this route takes no
+	// token: it only hands out the ciphertext, useless without the CMS app_key, and
+	// refuses a row whose password is not encrypted.
+	static public function mailAccount($query){
+
+		$number = fn ($value, $pattern) => is_string($value) && preg_match($pattern, $value);
+		$account = $number($query["account"] ?? null, '/^[1-9][0-9]{0,9}$/D');
+
+		if(!$account && !$number($query["office"] ?? null, '/^[0-9]{1,10}$/D')){ return null; }
+
+		return self::trusted(function() use ($query, $account){
+
+			$rows = $account
+				? self::getDataFilter("mail_settings", "*", "id_mail_setting", $query["account"], null, null, null, null)
+				: self::getData("mail_settings", "*", "id_mail_setting", "ASC", null, null);
+
+			if($rows === false){ return false; }
+
+			$row = $account ? ($rows[0] ?? null) : self::mailAccountOf($rows ?: array(), (int)$query["office"]);
+
+			if($row === null){ return null; }
+
+			return strpos((string)$row->password_mail_setting, "enc:v1:") === 0 ? array($row) : false;
+
+		});
+
+	}
+
+	// The extra account that lists the office, otherwise the main one
+	static public function mailAccountOf($rows, $office){
+
+		$main = null;
+
+		foreach($rows as $row){
+
+			if(!empty($row->main_mail_setting)){
+
+				$main = $row;
+
+			}else if(in_array((string)$office, explode(",", (string)$row->offices_mail_setting), true)){
+
+				return $row;
+			}
+		}
+
+		return $main;
+
+	}
+
 }

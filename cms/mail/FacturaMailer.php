@@ -21,11 +21,26 @@ class FacturaMailer
     {
         $this->mailer->isSMTP();
         $this->mailer->Host       = $cfg['host'];
+
+        // Connect to an address that was already checked; the certificate must
+        // still belong to the host name (see MailSettings::pin)
+        if (!empty($cfg['connect'])) {
+            $this->mailer->Host = $cfg['connect'];
+            $this->mailer->SMTPOptions = ['ssl' => ['peer_name' => $cfg['host']]];
+        }
+
         $this->mailer->SMTPAuth   = true;
         $this->mailer->Username   = $cfg['user'];
         $this->mailer->Password   = $cfg['pass'];
         $this->mailer->SMTPSecure = $cfg['secure'] ?? PHPMailer::ENCRYPTION_STARTTLS;
         $this->mailer->Port       = $cfg['port']   ?? 587;
+
+        // PHPMailer waits up to 5 minutes by default
+        if (!empty($cfg['timeout'])) {
+            $this->mailer->Timeout = (int)$cfg['timeout'];
+            $this->mailer->getSMTPInstance()->Timelimit = (int)$cfg['timeout'];
+        }
+
         $this->mailer->setFrom($cfg['from'], $cfg['fromName'] ?? '');
     }
 
@@ -99,8 +114,13 @@ class FacturaMailer
         try {
             return $this->mailer->send();
         } catch (Exception $e) {
-            // acá podrías loguear $e->getMessage()
             return false;
         }
+    }
+
+    /* Reason of the last failed send(), in the words of the server (for logs) */
+    public function error(): string
+    {
+        return $this->mailer->ErrorInfo;
     }
 }

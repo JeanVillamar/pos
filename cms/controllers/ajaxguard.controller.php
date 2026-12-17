@@ -20,7 +20,15 @@ class AjaxGuard{
 	const BUILDER = "builder";
 
 	// Tables that hold builder metadata or credentials: editors never reach them
-	const EDITOR_DENIED_TABLES = array("admins", "informations", "modules", "pages", "folders", "columns");
+	const EDITOR_DENIED_TABLES = array("admins", "informations", "modules", "pages", "folders", "columns", "mail_settings");
+
+	// Tables with their own endpoint, which checks the office: closed to the
+	// generic ones for every role
+	const DEDICATED_TABLES = array("mail_settings");
+
+	// Documents sent to the SRI: their rows are only created by issuing them, with
+	// the office of the order (it picks the email account)
+	const ISSUED_TABLES = array("invoices", "credit_notes");
 
 	const ROLES = array("superadmin", "admin", "editor");
 
@@ -108,6 +116,11 @@ class AjaxGuard{
 			return 403;
 		}
 
+		if(self::isDedicated($table)){
+
+			return 403;
+		}
+
 		if(in_array($admin->rol_admin, array("superadmin", "admin"), true)){
 
 			return 200;
@@ -127,6 +140,57 @@ class AjaxGuard{
 		}
 
 		return 403;
+	}
+
+	/*=============================================
+	Office of an admin. id_office_admin is the office the admin works in, which
+	a general admin changes from the page header; assigned_office_admin is the
+	one of the account, kept at login (0 = general, every office).
+	=============================================*/
+
+	public static function rememberOffice($admin){
+
+		$admin->assigned_office_admin = $admin->id_office_admin ?? null;
+
+		return $admin;
+	}
+
+	public static function isGeneral($admin){
+
+		if(!is_object($admin)){
+
+			return false;
+		}
+
+		if(property_exists($admin, "assigned_office_admin")){
+
+			return $admin->assigned_office_admin !== null && (int)$admin->assigned_office_admin === 0;
+		}
+
+		// Session opened before that field existed: only an admin with an assigned
+		// office got its columns at login
+		return isset($admin->id_office_admin) && !property_exists($admin, "phone_office");
+	}
+
+	/* Apply the office chosen in the header ("5_Name"), only for general admins */
+	public static function chooseOffice($admin, $choice){
+
+		if(self::isGeneral($admin) && is_string($choice) && preg_match('/^([0-9]{1,10})_(.*)$/Ds', $choice, $parts)){
+
+			$admin->id_office_admin = $parts[1];
+			$admin->title_office = $parts[2];
+		}
+	}
+
+	/* MySQL may ignore the case of table names */
+	public static function isDedicated($table){
+
+		return is_string($table) && in_array(strtolower($table), self::DEDICATED_TABLES, true);
+	}
+
+	public static function isIssued($table){
+
+		return is_string($table) && in_array(strtolower($table), self::ISSUED_TABLES, true);
 	}
 
 	/*=============================================

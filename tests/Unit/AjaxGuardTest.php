@@ -143,4 +143,25 @@ class AjaxGuardTest extends TestCase
         $this->assertSame(403, AjaxGuard::csrfDecision('POST', '', ''));
         $this->assertSame(403, AjaxGuard::csrfDecision('DELETE', 'abc', 'x'));
     }
+
+    /* Its own endpoint checks the office; the generic ones cannot */
+    public function testMailSettingsAreClosedToTheGenericEndpoints(): void
+    {
+        foreach (['superadmin', 'admin', 'editor'] as $role) {
+            $admin = (object) ['rol_admin' => $role, 'token_admin' => 't', 'permissions_admin' => '{"correo":"on"}'];
+
+            foreach (['mail_settings', 'MAIL_SETTINGS'] as $table) {
+                $this->assertSame(403, AjaxGuard::canAccessTable($admin, $table, ['correo']), "$role $table");
+            }
+        }
+    }
+
+    /* Invoices and credit notes are only created by issuing them: their office picks the email account */
+    public function testIssuedDocumentsAreNotCreatedFromTheGenericForm(): void
+    {
+        $this->assertTrue(AjaxGuard::isIssued('invoices'));
+        $this->assertTrue(AjaxGuard::isIssued('Credit_Notes'));
+        $this->assertFalse(AjaxGuard::isIssued('products'));
+        $this->assertFalse(AjaxGuard::isIssued(null));
+    }
 }

@@ -3,6 +3,7 @@
 require_once __DIR__ . '/csrf.controller.php';
 require_once __DIR__ . '/password.helper.php';
 require_once __DIR__ . '/session.controller.php';
+require_once __DIR__ . '/ajaxguard.controller.php';
 
 class AdminsController{
 
@@ -136,7 +137,7 @@ class AdminsController{
 				=============================================*/
 
 				if(!self::rotateSession()){ return; }
-				$_SESSION["admin"] = $login->results[0];
+				$_SESSION["admin"] = AjaxGuard::rememberOffice($login->results[0]);
 
 				echo '<script>
 
@@ -258,7 +259,7 @@ class AdminsController{
 				=============================================*/
 
 				if(!self::rotateSession()){ return; }
-				$_SESSION["admin"] = $admin->results[0];
+				$_SESSION["admin"] = AjaxGuard::rememberOffice($admin->results[0]);
 
 				echo '<script>
 
