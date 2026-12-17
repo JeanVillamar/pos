@@ -51,4 +51,11 @@ class CheckoutGuardTest extends TestCase
         $this->assertFalse(CheckoutGuard::isEditable('Completada'));
         $this->assertFalse(CheckoutGuard::isEditable(null));
     }
+
+    public function testInvoiceOverFiftyNeedsTheBuyer(): void
+    {
+        $this->assertNull(CheckoutGuard::buyerRequired('07', 50.00));
+        $this->assertNotNull(CheckoutGuard::buyerRequired('07', 50.01));
+        $this->assertNull(CheckoutGuard::buyerRequired('05', 5000));
+    }
 }

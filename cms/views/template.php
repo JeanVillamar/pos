@@ -226,8 +226,6 @@ if(!$adminTable || $adminTable->status == 404){
 	<script src="/views/assets/plugins/codemirror/codemirror.js"></script>
 	<script src="/views/assets/plugins/codemirror/xml.js"></script>
 	<script src="/views/assets/plugins/codemirror/formatting.js"></script>
-	<!-- https://www.chartjs.org/ -->
-	<script src="/views/assets/plugins/chartjs/chartjs.min.js"></script>
 	<!-- https://www.jqueryscript.net/slider/Carousel-Slideshow-jdSlider.html -->
 	<script src="/views/assets/plugins/jdSlider/jdSlider.js"></script>
 

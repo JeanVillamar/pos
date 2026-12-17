@@ -26,6 +26,25 @@ if(isset($_GET["secret"])){
 }
 
 /*=============================================
+Report of a period (models/report.model.php)
+=============================================*/
+
+if($table === "reports"){
+
+	require_once "models/report.model.php";
+
+	$report = ReportModel::period($_GET["from"] ?? null, $_GET["to"] ?? null, $_GET["office"] ?? 0, isset($_GET["totals"]));
+
+	$status = $report === false ? 500 : ($report === null ? 400 : 200);
+
+	http_response_code($status);
+	echo json_encode(array("status" => $status, "results" => $report));
+
+	return;
+
+}
+
+/*=============================================
 summary=1: how many rows and their sums instead of the rows (GetModel::useSummary)
 =============================================*/
 

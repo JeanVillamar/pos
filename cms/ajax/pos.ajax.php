@@ -14,6 +14,7 @@ require_once "../controllers/pos.helper.php";
 require_once "../controllers/ordertotals.controller.php";
 require_once "../controllers/orderlock.controller.php";
 require_once "../controllers/checkoutguard.controller.php";
+require_once "../controllers/stockguard.controller.php";
 require_once "../controllers/saledeletion.controller.php";
 date_default_timezone_set('America/Guayaquil'); //importante zona horaria para Guayaquil por las cajas diarias
 
@@ -465,12 +466,22 @@ class PosController{
 			return;
 		}
 
+		$stockLock = StockGuard::lock($this->idProduct);
+
+		if($stockLock === null){
+
+			OrderLock::release($lock);
+			echo "locked";
+			return;
+		}
+
 		try{
 
 			$this->addProductPosLocked($idOrder);
 
 		}finally{
 
+			OrderLock::release($stockLock);
 			OrderLock::release($lock);
 		}
 	}
@@ -504,9 +515,11 @@ class PosController{
 
 			$product = $getProduct->results[0];
 
-			if($product->stock_product == 0){
+			$shortage = StockGuard::shortage($product->title_product, CreditStock::compute($this->idProduct), 1);
 
-				echo "error stock";
+			if($shortage !== null){
+
+				echo "stock|".pos_html($shortage);
 
 				return;
 			
@@ -663,7 +676,7 @@ class PosController{
 			return;
 		}
 
-		$getSale = CurlController::request("sales?linkTo=id_sale&equalTo=".urlencode((string)$this->idSaleUpdate)."&select=id_sale,id_order_sale,qty_sale","GET",array());
+		$getSale = CurlController::request("sales?linkTo=id_sale&equalTo=".urlencode((string)$this->idSaleUpdate)."&select=id_sale,id_order_sale,id_product_sale,qty_sale","GET",array());
 
 		if($getSale->status != 200){
 
@@ -681,17 +694,28 @@ class PosController{
 			return;
 		}
 
+		$idProduct = $getSale->results[0]->id_product_sale;
+		$stockLock = StockGuard::lock($idProduct);
+
+		if($stockLock === null){
+
+			OrderLock::release($lock);
+			echo "locked";
+			return;
+		}
+
 		try{
 
-			$this->updateSaleLocked($getSale->results[0]->id_order_sale, (int)$getSale->results[0]->qty_sale, $qty);
+			$this->updateSaleLocked($getSale->results[0]->id_order_sale, $idProduct, $qty);
 
 		}finally{
 
+			OrderLock::release($stockLock);
 			OrderLock::release($lock);
 		}
 	}
 
-	private function updateSaleLocked($idOrderSale, $previousQty, $qty){
+	private function updateSaleLocked($idOrderSale, $idProduct, $qty){
 
 		// The rollback value is read under the lock, so it is never a stale quantity
 		$fresh = CurlController::request("sales?linkTo=id_sale&equalTo=".urlencode((string)$this->idSaleUpdate)."&select=qty_sale","GET",array());
@@ -708,6 +732,17 @@ class PosController{
 
 			echo "completed";
 			return;
+		}
+
+		if($qty > $previousQty){
+
+			$shortage = StockGuard::shortageOfLine(StockGuard::productName($idProduct), CreditStock::compute($idProduct), $previousQty, $qty);
+
+			if($shortage !== null){
+
+				echo "stock|".pos_html($shortage)."|".$previousQty;
+				return;
+			}
 		}
 
 		$url = "sales?id=".ApiUrl::int($this->idSaleUpdate)."&nameId=id_sale&token=".$this->token."&table=admins&suffix=admin";

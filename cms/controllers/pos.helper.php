@@ -238,7 +238,7 @@ function pos_calculate_order(array $lines): array
  * product is unknown or a quantity is invalid.
  *
  * @param object[] $sales rows with id_sale, id_product_sale, qty_sale
- * @return array{saleSubtotals: array<int, float>, totals: array}|null
+ * @return array{saleSubtotals: array<int, float>, saleCosts: array<int, float|null>, totals: array}|null
  */
 function pos_plan_order_totals(array $sales, array $products): ?array
 {
@@ -262,12 +262,15 @@ function pos_plan_order_totals(array $sales, array $products): ?array
 
 	$totals = pos_calculate_order($lines);
 	$saleSubtotals = [];
+	$saleCosts = []; // null: the product has no known cost
 
 	foreach ($sales as $i => $sale) {
 		$saleSubtotals[(int)$sale->id_sale] = $totals['lines'][$i]['subtotal'];
+		$cost = $products[$sale->id_product_sale]['cost'] ?? null;
+		$saleCosts[(int)$sale->id_sale] = $cost === null ? null : round($cost * (int)$sale->qty_sale, 2);
 	}
 
-	return ['saleSubtotals' => $saleSubtotals, 'totals' => $totals];
+	return ['saleSubtotals' => $saleSubtotals, 'saleCosts' => $saleCosts, 'totals' => $totals];
 }
 
 /**

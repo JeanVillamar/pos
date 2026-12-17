@@ -29,6 +29,23 @@ class CheckoutGuard
 		return null;
 	}
 
+	// Above this total the invoice must identify the buyer (article 19 of the Reglamento
+	// de Comprobantes de Venta, since November 2022)
+	const FINAL_CONSUMER_MAX = 50.0;
+
+	/**
+	 * @param string $idType SRI type of identification of the buyer ("07" = final consumer)
+	 * @return string|null error message, or null when the invoice can be issued
+	 */
+	public static function buyerRequired(string $idType, float $total): ?string
+	{
+		if ($idType !== "07" || $total <= self::FINAL_CONSUMER_MAX + 1e-9) {
+			return null;
+		}
+
+		return "Una factura de más de $50 no puede ser a consumidor final. Elija o agregue al cliente con su cédula o RUC e intente de nuevo.";
+	}
+
 	// Only a pending order may be repriced or have its client changed
 	public static function isEditable($status): bool
 	{

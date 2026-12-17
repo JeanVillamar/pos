@@ -47,9 +47,27 @@ class OrderTotals
 
 		return [
 			'price' => (float)$row->price_purchase,
+			'cost' => is_numeric($row->cost_purchase ?? null) ? (float)$row->cost_purchase : null,
 			'discount' => (float)($row->discount_product ?? 0),
 			'tax_product' => $row->tax_product ?? '',
 		];
+	}
+
+	/**
+	 * Must the stored cost of a line be written? Once sold it stays: its profit must not
+	 * change when the product is bought at another cost.
+	 */
+	public static function costChanges($sale, ?float $cost): bool
+	{
+		if ($cost === null) {
+			return false;
+		}
+
+		if (!isset($sale->cost_sale)) {
+			return true;
+		}
+
+		return ($sale->status_sale ?? '') !== 'Completada' && abs((float)$sale->cost_sale - $cost) >= 0.005;
 	}
 
 	/**
@@ -93,11 +111,22 @@ class OrderTotals
 		foreach ($sales as $sale) {
 			$new = $plan['saleSubtotals'][(int)$sale->id_sale];
 
-			if (abs((float)$sale->subtotal_sale - $new) < 0.005) {
+			$cost = $plan['saleCosts'][(int)$sale->id_sale];
+			$fields = [];
+
+			if (abs((float)$sale->subtotal_sale - $new) >= 0.005) {
+				$fields["subtotal_sale"] = $new;
+			}
+
+			if (self::costChanges($sale, $cost)) {
+				$fields["cost_sale"] = $cost;
+			}
+
+			if (empty($fields)) {
 				continue;
 			}
 
-			$put = ApiClient::put("sales?id=" . (int)$sale->id_sale . "&nameId=id_sale" . $suffix, ["subtotal_sale" => $new]);
+			$put = ApiClient::put("sales?id=" . (int)$sale->id_sale . "&nameId=id_sale" . $suffix, $fields);
 
 			if ($put->status !== 200) {
 				return null;

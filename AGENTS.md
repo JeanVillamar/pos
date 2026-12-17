@@ -111,6 +111,8 @@ php --version           # PHP 8.5
 - **Worker**: `cms/workers/procesar_factura.php` autoriza en SRI, genera PDF, envía correo y actualiza `invoices`.
 - **Correo**: página `/correo` (superadmin o admin general), tabla `mail_settings` y reglas en `MailSettings`. La cuenta principal sirve a todas las sucursales; las adicionales, solo a las asignadas (segundo negocio). Una sucursal sin cuenta adicional y sin cuenta principal usa `smtp` de `facturacion.config.php`. La sucursal asignada al admin (`AjaxGuard::isGeneral`) decide quién entra, no la elegida en el encabezado. El remitente y el asunto llevan el nombre de la sucursal si hay más de una. La clave se cifra con `app_key` y la API solo la entrega cifrada (`mail_settings?secret=smtp`).
 - **Notas de crédito (codDoc 04)**: solo superadmin/admin, sobre facturas AUTORIZADAS (botón en Facturación, listado en `/notas-credito`). `CreditNote` (reglas puras) → `CreditNoteService` (bajo `OrderLock`: valida, secuencial propio `doc_type_secuencial='04'`, XML `CreditNoteXml`, firma, filas `credit_notes`/`credit_items`, egreso en `bills`, stock derivado `compras - ventas + devuelto`) → mismo worker/cola que las facturas (`factura_lib.php` lee el tipo de la clave de acceso, `SriDocument`; reintento manual `reprocesar_facturas.php --nc=ID`). El RIDE es `CreditNotePdf` (el del submódulo solo entiende `<factura>`).
+- **Consumidor final**: una factura de más de $50 exige identificar al comprador (`CheckoutGuard::buyerRequired`, antes de cobrar).
+- **Stock**: no se vende sin stock (`StockGuard`): al agregar, al subir la cantidad y al cobrar, con el cálculo en vivo de `CreditStock` y bajo el candado del producto. Orden de candados: orden → productos de menor a mayor id.
 - **Reintentos**: `cms/workers/reprocesar_facturas.php` (cron cada 5 min, ver `PRODUCCION.md` punto 17) reintenta facturas atascadas con backoff; pasos compartidos en `cms/workers/factura_lib.php`, política en `InvoiceRetry`. Facturación tiene «Reenviar al SRI» y un banner de alerta para admin.
 
 ---
@@ -121,6 +123,7 @@ php --version           # PHP 8.5
 - **URL Base**: `http://127.0.0.1:8001/` (no `api.pos.com`)
 - **Razón**: Evita deadlock cuando el mismo proceso PHP se llama a sí mismo
 - **Contar y sumar**: nunca pedir todas las filas para contarlas o sumarlas. `ApiClient::total($url)` y `ApiClient::summary($url, ["sum" => ..., "groupBy" => ..., "period" => "month", "top" => 5])` lo hacen en MySQL (`summary=1` en la API, `GetModel::useSummary`).
+- **Informes**: `resumen.php` sale sin números y `reports.js` los pide a `ajax/report.ajax.php` → `SalesReport` (reglas) → `reports` en la API (`ReportModel`, sumas en MySQL). La utilidad usa `sales.cost_sale`, el costo guardado al cobrar; no recalcularlo con compras posteriores. Los gráficos son SVG propio; Chart.js solo se carga con un módulo `graphics`.
 - **Desplegables que pueden crecer** (clientes, relaciones): `SelectOptions` entrega los primeros 20 y `ajax/options.ajax.php` busca el resto al escribir.
 - **Búsquedas**: `linkTo=a|b|c` busca en varias columnas a la vez; el texto escrito pasa por `ApiUrl::term()`.
 - **Auth Header**: `Authorization: <API_TOKEN de .env>` (valor local actual: `kbaksdhaisdh912312837sajhd12093ke`)

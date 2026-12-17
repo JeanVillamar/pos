@@ -391,8 +391,8 @@ $(document).on("click", ".addProductPos", function () {
       success: function (response) {
         fncSweetAlert("close", "", "");
 
-        if (response == "error stock") {
-          fncToastr("error", "El producto no posee stock");
+        if (response.startsWith("stock|")) {
+          fncToastr("error", response.split("|")[1]);
         } else if (response == "logout") {
           fncSweetAlert(
             "error",
@@ -520,7 +520,26 @@ $(document).on("change", ".modifyPriceProduct", function () {
 Cambio de cantidad (recibe el id del producto)
 =============================================*/
 
+// One change at a time and in order, so an old answer never replaces a newer quantity
+let quantityQueue = $.when();
+const lastQuantityChange = {};
+
 function changeQuantity(key) {
+  showSubtotal(key);
+
+  const change = (lastQuantityChange[key] = {});
+  const data = new FormData();
+
+  data.append("idSaleUpdate", $(".deleteSale_" + key).attr("idSale"));
+  data.append("qtySale", $(".showQuantity_" + key).val());
+  data.append("token", localStorage.getItem("tokenAdmin"));
+
+  const send = () => sendQuantity(key, data, () => lastQuantityChange[key] === change);
+
+  quantityQueue = quantityQueue.then(send, send);
+}
+
+function showSubtotal(key) {
   /*=============================================
 	Capturamos descuento
 	=============================================*/
@@ -543,17 +562,14 @@ function changeQuantity(key) {
   $(".pricePurchase_" + key).attr("pricePurchase", pricePurchase);
   $(".pricePurchase_" + key).html(money(pricePurchase.toFixed(2)));
 
-  /*=============================================
-	Actualizamos cantidad y subtotal en base de datos
-	=============================================*/
+}
 
-  var data = new FormData();
+/*=============================================
+Actualizamos cantidad y subtotal en base de datos
+=============================================*/
 
-  data.append("idSaleUpdate", $(".deleteSale_" + key).attr("idSale"));
-  data.append("qtySale", $(".showQuantity_" + key).val());
-  data.append("token", localStorage.getItem("tokenAdmin"));
-
-  $.ajax({
+function sendQuantity(key, data, isLast) {
+  return $.ajax({
     url: "/ajax/pos.ajax.php",
     method: "POST",
     data: data,
@@ -566,6 +582,14 @@ function changeQuantity(key) {
         setTimeout(() => {
           window.location = "/logout";
         }, 1250);
+      } else if (response.startsWith("stock|")) {
+        // "stock|message|stored quantity": nothing was saved, show again what there was
+        if (isLast()) {
+          fncToastr("error", response.split("|")[1]);
+          $(".showQuantity_" + key).val(response.split("|").pop());
+          showSubtotal(key);
+          calculateProducts();
+        }
       } else if (response == "error qty" || response == "error totals" || response == "locked" || response == "completed") {
         // The server kept the stored quantity: show it again instead of the optimistic value
         fncSweetAlert("error", "No se pudo actualizar la cantidad, se restaura la orden", "");
@@ -1048,6 +1072,13 @@ Remover alertas del POS
 =============================================*/
 
 if ($(".alertPos").length > 0) {
+  // The reason goes in the window: the alert itself is at the end of the page. It waits for
+  // the products, because their loading notice uses the same window and closes it
+  const reason = $(".alertPos").first().text();
+  const showReason = () => fncSweetAlert("error", reason, "/pos");
+
+  $(window).on("load", () => setTimeout(() => ($.active > 0 ? $(document).one("ajaxStop", showReason) : showReason()), 0));
+
   setTimeout(() => {
     $(".alertPos").remove();
   }, 10000);
