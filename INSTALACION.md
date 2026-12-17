@@ -57,7 +57,7 @@ Después, dentro del sistema:
 5. Categorías, productos, compras, y abrir caja.
 6. Hacer una venta con factura en pruebas y comprobar que llega a AUTORIZADO.
 
-Si el correo sale por un servidor SMTP de la red local, agregar `POS_SMTP_ALLOW_PRIVATE=1` a `~/pos-clientes/tienda1/cliente.env` y ejecutar `deploy/pos.sh activar tienda1` para aplicarlo.
+Si el correo sale por un servidor SMTP de la red local, agregar `POS_SMTP_ALLOW_PRIVATE=1` a `~/pos-clientes/tienda1/cliente.env` y ejecutar `deploy/pos.sh activar tienda1` para aplicarlo. Permite cualquier dirección privada, no solo la de ese servidor: usarlo únicamente si se confía en quien administra el correo de ese cliente.
 
 Para emitir facturas reales, con las de prueba ya cerradas, poner `POS_SRI_AMBIENTE=2` en `~/pos-clientes/tienda1/cliente.env` y ejecutar `deploy/pos.sh actualizar tienda1`.
 
@@ -72,18 +72,18 @@ git pull && git submodule update --init
 deploy/pos.sh actualizar tienda1
 ```
 
-Construye la imagen, detiene al cliente, respalda, aplica las migraciones que falten y vuelve a arrancar. Hay un corte breve: hacerlo fuera del horario de venta, y probar primero con un cliente de prueba. El código no puede tener cambios sin commit: si no, no se podría volver a esa versión.
+Construye la imagen, detiene al cliente, respalda, aplica las migraciones que falten y vuelve a arrancar. Hay un corte breve: hacerlo fuera del horario de venta, y probar primero con un cliente de prueba. El código no puede tener cambios sin commit: la imagen se construye solo con lo que está en el commit, para poder volver a esa versión.
 
 ### Si una actualización falla
 
 - **Al construir o al respaldar:** el cliente sigue con la versión anterior.
-- **En una migración:** el cliente queda apagado a propósito. MySQL no deshace los cambios de estructura, así que hay que volver al respaldo que el script acaba de hacer:
+- **En una migración, o si la versión nueva no arranca:** la base ya cambió y MySQL no deshace los cambios de estructura, así que hay que volver al respaldo que el script acaba de hacer. El script muestra ese respaldo y la versión anterior:
 
   1. Copiar ese respaldo fuera de la carpeta del cliente.
   2. `docker rm -f pos-tienda1`
   3. Mover `~/pos-clientes/tienda1` a otro sitio, sin borrarla.
   4. Eliminar la base `pos_tienda1` y el usuario `pos_tienda1` en MySQL.
-  5. Volver al código anterior (`git checkout <versión>`; el archivo `version` del cliente la indica).
+  5. Volver al código anterior (`git checkout <versión>` y `git submodule update`).
   6. `deploy/pos.sh restaurar <respaldo>`
   7. `deploy/pos.sh activar tienda1`
 
@@ -95,12 +95,12 @@ deploy/pos.sh restaurar /ruta/tienda1-20261216-030000.tar.gz
 deploy/pos.sh estado
 ```
 
-Cada respaldo lleva la base, los XML y PDF, las imágenes, las firmas y `cliente.env`. Se conservan 14 por cliente en `~/pos-clientes/<cliente>/respaldos`. Mientras se hace, el cliente queda en pausa unos segundos y las peticiones esperan. Justo después `estado` puede mostrar `unhealthy` hasta medio minuto.
+Cada respaldo lleva la base, los XML y PDF, las imágenes, las firmas y `cliente.env`. Se conservan 14 por cliente en `~/pos-clientes/<cliente>/respaldos`. Mientras se hace, terminan las peticiones en curso, el cliente queda en pausa unos segundos y las nuevas esperan. Justo después `estado` puede mostrar `unhealthy` hasta medio minuto.
 
 - **Están en el mismo disco que el sistema.** Hay que copiarlos también a otro equipo o a la nube: si el disco muere, se pierde todo.
 - **Contienen la firma electrónica y las claves.** Cifrarlos antes de sacarlos del servidor.
 - Restaurar nunca pisa un cliente existente. Conviene ensayarlo de vez en cuando en otra computadora.
-- **Un cliente restaurado arranca sin reintentar facturas**, para que un ensayo no repita envíos al SRI ni correos. Si reemplaza al original, y ese ya no funciona, ejecutar `deploy/pos.sh activar <cliente>`. En un ensayo no hay que activarlo, facturar ni usar «Reenviar al SRI»: la firma y los datos son reales.
+- **Un cliente restaurado arranca sin reintentar facturas**, para que un ensayo no repita envíos al SRI ni correos. Si reemplaza al original, y ese ya no funciona, ejecutar `deploy/pos.sh activar <cliente>`. Lo emitido después del respaldo no está en la copia: antes de activarla, comprobar en el portal del SRI el último número autorizado, y tener en cuenta que una factura que quedó pendiente puede enviar su correo otra vez. En un ensayo no hay que activarlo, facturar ni usar «Reenviar al SRI»: la firma y los datos son reales.
 
 ## Límites conocidos
 

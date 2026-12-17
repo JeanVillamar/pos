@@ -75,10 +75,18 @@ bloquear() {
 TEMPORAL=""
 INCOMPLETA=""
 PAUSADO=""
+VOLVER=""
+# What this run has created: the only things deshacer may remove
+CREADA_CARPETA=""
+CREADA_BASE=""
+CREADO_USUARIO=""
 terminar() {
-	reanudar
+	reanudar || true
 	if [ -n "$INCOMPLETA" ]; then
 		deshacer
+	fi
+	if [ -n "$VOLVER" ]; then
+		echo "$VOLVER" >&2
 	fi
 	rmdir "$CLIENTES/.bloqueo" 2>/dev/null || true
 	if [ -n "$TEMPORAL" ]; then
@@ -86,18 +94,29 @@ terminar() {
 	fi
 }
 
+# PAUSADO is kept if it fails, so that the exit tries again
 reanudar() {
-	if [ -n "$PAUSADO" ]; then
-		docker unpause "$PAUSADO" > /dev/null || echo "Error: sigue en pausa: docker unpause $PAUSADO" >&2
-		PAUSADO=""
+	[ -n "$PAUSADO" ] || return 0
+	if [ "$(docker inspect -f '{{.State.Paused}}' "$PAUSADO" 2>/dev/null)" = "true" ] && ! docker unpause "$PAUSADO" > /dev/null; then
+		echo "Error: sigue en pausa: docker unpause $PAUSADO" >&2
+		return 1
 	fi
+	# If it cannot be opened, the door opens by itself in a minute
+	puerta abrir "$PAUSADO" || true
+	PAUSADO=""
 }
 
-# Removes what a failed crear or restaurar has just created, so it can be repeated.
-# Only after no_existe confirmed that none of it was there before
+# puerta cerrar|abrir <container>: see docker/puerta.sh
+puerta() {
+	docker exec "$2" sh /usr/local/lib/pos/puerta.sh "$1"
+}
+
+# Removes what a failed crear or restaurar has just created, so it can be repeated
 deshacer() {
 	aviso "no se completo: se deshace lo creado para $CLIENTE"
-	mysql_root -e "DROP DATABASE IF EXISTS \`$BASE\`; DROP USER IF EXISTS '$BASE'@'%'" || true
+	[ -z "$CREADA_BASE" ] || mysql_root -e "DROP DATABASE IF EXISTS \`$BASE\`" || true
+	[ -z "$CREADO_USUARIO" ] || mysql_root -e "DROP USER IF EXISTS '$BASE'@'%'" || true
+	[ -n "$CREADA_CARPETA" ] || return 0
 	# As root: the files may belong to the web user
 	docker run --rm --network none --entrypoint sh -v "$CARPETA:/cliente" "pos:$INCOMPLETA" -c 'rm -rf /cliente/datos' || true
 	rm -rf "$CARPETA"
@@ -117,8 +136,11 @@ comprobar_mysql() {
 	[ "$diferencia" = "00:00:00" ] || error "MySQL debe trabajar en UTC (ver INSTALACION.md)"
 }
 
-existe_base() {
-	[ -n "$(mysql_root -N -e "SELECT 1 FROM information_schema.schemata WHERE schema_name = '$BASE'")" ]
+# hay_filas <query> [database]. A query that fails is not an empty answer
+hay_filas() {
+	local filas
+	filas="$(mysql_root -N -e "$1" ${2:+"$2"})" || error "no se pudo consultar MySQL en $MYSQL"
+	[ -n "$filas" ]
 }
 
 # The installation must be new: folder, port, database and user
@@ -126,8 +148,8 @@ no_existe() {
 	[ ! -e "$CARPETA" ] || error "ya existe $CARPETA"
 	! grep -qsx "POS_PUERTO=$1" "$CLIENTES"/*/cliente.env || error "otro cliente usa el puerto $1"
 	comprobar_mysql
-	! existe_base || error "ya existe la base $BASE"
-	[ -z "$(mysql_root -N -e "SELECT 1 FROM mysql.user WHERE user = '$BASE'")" ] || error "ya existe el usuario $BASE en MySQL"
+	! hay_filas "SELECT 1 FROM information_schema.schemata WHERE schema_name = '$BASE'" || error "ya existe la base $BASE"
+	! hay_filas "SELECT 1 FROM mysql.user WHERE user = '$BASE'" || error "ya existe el usuario $BASE en MySQL"
 }
 
 # Text as a MySQL string
@@ -141,10 +163,15 @@ crear_base() {
 	clave="$(leer "$ENV" DB_PASS)"
 	[[ "$clave" =~ ^[0-9a-f]{32,}$ ]] || error "DB_PASS no es valida en $ENV"
 
+	# One by one: each is ours only if its CREATE worked
+	mysql_root -e "CREATE DATABASE \`$BASE\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+	CREADA_BASE=1
+	mysql_root <<-SQL
+		CREATE USER '$BASE'@'%' IDENTIFIED BY '$clave';
+	SQL
+	CREADO_USUARIO=1
 	# "_" is a wildcard in GRANT
 	mysql_root <<-SQL
-		CREATE DATABASE \`$BASE\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-		CREATE USER '$BASE'@'%' IDENTIFIED BY '$clave';
 		GRANT SELECT, INSERT, UPDATE, DELETE ON \`${BASE//_/\\_}\`.* TO '$BASE'@'%';
 	SQL
 }
@@ -156,30 +183,40 @@ migrar() {
 
 	for archivo in "$RAIZ"/migrations/*.sql; do
 		nombre="$(basename "$archivo")"
-		if [ -n "$(mysql_root -N "$BASE" -e "SELECT 1 FROM migraciones WHERE nombre = $(texto "$nombre")")" ]; then
+		if hay_filas "SELECT 1 FROM migraciones WHERE nombre = $(texto "$nombre")" "$BASE"; then
 			continue
 		fi
 		aviso "migracion $nombre"
-		mysql_root "$BASE" < "$archivo" > /dev/null || error "fallo la migracion $nombre: $CLIENTE queda apagado (ver INSTALACION.md, Si una actualizacion falla)"
+		mysql_root "$BASE" < "$archivo" > /dev/null || error "fallo la migracion $nombre: $CLIENTE queda apagado"
 		mysql_root "$BASE" -e "INSERT INTO migraciones (nombre) VALUES ($(texto "$nombre"))"
 	done
 }
 
 # ---------- image ----------
 
-# Builds the image of this copy of the code and prints its version
+# Builds the image of this copy of the code and prints its version. The image comes from
+# the commit, not from the folder: what is not in it would be missing in the next build
 construir() {
-	local version
+	local version submodulo
 	[ -f "$RAIZ/cms/GeneratePDFfromXML/facturapdf.php" ] || error "falta el submodulo: git submodule update --init"
 	# This runs inside $( ), where bash ignores set -e: every step checks itself
 	version="$(git -C "$RAIZ" rev-parse --short=12 HEAD)" || error "$RAIZ no es una copia de git"
-	if [ -n "$(git -C "$RAIZ" status --porcelain --untracked-files=no --ignore-submodules=all)" ]; then
+	CONTEXTO="$RAIZ"
+	# The new files of migrations and database count: they are applied from the folder
+	if [ -n "$(git -C "$RAIZ" status --porcelain --untracked-files=no --ignore-submodules=all; git -C "$RAIZ" status --porcelain --untracked-files=all -- migrations database)" ]; then
 		# Without a commit there is no way back to this version
 		[ "${POS_SIN_COMMIT:-}" = "1" ] || error "hay cambios sin commit en $RAIZ (para pruebas: POS_SIN_COMMIT=1)"
 		version="$version-modificada"
+	else
+		submodulo="$(git -C "$RAIZ" rev-parse HEAD:cms/GeneratePDFfromXML)" || error "el commit no tiene el submodulo"
+		CONTEXTO="$(mktemp -d)" || error "no se pudo crear una carpeta temporal"
+		trap 'rm -rf "$CONTEXTO"' EXIT
+		git -C "$RAIZ" archive HEAD | tar -xpf - -C "$CONTEXTO" || error "no se pudo copiar el codigo"
+		git -C "$RAIZ/cms/GeneratePDFfromXML" archive --prefix=cms/GeneratePDFfromXML/ "$submodulo" | tar -xpf - -C "$CONTEXTO" \
+			|| error "el submodulo no esta al dia: git submodule update --init"
 	fi
 	aviso "construyendo la version $version"
-	docker build -q -f "$RAIZ/docker/Dockerfile" -t "pos:$version" "$RAIZ" > /dev/null || error "no se pudo construir la imagen"
+	docker build -q -f "$CONTEXTO/docker/Dockerfile" -t "pos:$version" "$CONTEXTO" > /dev/null || error "no se pudo construir la imagen"
 	echo "$version"
 }
 
@@ -225,6 +262,8 @@ crear() {
 	version="$(construir)"
 	INCOMPLETA="$version"
 
+	mkdir "$CARPETA"
+	CREADA_CARPETA=1
 	mkdir -p "$CARPETA/datos/xml" "$CARPETA/datos/archivos" "$CARPETA/datos/certificados" "$CARPETA/respaldos"
 	chmod 700 "$CARPETA"
 	echo "$version" > "$CARPETA/version"
@@ -295,15 +334,20 @@ actualizar() {
 	comprobar_mysql
 	anterior="$(version_instalada)"
 	version="$(construir)"
+	# The requests under way finish first. A version without door, or one that does not answer, just stops
+	puerta cerrar "pos-$CLIENTE" 2> /dev/null || true
 	compose stop
 	if ! respaldo="$(guardar_respaldo)"; then
 		# The same container, not a new one: its image may have been rebuilt
 		docker start "pos-$CLIENTE" > /dev/null || true
 		error "no se actualizo porque fallo el respaldo: $CLIENTE sigue en $anterior"
 	fi
+	# From here the previous version may not understand the database
+	VOLVER="$CLIENTE no termino de actualizarse. Para volver a la version $anterior, con el respaldo $respaldo: INSTALACION.md, Si una actualizacion falla"
 	migrar
 	echo "$version" > "$CARPETA/version"
 	arrancar
+	VOLVER=""
 	echo "pos-$CLIENTE paso de $anterior a $version. Respaldo previo: $respaldo"
 }
 
@@ -347,10 +391,11 @@ respaldar_cliente() {
 	local fallo=0
 	if [ "$(docker inspect -f '{{.State.Status}}' "pos-$CLIENTE" 2>/dev/null)" = "running" ]; then
 		PAUSADO="pos-$CLIENTE"
+		puerta cerrar "$PAUSADO" || error "$PAUSADO tiene peticiones que no terminan: repetir el respaldo"
 		docker pause "$PAUSADO" > /dev/null || error "no se pudo pausar $PAUSADO"
 	fi
 	( trap - EXIT; guardar_respaldo ) || fallo=1
-	reanudar
+	reanudar || fallo=1
 	return "$fallo"
 }
 
@@ -392,7 +437,9 @@ restaurar() {
 
 	version="$(construir)"
 	INCOMPLETA="$version"
-	mkdir -p "$CARPETA/respaldos"
+	mkdir "$CARPETA"
+	CREADA_CARPETA=1
+	mkdir "$CARPETA/respaldos"
 	chmod 700 "$CARPETA"
 	docker run --rm --network none --entrypoint tar -v "$archivo:/respaldo.tar.gz:ro" -v "$CARPETA:/cliente" "pos:$version" \
 		-xzpf /respaldo.tar.gz --numeric-owner -C /cliente datos
