@@ -62,4 +62,14 @@ final class SecuencialReuseTest extends TestCase
         $this->assertNull(SecuencialReuse::reusable('001-002-000000123', [SecuencialReuse::statusForReuse('DEVUELTA', 'SIN_RESPUESTA')], '001', '002'));
         $this->assertSame('000000123', SecuencialReuse::reusable('001-002-000000123', [SecuencialReuse::statusForReuse('DEVUELTA', '39 FIRMA INVALIDA')], '001', '002'));
     }
+
+    /* A general admin has no establishment in the session: it is always the one of the issuing office */
+    public function testTheEstablishmentComesFromTheIssuingOffice(): void
+    {
+        $this->assertSame(2, SecuencialReuse::establishment((object)["id_office" => 7, "id_local_office" => "2"]));
+
+        foreach ([null, (object)[], (object)["id_local_office" => null], (object)["id_local_office" => "0"], (object)["id_local_office" => "1000"]] as $office) {
+            $this->assertNull(SecuencialReuse::establishment($office));
+        }
+    }
 }

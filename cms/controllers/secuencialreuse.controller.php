@@ -24,6 +24,18 @@ class SecuencialReuse
 	}
 
 	/*=============================================
+	SRI establishment (1-999) of the office that issues the document, or null.
+	Never the one of the session: a general admin who chose an office in the header
+	has none, and without it the API would count every invoice as number 1.
+	=============================================*/
+	public static function establishment($office): ?int
+	{
+		$estab = (int)($office->id_local_office ?? 0);
+
+		return $estab >= 1 && $estab <= 999 ? $estab : null;
+	}
+
+	/*=============================================
 	Status to hand to reusable() for an invoice row. A DEVUELTA with no SRI answer
 	(SIN_RESPUESTA) or with its key already registered is still in flight: the SRI
 	may hold that number, so only a content rejection counts as DEVUELTA.

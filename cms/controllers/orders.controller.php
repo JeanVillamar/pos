@@ -248,7 +248,10 @@ class OrdersController
 
 		// Obtener secuencial: reutilizar el ya reservado para esta orden si es seguro
 		$idOrder = $_POST["idOrderPay"];
-		$estab = $_SESSION["admin"]->id_local_office;
+		$estab = SecuencialReuse::establishment($officesResponse->results[0]);
+		if ($estab === null) {
+			$this->failInvoice($salesResponse, "La sucursal no tiene número de establecimiento (Id Local)");
+		}
 		$pto   = $_SESSION["admin"]->cash_admin;
 
 		$siguienteSecuencialFormateado = SecuencialReuse::reusable(
