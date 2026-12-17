@@ -13,7 +13,8 @@ Uso: deploy/pos.sh <orden>
   crear <cliente> --nombre "Negocio" --correo admin@negocio.com --url https://pos.negocio.com --puerto 8101 [--ruc 1790000000001]
   actualizar <cliente>            instala la version de esta copia del codigo (respalda antes)
   respaldar <cliente>|--todos
-  restaurar <respaldo.tar.gz>     solo si el cliente no existe en este servidor
+  restaurar <respaldo.tar.gz>     solo si el cliente no existe en este servidor; queda con los envios en pausa
+  activar <cliente>               reanuda los envios automaticos de un cliente restaurado
   estado
 
 Los datos de cada cliente quedan en ~/pos-clientes/<cliente> (o en POS_CLIENTES).
@@ -72,11 +73,34 @@ bloquear() {
 }
 
 TEMPORAL=""
+INCOMPLETA=""
+PAUSADO=""
 terminar() {
+	reanudar
+	if [ -n "$INCOMPLETA" ]; then
+		deshacer
+	fi
 	rmdir "$CLIENTES/.bloqueo" 2>/dev/null || true
 	if [ -n "$TEMPORAL" ]; then
 		rm -rf "$TEMPORAL"
 	fi
+}
+
+reanudar() {
+	if [ -n "$PAUSADO" ]; then
+		docker unpause "$PAUSADO" > /dev/null || echo "Error: sigue en pausa: docker unpause $PAUSADO" >&2
+		PAUSADO=""
+	fi
+}
+
+# Removes what a failed crear or restaurar has just created, so it can be repeated.
+# Only after no_existe confirmed that none of it was there before
+deshacer() {
+	aviso "no se completo: se deshace lo creado para $CLIENTE"
+	mysql_root -e "DROP DATABASE IF EXISTS \`$BASE\`; DROP USER IF EXISTS '$BASE'@'%'" || true
+	# As root: the files may belong to the web user
+	docker run --rm --network none --entrypoint sh -v "$CARPETA:/cliente" "pos:$INCOMPLETA" -c 'rm -rf /cliente/datos' || true
+	rm -rf "$CARPETA"
 }
 
 # ---------- MySQL ----------
@@ -95,6 +119,15 @@ comprobar_mysql() {
 
 existe_base() {
 	[ -n "$(mysql_root -N -e "SELECT 1 FROM information_schema.schemata WHERE schema_name = '$BASE'")" ]
+}
+
+# The installation must be new: folder, port, database and user
+no_existe() {
+	[ ! -e "$CARPETA" ] || error "ya existe $CARPETA"
+	! grep -qsx "POS_PUERTO=$1" "$CLIENTES"/*/cliente.env || error "otro cliente usa el puerto $1"
+	comprobar_mysql
+	! existe_base || error "ya existe la base $BASE"
+	[ -z "$(mysql_root -N -e "SELECT 1 FROM mysql.user WHERE user = '$BASE'")" ] || error "ya existe el usuario $BASE en MySQL"
 }
 
 # Text as a MySQL string
@@ -141,6 +174,8 @@ construir() {
 	# This runs inside $( ), where bash ignores set -e: every step checks itself
 	version="$(git -C "$RAIZ" rev-parse --short=12 HEAD)" || error "$RAIZ no es una copia de git"
 	if [ -n "$(git -C "$RAIZ" status --porcelain --untracked-files=no --ignore-submodules=all)" ]; then
+		# Without a commit there is no way back to this version
+		[ "${POS_SIN_COMMIT:-}" = "1" ] || error "hay cambios sin commit en $RAIZ (para pruebas: POS_SIN_COMMIT=1)"
 		version="$version-modificada"
 	fi
 	aviso "construyendo la version $version"
@@ -185,12 +220,10 @@ crear() {
 	ENV="$CARPETA/cliente.env"
 	BASE="pos_${CLIENTE//-/_}"
 	MYSQL="${POS_MYSQL:-pos-mysql}"
-	[ ! -e "$CARPETA" ] || error "ya existe $CARPETA"
-	! grep -qsx "POS_PUERTO=$puerto" "$CLIENTES"/*/cliente.env || error "otro cliente usa el puerto $puerto"
-	comprobar_mysql
-	! existe_base || error "ya existe la base $BASE"
+	no_existe "$puerto"
 
 	version="$(construir)"
+	INCOMPLETA="$version"
 
 	mkdir -p "$CARPETA/datos/xml" "$CARPETA/datos/archivos" "$CARPETA/datos/certificados" "$CARPETA/respaldos"
 	chmod 700 "$CARPETA"
@@ -238,15 +271,20 @@ crear() {
 		VALUES ($(texto "$correo"), $(texto "$hash"), 'superadmin', '{"todo":"on"}', 1, $(texto "$nombre"), '<i class="bi bi-shop"></i>', '#4d5ddb', 'Administrador', 0, CURDATE());
 	SQL
 
-	arrancar
+	INCOMPLETA=""
+
+	# Before starting: the password must not be lost if the container fails
 	cat <<-FIN
 
-		Instalacion $CLIENTE lista en http://127.0.0.1:$puerto
+		Instalacion $CLIENTE creada en http://127.0.0.1:$puerto
 		  Direccion publica: $url
 		  Usuario:           $correo
 		  Clave:             $clave   (no se vuelve a mostrar; cambiarla al entrar)
 		  Datos y secretos:  $CARPETA
+
 	FIN
+	arrancar
+	echo "pos-$CLIENTE en marcha"
 }
 
 actualizar() {
@@ -259,7 +297,8 @@ actualizar() {
 	version="$(construir)"
 	compose stop
 	if ! respaldo="$(guardar_respaldo)"; then
-		arrancar
+		# The same container, not a new one: its image may have been rebuilt
+		docker start "pos-$CLIENTE" > /dev/null || true
 		error "no se actualizo porque fallo el respaldo: $CLIENTE sigue en $anterior"
 	fi
 	migrar
@@ -303,12 +342,24 @@ guardar_respaldo() {
 	echo "$archivo"
 }
 
+# Pauses the client for a few seconds, so the files are the ones its database names
+respaldar_cliente() {
+	local fallo=0
+	if [ "$(docker inspect -f '{{.State.Status}}' "pos-$CLIENTE" 2>/dev/null)" = "running" ]; then
+		PAUSADO="pos-$CLIENTE"
+		docker pause "$PAUSADO" > /dev/null || error "no se pudo pausar $PAUSADO"
+	fi
+	( trap - EXIT; guardar_respaldo ) || fallo=1
+	reanudar
+	return "$fallo"
+}
+
 respaldar() {
 	[ $# -eq 1 ] || { uso; exit 1; }
 	bloquear
 	if [ "$1" != "--todos" ]; then
 		cargar "$1"
-		guardar_respaldo
+		respaldar_cliente
 		return
 	fi
 
@@ -316,7 +367,7 @@ respaldar() {
 	for archivo in "$CLIENTES"/*/cliente.env; do
 		[ -f "$archivo" ] || continue
 		# In a subshell: the failure of one client does not stop the others
-		( trap - EXIT; cargar "$(basename "$(dirname "$archivo")")"; guardar_respaldo ) || fallos=$((fallos + 1))
+		( trap reanudar EXIT; cargar "$(basename "$(dirname "$archivo")")"; respaldar_cliente ) || fallos=$((fallos + 1))
 	done
 	[ "$fallos" -eq 0 ] || error "$fallos cliente(s) sin respaldo"
 }
@@ -337,43 +388,61 @@ restaurar() {
 	MYSQL="${POS_MYSQL:-pos-mysql}"
 	puerto="$(leer "$TEMPORAL/cliente.env" POS_PUERTO)"
 	[ "$BASE" = "pos_${CLIENTE//-/_}" ] || error "el respaldo no es valido"
-	[ ! -e "$CARPETA" ] || error "ya existe $CARPETA: moverla antes de restaurar"
-	! grep -qsx "POS_PUERTO=$puerto" "$CLIENTES"/*/cliente.env || error "otro cliente usa el puerto $puerto"
-	comprobar_mysql
-	! existe_base || error "ya existe la base $BASE: respaldarla y eliminarla antes de restaurar"
+	no_existe "$puerto"
 
 	version="$(construir)"
+	INCOMPLETA="$version"
 	mkdir -p "$CARPETA/respaldos"
 	chmod 700 "$CARPETA"
 	docker run --rm --network none --entrypoint tar -v "$archivo:/respaldo.tar.gz:ro" -v "$CARPETA:/cliente" "pos:$version" \
 		-xzpf /respaldo.tar.gz --numeric-owner -C /cliente datos
 	# This server may use another MySQL container or network
-	( umask 077; sed -e "s/^DB_HOST=.*/DB_HOST=$MYSQL/" -e "s/^POS_RED=.*/POS_RED=${POS_RED:-pos-db}/" "$TEMPORAL/cliente.env" > "$ENV" )
+	# The original may still be running: this copy does not send anything by itself
+	( umask 077; sed -e "/^POS_COLA=/d" -e "s/^DB_HOST=.*/DB_HOST=$MYSQL/" -e "s/^POS_RED=.*/POS_RED=${POS_RED:-pos-db}/" "$TEMPORAL/cliente.env" > "$ENV"; echo "POS_COLA=pausada" >> "$ENV" )
 	echo "$version" > "$CARPETA/version"
 
 	aviso "restaurando la base $BASE"
 	crear_base
 	mysql_root "$BASE" < "$TEMPORAL/base.sql"
 	migrar
+	INCOMPLETA=""
 	arrancar
-	echo "Instalacion $CLIENTE restaurada en http://127.0.0.1:$puerto"
+	cat <<-FIN
+		Instalacion $CLIENTE restaurada en http://127.0.0.1:$puerto
+		Los reintentos de facturas estan en pausa. Si reemplaza a la original y esa ya no funciona:
+		  deploy/pos.sh activar $CLIENTE
+		Si es un ensayo, no activarla, no facturar en ella ni usar "Reenviar al SRI": los datos son reales.
+	FIN
+}
+
+activar() {
+	[ $# -eq 1 ] || { uso; exit 1; }
+	local nuevo
+	bloquear
+	cargar "$1"
+	nuevo="$(umask 077; sed "/^POS_COLA=/d" "$ENV")"
+	( umask 077; printf '%s\n' "$nuevo" > "$ENV.nuevo" )
+	mv "$ENV.nuevo" "$ENV"
+	arrancar
+	echo "pos-$CLIENTE reanudo los envios automaticos"
 }
 
 estado() {
 	local archivo salud ultimo
-	printf '%-20s %-14s %-24s %-40s %s\n' CLIENTE ESTADO VERSION DIRECCION "ULTIMO RESPALDO"
+	printf '%-20s %-26s %-24s %-40s %s\n' CLIENTE ESTADO VERSION DIRECCION "ULTIMO RESPALDO"
 	for archivo in "$CLIENTES"/*/cliente.env; do
 		[ -f "$archivo" ] || continue
 		cargar "$(basename "$(dirname "$archivo")")"
 		salud="$(docker inspect -f '{{if .State.Running}}{{.State.Health.Status}}{{else}}apagado{{end}}' "pos-$CLIENTE" 2>/dev/null)" || salud="sin contenedor"
+		[ "$(leer "$ENV" POS_COLA)" != "pausada" ] || salud="$salud (envios en pausa)"
 		ultimo="$(ls -1 "$CARPETA/respaldos/$CLIENTE"-*.tar.gz 2>/dev/null | sort | tail -n 1)" || true
-		printf '%-20s %-14s %-24s %-40s %s\n' "$CLIENTE" "$salud" "$(version_instalada)" "$(leer "$ENV" POS_URL)" "$(basename "${ultimo:-ninguno}")"
+		printf '%-20s %-26s %-24s %-40s %s\n' "$CLIENTE" "$salud" "$(version_instalada)" "$(leer "$ENV" POS_URL)" "$(basename "${ultimo:-ninguno}")"
 	done
 }
 
 orden="${1:-}"
 [ $# -eq 0 ] || shift
 case "$orden" in
-	crear | actualizar | respaldar | restaurar | estado) "$orden" "$@" ;;
+	crear | actualizar | respaldar | restaurar | activar | estado) "$orden" "$@" ;;
 	*) uso; exit 1 ;;
 esac
