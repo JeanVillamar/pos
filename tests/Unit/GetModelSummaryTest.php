@@ -128,6 +128,7 @@ final class GetModelSummaryTest extends TestCase
         $this->assertContains($client->id_client, $search($client->name_client . '_' . $client->surname_client));
         $this->assertContains($client->id_client, $search($client->dni_client));
         $this->assertSame([], $search('zzz-no-match-900001'));
+        $this->assertContains($client->id_client, $search("zzz-no-match-900001\x1F" . $client->dni_client), 'any of the texts');
         $this->assertSame([], $search($client->dni_client . ',0', 'name_client|surname_client|dni_client,id_office_client'), 'the other filters still apply');
         $this->assertNull(GetModel::getDataSearch('clients', 'id_client', 'name_client|no_such', 'a', null, null, null, null));
         $this->assertNull(GetModel::getDataSearch('admins', 'id_admin', 'email_admin|token_admin', 'a', null, null, null, null));

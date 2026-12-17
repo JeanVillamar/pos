@@ -13,15 +13,27 @@ final class GrowthTest extends TestCase
     {
         // Some rows were stored with urlencode(): "Mu%C3%B1oz+L%C3%B3pez"
         $matches = function (string $term, string $stored): bool {
-            $like = rawurldecode(ApiUrl::term($term));
-            return (bool)preg_match('/' . strtr(preg_quote($like, '/'), ['%' => '.*', '_' => '.']) . '/i', $stored);
+            foreach (explode("\x1F", rawurldecode(ApiUrl::term($term))) as $like) {
+                $like = str_replace("\x1E", ',', $like);
+                $regex = preg_replace_callback('/\\\\(.)|./su', fn($m) => $m[0] === '_' ? '.' : preg_quote($m[1] ?? $m[0], '/'), $like);
+                if (preg_match('/' . $regex . '/iu', $stored)) {
+                    return true;
+                }
+            }
+            return false;
         };
 
         foreach (['Muñoz López', 'Mu%C3%B1oz+L%C3%B3pez'] as $stored) {
             $this->assertTrue($matches('Muñoz López', $stored), $stored);
             $this->assertTrue($matches('muñoz', $stored), $stored);
+            $this->assertTrue($matches('MUÑOZ', $stored), $stored);
             $this->assertFalse($matches('Múgica', $stored), $stored);
         }
+
+        foreach (['ñ', 'café', '%', ',', '_', '\\'] as $term) {
+            $this->assertFalse($matches($term, 'SKU-caf-1501'), "$term is part of what must be found");
+        }
+        $this->assertTrue($matches('50%', 'Descuento 50%25'));
 
         $this->assertStringNotContainsString(',', rawurldecode(ApiUrl::term('a,0')), 'a comma would move the other filters');
         $this->assertStringNotContainsString('&', ApiUrl::term('a&token=x'));
@@ -33,11 +45,12 @@ final class GrowthTest extends TestCase
         $products = [(object)['id_product' => 1, 'stock_product' => 8], (object)['id_product' => 2, 'stock_product' => 5], (object)['id_product' => 3, 'stock_product' => 0]];
         $bought = [(object)['grupo' => 1, 'suma' => '20'], (object)['grupo' => 2, 'suma' => '9']];
         $sold = [(object)['grupo' => 1, 'suma' => '12'], (object)['grupo' => 2, 'suma' => '7']];
-        $credited = [
-            (object)['id_product_credit_item' => 2, 'qty_credit_item' => 1, 'status_credit_note' => 'AUTORIZADO', 'last_error_credit_note' => null],
+        $credited = [(object)['grupo' => 2, 'suma' => '1'], (object)['grupo' => 3, 'suma' => '4']];
+        $refused = [
+            (object)['id_product_credit_item' => 3, 'qty_credit_item' => 4, 'status_credit_note' => 'NO AUTORIZADO', 'last_error_credit_note' => null],
         ];
 
-        $this->assertSame([2], CreditStock::outdated($products, $bought, $sold, $credited), 'only product 2 changed: 9 - 7 + 1 = 3');
+        $this->assertSame([2], CreditStock::outdated($products, $bought, $sold, $credited, $refused), 'only product 2 changed: 9 - 7 + 1 = 3');
     }
 
     public function testRelationUsesTheOfficeOfTheUser(): void
