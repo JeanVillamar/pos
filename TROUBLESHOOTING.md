@@ -89,10 +89,11 @@ Reinicia el servidor PHP local o el servidor web usado en tu entorno.
 **Causa**: cambio regulatorio a **IVA 15%** desde 2025.  
 **Solución**: verifica que el cálculo de impuestos y los códigos de tarifa reflejen el 15% en la generación del XML.
 
-### 4.3 Error al **firmar** (JAR/ejecutable)
-- Verifica **ruta** del ejecutable y permisos de ejecución.
-- Habilita logs de **stdout/stderr** (refactor agregado en commits).
-- Confirma que `openssl` esté instalado y accesible en `PATH`.
+### 4.3 Error al **firmar**
+El mensaje que muestra el POS al cobrar dice la causa (`XmlSigner`):
+- **Clave incorrecta o archivo sin firma válida**: vuelve a subir el `.p12` y su clave en Información.
+- **Firma vencida o que todavía no empieza**: sube la firma vigente.
+- **No se encontró el programa openssl**: confirma que esté instalado y accesible en `PATH`.
 
 ### 4.4 "No hay certificado .p12 configurado"
 **Causa**: el registro de `informations` del RUC no tiene un campo de certificado válido o apunta a una ruta inexistente.  

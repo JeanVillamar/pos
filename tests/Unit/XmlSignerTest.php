@@ -93,4 +93,44 @@ final class XmlSignerTest extends TestCase
 
         $this->assertSame(3, $refused);
     }
+
+    private static function certificate($key, int $days): string
+    {
+        $csr = openssl_csr_new(['commonName' => 'Prueba'], $key, ['digest_alg' => 'sha256']);
+        openssl_x509_export(openssl_csr_sign($csr, null, $key, $days, ['digest_alg' => 'sha256']), $pem);
+
+        return $pem;
+    }
+
+    public function testARenewedCertificateIsUsedEvenIfTheOldOneComesFirst(): void
+    {
+        $key = openssl_pkey_new(['private_key_bits' => 2048]);
+        $old = self::certificate($key, 0); // expires at once
+        sleep(2);
+        $new = self::certificate($key, 30);
+        openssl_pkcs12_export($old, $p12, $key, 'clave', ['extracerts' => [$new]]);
+
+        $this->assertSame($new, XmlSigner::readP12($p12, 'clave')['cert']);
+    }
+
+    public function testACertificateThatHasNotStartedDoesNotReplaceTheCurrentOne(): void
+    {
+        $key = openssl_pkey_new(['private_key_bits' => 2048]);
+        openssl_pkey_export($key, $pem);
+        $current = self::certificate($key, 1);
+        sleep(2);
+        $next = self::certificate($key, 30);
+        $choose = new ReflectionMethod(XmlSigner::class, 'choose');
+        $start = openssl_x509_parse($current)['validFrom_time_t'];
+
+        $this->assertSame($current, $choose->invoke(null, [$current, $next], [$pem], $start)['cert']);
+        $this->assertSame($next, $choose->invoke(null, [$current, $next], [$pem], time())['cert']);
+    }
+
+    public function testIssuerNamesInUniversalStringAreRead(): void
+    {
+        $text = new ReflectionMethod(XmlSigner::class, 'text');
+
+        $this->assertSame('Ñandú', $text->invoke(null, ['tag' => 0x1C, 'body' => mb_convert_encoding('Ñandú', 'UTF-32BE', 'UTF-8')]));
+    }
 }
