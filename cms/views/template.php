@@ -9,6 +9,7 @@ require_once __DIR__ . '/../controllers/session.controller.php';
 require_once __DIR__ . '/../controllers/escape.helper.php';
 SessionConfig::start();
 require_once __DIR__ . '/../controllers/csrf.controller.php';
+require_once __DIR__ . '/../controllers/ajaxguard.controller.php';
 $trustedRequest = CsrfController::guardPageRequest($_SERVER["REQUEST_METHOD"] ?? "GET");
 
 if (!$trustedRequest) {

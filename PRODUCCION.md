@@ -2,6 +2,8 @@
 
 Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica si quedó **resuelto** en la rama o sigue **pendiente**, con la evidencia y el arreglo mínimo propuesto.
 
+> **Instalación para clientes:** con Docker, ver `INSTALACION.md`. Cubre los puntos 2 (API solo interna), 17 (reintentos), 22 (Apache en vez de `php -S`) y 25 (requisitos). Con ese método `deploy/pos.sh` aplica las migraciones; los pasos manuales de este documento valen para instalaciones sin Docker.
+
 ## Resuelto en esta rama
 
 | Commit | Qué |

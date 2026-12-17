@@ -63,7 +63,7 @@ jobs:
 
       - name: Base de datos
         run: |
-          for file in tests/ci/schema.sql migrations/*.sql tests/ci/seed.sql; do
+          for file in database/schema.sql database/catalogo.sql migrations/*.sql tests/ci/seed.sql; do
             echo "$file"
             mysql --default-character-set=utf8mb4 -h 127.0.0.1 -uroot -proot pos_ci < "$file"
           done

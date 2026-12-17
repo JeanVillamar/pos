@@ -184,7 +184,7 @@ Reinicia el servidor PHP local o el servidor web usado en tu entorno.
 - **Firma SRI**: captura `stdout/stderr` del proceso de firmado.  
 - **Autorización SRI**: persistir la respuesta cruda (XML/JSON) para diagnóstico.
 - **Worker de facturas**: `cms/xml/logs/{claveAcceso}.log`.
-- **Firmador**: `cms/firmado_log.txt` (la clave se oculta en logs).
+- **Firmador**: `cms/xml/logs/firmado_log.txt` (la clave se oculta en logs).
 
 ---
 

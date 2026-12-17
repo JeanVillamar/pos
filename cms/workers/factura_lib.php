@@ -225,6 +225,10 @@ function facturaCompletar($sri, $autorizacion, $claveAcceso, $emailCliente, $ema
 			obtenerLogoInformationParaPdf(substr($claveAcceso, 10, 13))
 		);
 	} else {
+		// The generator (submodule) does not create its folder, missing in a new installation
+		if (!is_dir($rutaCms . "/xml/PDF")) {
+			@mkdir($rutaCms . "/xml/PDF", 0777, true);
+		}
 		$parser = generarPdfDesdeXml($rutaAutorizado, true);
 	}
 

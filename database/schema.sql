@@ -1,4 +1,5 @@
--- Schema only, no data: the base of the CI database. migrations/*.sql run on top of it.
+-- Schema only, no data: the base of every new client and of the CI database.
+-- migrations/*.sql run on top of it: change the schema there, never here.
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
 /*!40101 SET @OLD_CHARACTER_SET_RESULTS=@@CHARACTER_SET_RESULTS */;

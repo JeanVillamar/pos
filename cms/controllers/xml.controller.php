@@ -374,6 +374,11 @@ class xmlController
                 $rawTipo
             );
 
+            // Name the clients form used before
+            if ($rawTipo === "IDENTIFICACION EXTERIOR") {
+                $rawTipo = "IDENTIFICACION DEL EXTERIOR";
+            }
+
             // Mapeo oficial SRI
             $mapaTipo = [
                 "RUC" => "04",
@@ -478,8 +483,11 @@ class xmlController
         ]) . ' 2>&1';
 
         exec($cmd, $output, $status);
+        if (!is_dir("$rutaBase/xml/logs")) {
+            mkdir("$rutaBase/xml/logs", 0777, true);
+        }
         file_put_contents(
-            "$rutaBase/firmado_log.txt",
+            "$rutaBase/xml/logs/firmado_log.txt",
             $this->ocultarSecreto($cmd, $password) . PHP_EOL . $this->ocultarSecreto(implode(PHP_EOL, $output), $password)
         );
 
@@ -488,7 +496,7 @@ class xmlController
             return $rutaFirmado;
         }
 
-        throw new Exception("❌ Error al firmar el XML. Revisa firmado_log.txt");
+        throw new Exception("❌ Error al firmar el XML. Revisa xml/logs/firmado_log.txt");
     }
 
     /*

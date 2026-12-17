@@ -1,0 +1,33 @@
+# One client. Run it through deploy/pos.sh, which sets these variables.
+name: pos-${POS_CLIENTE}
+
+services:
+  app:
+    image: pos:${POS_VERSION}
+    container_name: pos-${POS_CLIENTE}
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file: ${POS_CARPETA}/cliente.env
+    # Only this computer: the tunnel or a proxy publishes it
+    ports:
+      - "127.0.0.1:${POS_PUERTO}:8080"
+    volumes:
+      - ${POS_CARPETA}/datos/xml:/var/www/pos/cms/xml
+      - ${POS_CARPETA}/datos/archivos:/var/www/pos/cms/views/assets/files
+      - ${POS_CARPETA}/datos/certificados:/var/www/pos/certificados
+    mem_limit: 1g
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    networks:
+      - base
+
+networks:
+  base:
+    external: true
+    name: ${POS_RED}
