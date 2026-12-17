@@ -134,7 +134,6 @@ class OrderTotalsTest extends TestCase
 
         $xml = new xmlController();
         $m = new ReflectionMethod($xml, 'calcularItemFactura');
-        $m->setAccessible(true);
 
         $sumDiscount = 0.0;
         $lines = [];

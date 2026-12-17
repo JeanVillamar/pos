@@ -37,7 +37,6 @@ class CurlController
 		if (curl_errno($curl)) {
 
 			$error = curl_error($curl);
-			curl_close($curl);
 
 			return (object)[
 				"status" => 0,
@@ -46,7 +45,6 @@ class CurlController
 		}
 
 		//Se cierra la sesión de cURL para liberar recursos.
-		curl_close($curl);
 		//Convierte la respuesta JSON de la API en un objeto PHP.
 		$decoded = json_decode($response);
 
@@ -92,7 +90,6 @@ class CurlController
 
 		$response = curl_exec($curl);
 
-		curl_close($curl);
 		$response = json_decode($response);
 		return $response->choices[0]->message->content;
 	}
@@ -120,11 +117,9 @@ class CurlController
 		$response = curl_exec($curl);
 		if (curl_errno($curl)) {
 			error_log('ticketPrint: ' . curl_error($curl));
-			curl_close($curl);
 			return null;
 		}
 
-		curl_close($curl);
 		return json_decode($response);
 	}
 
@@ -157,11 +152,9 @@ class CurlController
 		$response = curl_exec($curl);
 		if (curl_errno($curl)) {
 			error_log('ticketPrintLocal: ' . curl_error($curl));
-			curl_close($curl);
 			return null;
 		}
 
-		curl_close($curl);
 		return json_decode($response);
 	}
 }

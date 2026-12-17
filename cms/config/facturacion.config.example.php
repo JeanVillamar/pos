@@ -31,7 +31,7 @@ return [
 	// Binario PHP CLI que lanza los workers en segundo plano. Obligatorio bajo
 	// PHP-FPM/CGI (PHP_BINARY sería php-fpm); si se omite se usa el binario actual
 	// cuando es CLI, o PHP_BINDIR/php, o "php" del PATH.
-	// "php_cli" => "/opt/homebrew/opt/php@8.1/bin/php",
+	// "php_cli" => "/opt/homebrew/opt/php@8.5/bin/php",
 
 	// Reintentos al consultar la autorización (el SRI tarda unos segundos en procesar)
 	"autorizacion" => [
@@ -49,11 +49,6 @@ return [
 		// Una factura sin autorizar tras estos minutos dispara la alerta en Facturación
 		"alerta_minutos"   => 10
 	],
-
-	// Ruta al binario de java. null = detección automática
-	// macOS (Homebrew): /opt/homebrew/opt/openjdk/bin/java
-	// Windows: C:\\Program Files\\Java\\jdk-24.0.1\\bin\\java.exe
-	"java_bin" => null,
 
 	// Certificado .p12, clave, datos del emisor y logo:
 	// se configuran en la tabla informations desde el CMS.

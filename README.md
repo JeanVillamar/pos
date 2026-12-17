@@ -18,7 +18,7 @@ Repositorio: https://github.com/JeanVillamar/pos
 - **Facturación electrónica (EC)**: generación de **XML**, firma XAdES, autorización SRI, RIDE/PDF y envío por correo.
 - **Certificados digitales**: carga de archivos `.p12` desde el CMS, almacenamiento fuera del docroot y clave cifrada en `informations`.
 - **RIDE/PDF**: logo y datos del emisor tomados desde `informations`; la ruta del logo no se imprime como información adicional.
-- **Compatibilidad de entorno**: desarrollo local en macOS con PHP built-in server, PHP 8.1.34, MySQL Homebrew y OpenSSL 3.1.7.
+- **Compatibilidad de entorno**: desarrollo local en macOS con PHP built-in server, PHP 8.5, MySQL Homebrew y OpenSSL 3.1.7.
 
 > Varias de estas capacidades constan en el log de commits y cambios recientes, p. ej. impresión local, IVA 15%, firma/autorización XML, certificados `.p12`, validaciones de caja y filtrados por sucursal.
 
@@ -50,7 +50,7 @@ pos/
 
 ## 🧰 Requisitos
 
-- **PHP 8.1.34+** (extensiones sugeridas: `curl`, `openssl`, `mbstring`, `json`, `mysqli`)
+- **PHP 8.5+** (extensiones sugeridas: `curl`, `openssl`, `mbstring`, `json`, `mysqli`)
 - **OpenSSL 3.1.7+**
 - **MySQL** compatible con el esquema del proyecto (desarrollo local actual: MySQL Homebrew)
 - **Java/JDK** con `java` y `keytool` disponibles para validar y usar certificados `.p12`
@@ -198,7 +198,7 @@ La clave del certificado necesita cifrado reversible porque debe enviarse al fir
 
 ## 🧩 Tecnologías
 
-- **PHP 8.1.x**, **MySQL**, **OpenSSL 3.x**, **Java/keytool**
+- **PHP 8.5**, **MySQL**, **OpenSSL 3.x**, **Java/keytool**
 - **PHP Built-in Server** (dev actual), **cURL**, **phpqrcode**
 - Integración con **SRI** (firma XAdES + autorización)
 

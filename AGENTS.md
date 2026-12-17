@@ -5,7 +5,7 @@
 ## 🛠️ Stack Tecnológico
 
 ### Backend
-- **PHP 8.1.34** — Lenguaje principal
+- **PHP 8.5** — Lenguaje principal
 - **MySQL 8.0** — Base de datos en el contenedor compartido `mysql-dev` (Docker, red `dev-shared`)
 - **OpenSSL 3.1.7** — Encriptación y firma electrónica
 
@@ -30,7 +30,7 @@ Collation: utf8mb4_unicode_ci
 - Credenciales de BD y el token compartido CMS↔API ya **no están hardcodeados** en el código: se leen desde `.env` (raíz del proyecto, gitignored) vía `api/config/env.php` y `cms/config/env.php`.
 - Primer setup: `cp .env.example .env` y completar `DB_HOST`, `DB_DATABASE`, `DB_USER`, `DB_PASS`, `API_TOKEN`, `APP_ENV`.
 - `DB_HOST`: `127.0.0.1` para `mysql-dev` (TCP). Si se omite vale `localhost`, que PDO resuelve por socket Unix y no llega al contenedor.
-- Usar PHP 8.1 explícito (`/opt/homebrew/opt/php@8.1/bin/php`): el `php` por defecto de Homebrew puede ser otra versión.
+- Usar PHP 8.5 explícito (`/opt/homebrew/opt/php@8.5/bin/php`): el `php` por defecto de Homebrew puede ser otra versión.
 - `APP_ENV=local` muestra errores en pantalla (`display_errors`); `APP_ENV=production` los oculta y solo los deja en `php_error_log`.
 
 ---
@@ -80,7 +80,7 @@ mysql -u root -proot u590035688_pos2
 ### PHP (Homebrew)
 ```bash
 # Versión instalada
-php --version           # PHP 8.1.34
+php --version           # PHP 8.5
 
 # Extensiones habilitadas
 - curl
@@ -147,11 +147,11 @@ docker start mysql-dev
 
 # 2. Levantar CMS (puerto 8000)
 cd /Users/jeanfri/Documents/Proyectos/Personales/pos/cms
-/opt/homebrew/opt/php@8.1/bin/php -S 0.0.0.0:8000 router.php &
+/opt/homebrew/opt/php@8.5/bin/php -S 0.0.0.0:8000 router.php &
 
 # 3. Levantar API (puerto 8001)
 cd /Users/jeanfri/Documents/Proyectos/Personales/pos/api
-/opt/homebrew/opt/php@8.1/bin/php -S 0.0.0.0:8001 router.php &
+/opt/homebrew/opt/php@8.5/bin/php -S 0.0.0.0:8001 router.php &
 
 # 4. Acceder
 # CMS: http://cms.pos.com:8000
@@ -206,7 +206,7 @@ kill -9 <PID>
 
 - [ ] `.env` existe (copiado de `.env.example` y completado)
 - [ ] `brew services start mysql` (MySQL corriendo)
-- [ ] `php --version` (PHP 8.1.34 disponible)
+- [ ] `php --version` (PHP 8.5 disponible)
 - [ ] `mysql -u root -proot u590035688_pos2 -e "SELECT 1;"` (BD accesible)
 - [ ] `/etc/hosts` tiene `cms.pos.com` y `api.pos.com`
 - [ ] CMS responde: `http://cms.pos.com:8000`

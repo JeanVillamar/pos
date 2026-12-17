@@ -62,7 +62,7 @@ Revisión del 2026-12-14 (rama `prueba/retomar-2026-12-14`). Cada punto indica s
     Programarlo (cada 5 min; el SRI exige transmisión inmediata, no lo dejes más espaciado):
 
     ```cron
-    */5 * * * * /opt/homebrew/opt/php@8.1/bin/php /ruta/pos/cms/workers/reprocesar_facturas.php >> /ruta/pos/cms/xml/logs/reprocesar.log 2>&1
+    */5 * * * * /opt/homebrew/opt/php@8.5/bin/php /ruta/pos/cms/workers/reprocesar_facturas.php >> /ruta/pos/cms/xml/logs/reprocesar.log 2>&1
     ```
 
     En macOS puede usarse un LaunchAgent (`~/Library/LaunchAgents/com.pos.reprocesar-facturas.plist`) con `ProgramArguments` = php + script, `StartInterval` = 300 y `StandardOutPath`/`StandardErrorPath` = `cms/xml/logs/reprocesar.log`. Prueba manual: `php cms/workers/reprocesar_facturas.php --dry-run`, o `--id=<id_invoice>` para forzar una factura.

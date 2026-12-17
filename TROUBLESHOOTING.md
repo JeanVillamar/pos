@@ -6,7 +6,7 @@ Esta guía recopila problemas frecuentes y sus soluciones prácticas basadas en 
 
 ## 0) Checklist rápido
 
-- [ ] PHP 8.1.x con **`curl`** y **`openssl`** habilitados
+- [ ] PHP 8.5 con **`curl`** y **`openssl`** habilitados
 - [ ] OpenSSL 3.x correctamente instalado y accesible
 - [ ] MySQL con credenciales válidas y BD creada
 - [ ] Permisos de escritura en `temp/`

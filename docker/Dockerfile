@@ -12,7 +12,7 @@ RUN for dir in api cms/extensions cms/mail; do \
         --optimize-autoloader --ignore-platform-req='ext-*' || exit 1; \
     done
 
-FROM php:8.1-apache-bookworm
+FROM php:8.5-apache-bookworm
 
 # Java signs the invoices and its keytool checks the .p12. cms/sri.jar needs Java 24
 # or later, newer than the one of Debian
