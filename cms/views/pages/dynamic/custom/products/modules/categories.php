@@ -29,9 +29,18 @@ if ($categories->status == 200) {
 
 	$categories = array();
 }
-// echo "<pre>";
-// print_r($categories);
-// echo "</pre>";
+
+// Active products of each category in this office, with a single query
+$totalByCategory = array();
+
+if ($_SESSION["admin"]->id_office_admin > 0) {
+
+	$count = ApiClient::summary("products?linkTo=status_product,id_office_product&equalTo=1," . $_SESSION["admin"]->id_office_admin, array("groupBy" => "id_category_product"));
+
+	if ($count->status == 200) {
+		$totalByCategory = array_column($count->results, "total", "grupo");
+	}
+}
 ?>
 
 
@@ -55,29 +64,7 @@ JD SLIDER
 						<img src="/views/assets/img/categorias.png" class="img-fluid mx-auto" style="width:50px; cursor:pointer">
 						<p class="pt-2 mb-0 lead" style="cursor:move"><strong>Todo</strong></p>
 
-						<?php
-						//en caso de que no tenga una sucursal asignada se colocará que se tiene 0 preuctos en el catalogo
-						if ($_SESSION['admin']->id_office_admin > 0) {
-							//traer todos los id productos activos
-							//$url = "products?linkTo=status_product,id_office_product&equalTo=1,".$_SESSION["admin"]->id_office_admin."&select=id_product";
-							$url = "products?linkTo=status_product,id_office_product&equalTo=1," . $_SESSION["admin"]->id_office_admin . "&select=id_product";
-							// $totalProducts = CurlController::request($url, $method, $fields)->total;
-							$response = CurlController::request($url, $method, $fields);
-						
-							// $response = CurlController::request($url,$method,$fields);
-							// Verificar la respuesta antes de acceder a 'total'
-							
-							$totalProducts = isset($response->total) ? $response->total : 0;
-
-						} else {
-							$totalProducts = 0;
-						}
-
-
-
-						?>
-
-						<p class="small pb-3" style="cursor:move"><?php echo $totalProducts ?> items</p>
+						<p class="small pb-3" style="cursor:move"><?php echo array_sum($totalByCategory) ?> items</p>
 
 					</div>
 
@@ -93,25 +80,7 @@ JD SLIDER
 							<img src="<?php echo pos_url(urldecode($value->img_category)) ?>" class="img-fluid mx-auto" style="width:50px; cursor:pointer">
 							<p class="pt-2 mb-0 lead" style="cursor:move"><strong><?php echo pos_html(urldecode($value->title_category)) ?></strong></p>
 
-							<?php
-							// Determinar la cantidad de productos en el catálogo según la sucursal asignada
-							$totalProducts = 0;
-
-							if ($_SESSION['admin']->id_office_admin > 0) {
-								$url = "products?linkTo=id_category_product,status_product,id_office_product&equalTo="
-									. $value->id_category . ",1," . $_SESSION["admin"]->id_office_admin . "&select=id_product";
-
-								$response = CurlController::request($url, $method, $fields);
-
-								if ($response->status !== 404) {
-									$totalProducts = $response->total;
-
-								}
-							}
-
-							?>
-
-							<p class="small pb-3" style="cursor:move"><?php echo $totalProducts ?> items</p>
+							<p class="small pb-3" style="cursor:move"><?php echo (int)($totalByCategory[$value->id_category] ?? 0) ?> items</p>
 
 						</div>
 					</li>

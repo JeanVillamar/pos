@@ -26,6 +26,16 @@ if(isset($_GET["secret"])){
 }
 
 /*=============================================
+summary=1: how many rows and their sums instead of the rows (GetModel::useSummary)
+=============================================*/
+
+if(isset($_GET["summary"])){
+
+	GetModel::useSummary($_GET);
+
+}
+
+/*=============================================
 Peticiones GET con filtro
 =============================================*/
 

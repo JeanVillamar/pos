@@ -324,5 +324,9 @@ class AjaxGuard{
 
 			self::deny(403);
 		}
+
+		// The endpoints only read $_SESSION. Keeping it open would make the other
+		// requests of the same user wait for this one
+		session_write_close();
 	}
 }

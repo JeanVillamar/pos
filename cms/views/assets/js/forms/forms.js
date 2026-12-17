@@ -32,6 +32,27 @@ if($('.select2').length > 0){
     theme: 'bootstrap4'   
   });
 
+  /*=============================================
+  Los que pueden tener miles de opciones (data-options) las buscan al escribir
+  =============================================*/
+
+  $('.select2[data-options]').each(function(){
+
+    var options = $(this).attr('data-options');
+
+    $(this).select2({
+      width: '100%',
+      theme: 'bootstrap4',
+      ajax: {
+        url: '/ajax/options.ajax.php?' + options,
+        dataType: 'json',
+        delay: 200,
+        data: function(params){ return { term: params.term || '' }; }
+      }
+    });
+
+  });
+
 }
 
 /*=============================================

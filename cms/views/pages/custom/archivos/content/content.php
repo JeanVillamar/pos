@@ -15,7 +15,7 @@ if($files->status == 200){
 	=============================================*/
 
 	$url = "files?select=id_file";
-	$totalFiles = ceil(CurlController::request($url,$method,$fields)->total/15);
+	$totalFiles = ceil(ApiClient::total($url)/15);
 
 }else{
 

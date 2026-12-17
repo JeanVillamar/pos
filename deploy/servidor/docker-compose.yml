@@ -8,7 +8,8 @@ services:
     container_name: pos-mysql
     restart: unless-stopped
     # The retries of the invoices read the stored times as UTC
-    command: ["--default-time-zone=+00:00"]
+    # Memory for the data in use, shared by every client: about a quarter of the RAM
+    command: ["--default-time-zone=+00:00", "--innodb-buffer-pool-size=${POS_MYSQL_MEMORIA:-512M}"]
     environment:
       MYSQL_ROOT_PASSWORD: ${POS_MYSQL_ROOT:?Falta POS_MYSQL_ROOT, ver INSTALACION.md}
     # No published port: only the containers of this network reach it

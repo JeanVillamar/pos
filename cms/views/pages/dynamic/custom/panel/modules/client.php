@@ -1,18 +1,14 @@
 <?php 
 
-$url = "clients";
-$method = "GET";
-$fields = array();
+require_once __DIR__ . "/../../../../../../controllers/selectoptions.controller.php";
 
-$clients = CurlController::request($url,$method,$fields);
+// Only the client of the order and the first ones: the rest are searched while typing
+$selectedClient = !empty($order) ? (int)$order->id_client_order : 0;
+$clients = SelectOptions::clients();
 
-if($clients->status == 200){
+if($selectedClient > 0 && !isset($clients[$selectedClient])){
 
-	$clients = $clients->results;
-
-}else{
-
-	$clients = array();
+	$clients += SelectOptions::client($selectedClient);
 }
 
  ?>
@@ -28,31 +24,15 @@ if($clients->status == 200){
 			<span class="btn badge badge-default border-0 float-end rounded bg-purple <?php if (empty($order)): ?>
  			d-none <?php endif ?>" id="addClient">Agregar</span>
 
-			<select class="form-control rounded-start custom-select select2" id="clientList">
+			<select class="form-control rounded-start custom-select select2" id="clientList" data-options="clients=1">
 				
 				<option value="">Buscar</option>
 
-				<?php if (!empty($clients)): ?>
+				<?php foreach ($clients as $id => $label): ?>
 
-					<?php foreach ($clients as $key => $value): ?>
+					<option value="<?php echo (int)$id ?>" <?php if ($id == $selectedClient): ?> selected <?php endif ?>><?php echo pos_html($label) ?></option>
 
-						<?php if (!empty($order)): ?>
-
-							<option value="<?php echo $value->id_client ?>" 
-								<?php if ($order->id_client_order == $value->id_client): ?> selected 
-								<?php endif ?>>
-								<?php echo pos_html(urldecode($value->name_client)." ".urldecode($value->surname_client)." ".urldecode($value->dni_client)) ?>
-							</option>
-
-						<?php else: ?>
-
-							<option value="<?php echo $value->id_client ?>"><?php echo pos_html(urldecode($value->name_client)." ".urldecode($value->surname_client)." ".urldecode($value->dni_client)) ?></option>
-
-						<?php endif ?>			
-						
-					<?php endforeach ?>
-					
-				<?php endif ?>
+				<?php endforeach ?>
 
 			</select>
 

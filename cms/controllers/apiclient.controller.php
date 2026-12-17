@@ -16,6 +16,25 @@ class ApiClient
         return CurlController::request($url, "GET", []);
     }
 
+    /*=============================================
+    How many rows $url gives, counted by MySQL. Zero when it fails
+    =============================================*/
+    public static function total($url): int
+    {
+        $response = self::summary($url);
+
+        return (int)($response->results[0]->total ?? 0);
+    }
+
+    /*=============================================
+    Counts and sums of $url made by MySQL: $spec is sum, groupBy, period, top
+    (GetModel::useSummary of the API)
+    =============================================*/
+    public static function summary($url, array $spec = [])
+    {
+        return self::get($url . (strpos($url, "?") === false ? "?" : "&") . http_build_query(["summary" => 1] + $spec));
+    }
+
     public static function post($url, $fields = [])
     {
         return CurlController::request($url, "POST", $fields);

@@ -27,6 +27,8 @@ Hace falta Docker con Compose 2, `git` y `openssl`.
    POS_MYSQL_ROOT="$POS_MYSQL_ROOT" docker compose -f deploy/servidor/docker-compose.yml up -d
    ```
 
+   MySQL reserva 512 MB para tener a mano los datos en uso. En un servidor solo para el POS conviene cerca de un cuarto de la memoria: agregar `POS_MYSQL_MEMORIA=2G` delante de `docker compose`.
+
 3. Programar el respaldo diario con `crontab -e`, con el mismo usuario que crea los clientes:
 
    ```cron

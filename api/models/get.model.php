@@ -96,7 +96,7 @@ class GetModel{
 		if(!array_key_exists($table, self::$columnsCache)){
 
 			$stmt = Connection::connect()->prepare(
-				"SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = :database AND table_name = :table"
+				"SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = :database AND table_name = :table ORDER BY ORDINAL_POSITION"
 			);
 			$stmt->execute([":database" => Connection::infoDatabase()["database"], ":table" => $table]);
 			$columns = $stmt->fetchAll(PDO::FETCH_COLUMN);
@@ -317,8 +317,65 @@ class GetModel{
 	}
 
 	/*=============================================
+	Summary of a query instead of its rows: MySQL counts and adds, so the answer
+	does not grow with the business. $spec, as it comes in the request (null = off):
+	  sum=<column>   groupBy=<column>   period=month   top=<n groups with the most>
+	Rows: total (how many), suma (0 without rows) and grupo, when they apply
+	=============================================*/
+
+	static private $summary = null;
+
+	static public function useSummary($spec){
+
+		self::$summary = $spec;
+
+	}
+
+	static private function oneColumn($name, $tables){
+
+		return is_string($name) && strpos($name, ",") === false ? self::validColumns($name, $tables) : null;
+
+	}
+
+	static private function summarize($tables, $from, $where, $params){
+
+		$sum = self::$summary["sum"] ?? "";
+		$group = self::$summary["groupBy"] ?? "";
+		$period = self::$summary["period"] ?? "";
+		$top = self::$summary["top"] ?? "";
+		$sql = "SELECT COUNT(*) AS total";
+
+		if($sum !== ""){
+
+			$column = self::oneColumn($sum, $tables);
+
+			if($column === null){ return null; }
+
+			$sql .= ", COALESCE(SUM(".$column."), 0) AS suma";
+
+		}
+
+		if($group === ""){ return self::run($sql." FROM ".$from.$where, $params); }
+
+		$column = self::oneColumn($group, $tables);
+
+		if($column === null || !in_array($period, array("", "month"), true)){ return null; }
+
+		if($period === "month"){ $column = "DATE_FORMAT(".$column.", '%Y-%m')"; }
+
+		$sql .= ", ".$column." AS grupo FROM ".$from.$where." GROUP BY grupo ORDER BY ";
+		$sql .= $top === "" ? "grupo" : ($sum === "" ? "total" : "suma")." DESC, grupo LIMIT ".max(1, (int)$top);
+
+		return self::run($sql, $params);
+
+	}
+
+	/*=============================================
 	Shared builder for every query shape
 	$mode: "none", "equal" (col = value), "search" (first col LIKE, rest =), "range"
+	The first column of a search may be several: "name|surname|dni" looks in all of
+	them at once, as a single text. Its value may be several texts separated by \x1F:
+	the row needs any of them. \x1E is a comma
 	=============================================*/
 
 	static private function build($tables, $from, $select, $orderBy, $orderMode, $startAt, $endAt, $linkTo = null, $values = null, $mode = "none", $between1 = null, $between2 = null, $filterTo = null, $inTo = null){
@@ -334,7 +391,7 @@ class GetModel{
 
 			$linkToArray = explode(",", (string)$linkTo);
 
-			if(self::validColumns((string)$linkTo, $tables) === null){ return null; }
+			if(self::validColumns($mode === "search" ? str_replace("|", ",", (string)$linkTo) : (string)$linkTo, $tables) === null){ return null; }
 
 			$valuesArray = explode(",", (string)$values);
 			$conditions = array();
@@ -343,15 +400,24 @@ class GetModel{
 
 				if($mode === "search" && $key === 0){
 
-					$conditions[] = $column." LIKE CONCAT('%', :v0, '%')";
+					$text = strpos($column, "|") === false ? $column : "CONCAT_WS(' ', ".str_replace("|", ", ", $column).")";
+					$any = array();
+
+					foreach (explode("\x1F", $valuesArray[0]) as $n => $value) {
+
+						$any[] = $text." LIKE CONCAT('%', :s".$n.", '%')";
+						$params[":s".$n] = str_replace("\x1E", ",", $value);
+
+					}
+
+					$conditions[] = "(".implode(" OR ", $any).")";
 
 				}else{
 
 					$conditions[] = $column." = :v".$key;
+					$params[":v".$key] = $valuesArray[$key] ?? null;
 
 				}
-
-				$params[":v".$key] = $valuesArray[$key] ?? null;
 
 			}
 
@@ -387,6 +453,8 @@ class GetModel{
 			}
 
 		}
+
+		if(self::$summary !== null){ return self::summarize($tables, $from, $where, $params); }
 
 		$tail = self::tail($tables, $orderBy, $orderMode, $startAt, $endAt);
 

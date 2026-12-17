@@ -25,7 +25,7 @@ class OrderTotals
 	public static function pricingUrl($idProduct): string
 	{
 		return "relations?rel=purchases,products&type=purchase,product&linkTo=id_product&equalTo=" . urlencode((string)$idProduct)
-			. "&orderBy=id_purchase&orderMode=DESC";
+			. "&orderBy=id_purchase&orderMode=DESC&startAt=0&endAt=1";
 	}
 
 	/**

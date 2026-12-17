@@ -17,12 +17,15 @@ Requerimientos
 =============================================*/
 
 require_once "controllers/template.controller.php";
-require_once "controllers/curl.controller.php";
+require_once "controllers/apiclient.controller.php";
 require_once "extensions/vendor/autoload.php";
 
 /*=============================================
 Plantilla
 =============================================*/
+
+require_once "controllers/assets.helper.php";
+ob_start("pos_version_assets");
 
 $index = new TemplateController();
 $index -> index();

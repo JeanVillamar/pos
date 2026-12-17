@@ -70,52 +70,28 @@ if($_SESSION["admin"]->id_office_admin > 0){
 
 }
 
-$method = "GET";
-$fields = array();
-
-$response = CurlController::request($url,$method,$fields);
+// MySQL counts and adds: the rows never come to PHP
+$response = ApiClient::summary($url, $content->type == "total" ? array() : array("sum" => $content->column));
 
 if($response->status == 200){
 
+	$row = $response->results[0];
+
 	/*=============================================
-	Total de valores
+	Total de valores, sumar valores o promedio de valores
 	=============================================*/
 
 	if($content->type == "total"){
 
-		$metric = $response->total;
+		$metric = $row->total;
 
-	}
+	}else if($content->type == "add"){
 
-	/*=============================================
-	Sumar valores
-	=============================================*/
+		$metric = $row->suma + 0;
 
-	if($content->type == "add"){
+	}else if($content->type == "average" && $row->total > 0){
 
-		foreach (json_decode(json_encode($response->results),true) as $key => $value) {
-				
-			$metric += $value[$content->column];
-	
-		}
-
-	}
-
-	/*=============================================
-	Promedio de valores
-	=============================================*/
-
-	if($content->type == "average"){
-
-		$total = $response->total;
-
-		foreach (json_decode(json_encode($response->results),true) as $key => $value) {
-				
-			$metric += $value[$content->column];
-	
-		}
-
-		$metric = $metric/$total;
+		$metric = $row->suma / $row->total;
 
 	}
 

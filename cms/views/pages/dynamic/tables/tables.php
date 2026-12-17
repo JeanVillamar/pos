@@ -1,5 +1,7 @@
 <?php
 
+require_once "controllers/selectoptions.controller.php";
+
 /*=============================================
 Traemos columnas de la tabla de un módulo en específico
 =============================================*/
@@ -65,7 +67,7 @@ if ($table->status == 200) {
 	}
 
 
-	$totalData = CurlController::request($url, $method, $fields)->total;
+	$totalData = ApiClient::total($url);
 	$totalPages = ceil($totalData / $limit);
 } else {
 
@@ -504,18 +506,9 @@ Cargamos el módulo tabla
 
 														if ($item->matrix_column != null && $value[$item->title_column] > 0) {
 
-															$url = "relations?rel=modules,pages&type=module,page&linkTo=type_module,title_module&equalTo=tables," . ApiUrl::value($item->matrix_column) . "&select=url_page,suffix_module";
-															$method = "GET";
-															$array = array();
+															list($urlPage, $text) = SelectOptions::linked($item->matrix_column, $value[$item->title_column]);
 
-															$urlPage = CurlController::request($url, $method, $fields)->results[0]->url_page;
-															$suffixModule = CurlController::request($url, $method, $fields)->results[0]->suffix_module;
-
-															$url = ApiUrl::name($item->matrix_column) . '?linkTo=id_' . ApiUrl::name($suffixModule) . "&equalTo=" . ApiUrl::int($value[$item->title_column]);
-															$relation = CurlController::request($url, $method, $fields);
-															$arrayRelation  = (array)$relation->results[0];
-
-															echo '<a href="' . pos_html($urlPage) . '/manage/' . base64_encode($value[$item->title_column]) . '" target="_blank" class="badge badge-default border rounded bg-indigo">' . pos_html(urldecode($arrayRelation[array_keys($arrayRelation)[1]])) . '</a>';
+															echo '<a href="' . pos_html($urlPage) . '/manage/' . base64_encode($value[$item->title_column]) . '" target="_blank" class="badge badge-default border rounded bg-indigo">' . pos_html($text) . '</a>';
 														} else {
 
 															echo pos_html($value[$item->title_column]);

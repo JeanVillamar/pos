@@ -50,8 +50,12 @@ class Connection{
 	Conexión a la base de datos
 	=============================================*/
 
+	// One connection for the whole request
+	static private $link = null;
+
 	static public function connect(){
 
+		if(self::$link !== null){ return self::$link; }
 
 		try{
 
@@ -69,7 +73,7 @@ class Connection{
 
 		}
 
-		return $link;
+		return self::$link = $link;
 
 	}
 
